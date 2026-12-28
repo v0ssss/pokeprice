@@ -1,21 +1,147 @@
 # PokéPrice
 
-Compares Pokémon TCG prices and stock across Australian shops, and sends Discord alerts for the watch list.
+**Compare sealed Pokémon TCG prices and stock across more than 100 Australian shops.**
 
-## How checks start
-Each check starts the next one 15 minutes later, so no outside timer or key is needed. GitHub's own schedule is a backup that restarts the chain if it ever stops.
+[**Open PokéPrice**](https://v0ssss.github.io/pokeprice/)
 
-To pause everything: Actions > Check prices > "..." > Disable workflow, then cancel any run in progress. To start again: Enable workflow, then Run workflow.
+[![Check prices](https://github.com/v0ssss/pokeprice/actions/workflows/check.yml/badge.svg)](https://github.com/v0ssss/pokeprice/actions/workflows/check.yml)
 
-Each shop is checked about every 30 minutes, very large shops about every 90.
+The same booster box can be sold by dozens of shops, each with its own price, stock and way of writing the name. PokéPrice checks those shops automatically, works out which listings are the same product, and puts them side by side so you can find the cheapest one in stock.
 
-## Files
-- `stores.json`: shops to search. Shopify and WooCommerce shops work: `{"name": "Shop", "url": "https://shop.com.au"}`. Options:
-  `"woo": true` for WooCommerce, `"all": true` if the address is a Pokémon-only collection, `"sealed": true` for shops with huge singles lists,
-  `"every": 120` to check less often (minutes), `"link"` for big retailers' category pages, which show as "Listed, check stock".
-- `catalog.py`: works out each listing's set, type and language, so the same product matches across shops. Add new sets and release dates here.
-- `check.py`: reads the shops and sends alerts. Prices are saved to the `data` branch.
-- `docs/index.html`: the website.
-- `watches.json`: the watch list, edited from the website.
+## What it does
 
-Alerts need a repository secret called `DISCORD_WEBHOOK`. Never commit the webhook address or a GitHub key.
+- **One result per product.** Listings from different shops are matched, even when the titles are worded differently.
+- **Compare shops.** See each shop's price and stock, with a link to buy from the shop.
+- **Filters.** Language (English, Japanese, Chinese, Korean), availability, product type, set, shop and highest price.
+- **Sorting.** Most shops, just restocked, cheapest or dearest.
+- **Watch list alerts.** A Discord message when a watched product is restocked, opens for pre-order or changes price.
+- **Light and dark themes.**
+
+It covers sealed products such as booster boxes, Elite Trainer Boxes, tins and collection boxes, plus accessories. It doesn't cover single cards.
+
+## How it works
+
+```mermaid
+flowchart LR
+  A[Shops in stores.json] --> B[check.py reads prices and stock]
+  B --> C[catalog.py matches the same product]
+  C --> D[(data branch)]
+  D --> E[Website]
+  C --> F[Discord alerts]
+```
+
+1. GitHub Actions runs a check about every 15 minutes. Most shops are read about every 30 minutes, and very large ones about every 90.
+2. `catalog.py` works out each listing's set, product type and language from its title.
+3. Prices and history are saved to the `data` branch.
+4. The website loads that data in the browser. There is no server to run.
+
+Built with Python, plain HTML, CSS and JavaScript, GitHub Actions and GitHub Pages.
+
+## Good to know
+
+- Prices don't include postage.
+- Prices and stock can be out of date. Confirm both on the shop's own page before you pay.
+- "Listed, check stock" means the shop shows the product but not whether you can buy it right now.
+- Products are matched by title, so mistakes can happen.
+
+## Project files
+
+| File | What it does |
+|---|---|
+| `check.py` | Reads the shops, saves prices and sends alerts |
+| `catalog.py` | Works out set, type and language, and matches products |
+| `stores.json` | The shops to check |
+| `watches.json` | The watch list |
+| `docs/index.html` | The website |
+| `.github/workflows/check.yml` | Runs the checks |
+
+## Run it yourself
+
+**Preview the website.** It loads the latest live prices.
+
+```bash
+git clone https://github.com/v0ssss/pokeprice.git
+cd pokeprice
+python3 -m http.server 8000 -d docs
+```
+
+Then open <http://localhost:8000>.
+
+**Run a price check.** This contacts the real shops, so don't run it repeatedly.
+
+```bash
+pip install -r requirements.txt
+python3 check.py
+```
+
+It updates the files in `docs/`. No Discord messages are sent unless you set a webhook.
+
+## Looking after it
+
+<details>
+<summary><b>Add a shop</b></summary>
+
+Add it to `stores.json`. Shopify and WooCommerce shops work:
+
+```json
+{"name": "Shop name", "url": "https://shop.com.au"}
+```
+
+| Option | Use it when |
+|---|---|
+| `"woo": true` | The shop uses WooCommerce |
+| `"all": true` | The address is a Pokémon-only collection |
+| `"sealed": true` | The shop has a huge list of single cards |
+| `"every": 120` | It should be checked less often, in minutes |
+| `"link"` | It's a big retailer's category page. Copy an existing entry, such as Target |
+
+</details>
+
+<details>
+<summary><b>Add a set</b></summary>
+
+Add new sets and their release dates to `catalog.py`.
+
+</details>
+
+<details>
+<summary><b>Change the watch list</b></summary>
+
+Edit `watches.json`. The `term` can be a product link or search words, and `max` is an optional price limit:
+
+```json
+{"term": "chaos rising booster bundle", "label": "Chaos Rising Booster Bundle", "max": 45}
+```
+
+This file is public, like the rest of the repository.
+
+</details>
+
+<details>
+<summary><b>Turn on Discord alerts</b></summary>
+
+Add your webhook address as a repository secret named `DISCORD_WEBHOOK`, under **Settings > Secrets and variables > Actions**. Never commit the address itself.
+
+</details>
+
+<details>
+<summary><b>Pause or restart the checks</b></summary>
+
+Each check starts the next one, and GitHub's schedule is a backup.
+
+- **Pause:** Actions > Check prices > **...** > Disable workflow, then cancel any run in progress.
+- **Restart:** Enable workflow, then Run workflow.
+
+</details>
+
+## What's next
+
+- [ ] A new design for desktop and phone
+- [ ] Accounts with a personal watch list
+- [ ] Email alerts for price drops, target prices and restocks
+
+Searching and comparing will stay free to use without an account.
+
+## Disclaimer
+
+PokéPrice is an independent project. It isn't affiliated with, endorsed by or sponsored by Nintendo, The Pokémon Company or any shop listed. Product names and images belong to their owners.
