@@ -10,7 +10,7 @@ from datetime import date
 SETS = {
     "Flowing Fists": "flowing fists?", "Delta Reign": "delta reign", "Pitch Black": "pitch black",
     "Chaos Rising": "chaos rising", "Perfect Order": "perfect order", "Ascended Heroes": "ascended heroes",
-    "Phantasmal Flames": "phantasmal flames?", "30th Celebration": "30th (?:celebration|anniversary)",
+    "Phantasmal Flames": "phantasmal flames?", "30th Celebration": "30th (?:anniversary celebration|celebration|anniversary)s?",
     "Black Bolt": "black bolt", "White Flare": "white flare", "Destined Rivals": "destined rivals",
     "Journey Together": "journey together", "Prismatic Evolutions": "prismatic evolutions?",
     "Surging Sparks": "surging sparks", "Stellar Crown": "stellar crown", "Shrouded Fable": "shrouded fable",
@@ -48,7 +48,7 @@ SET_RE = {k: re.compile(v if v.startswith("\\b") else r"\b(?:" + v + ")") for k,
 RELEASES = {"Flowing Fists": date(2027, 2, 5)}
 JAPANESE = set(list(SETS)[list(SETS).index("Mega Dream ex"):list(SETS).index("XY Evolutions")]) - {"Terastal Gathering"}
 
-GRADED = re.compile(r"\b(?:psa|bgs|cgc|ark|ace grading|tag)\b.{0,14}\b\d{1,2}\b|\bpsa\b|^(?:19|20)\d\d pokemon .*\btcg \d", re.I)
+GRADED = re.compile(r"\b(?:psa|bgs|cgc|ark|ace grading|tag)\b.{0,14}\b\d{1,2}\b|\bpsa ?\d{0,2}\b|^(?:19|20)\d\d pokemon .*\btcg \d", re.I)
 SINGLE = re.compile(r"\b[a-z]{0,3}\d{1,3} ?/ ?[a-z]{0,3}\d{2,3}\b|\((?:nm|lp|mp|hp|dmg)\)|near mint|(?:lightly|moderately|heavily) played|damaged\b"
                     r"|\b(?:svp?|swsh|mep?|sm|xy)[ -]?\d{2,3}\b.*(?:promo|holo)|black star|\[ *(?:[a-z]+ )?\d{2,3} *\]|\[pr\]"
                     r"|\b(?:art|super|secret|hyper|double|ultra|illustration|attack|gold) rare\b|\breverse holo|\bholofoil\b|\bsingle cards?\b|\bsingles\b|^\d{1,3} ?/", re.I)
@@ -87,9 +87,61 @@ FILLER = set("""pokemon tcg trading card cards game the a an of and with for in 
 
 
 def norm(s):
+    s = re.sub(r"[\u2010-\u2015\u2022|]", " ", s)  # long dashes separate words, they don't join them
+    s = re.sub(r"\bpok(?:\?|\ufffd| )mon\b", "pokemon", s, flags=re.I)
     s = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode().lower().replace("'", "")
     s = re.sub(r"\betbs?\b", "elite trainer box", s)
     return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9&/+]+", " ", s)).strip()
+
+
+MONTH = r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)"
+# things shops add to a title that don't change what the product is
+NOISE = [re.compile(p, re.I) for p in (
+    r"\((?=[^|]*\banime\b)(?:[^()]|\(\w+\))*\)",  # (Mint (M) / Box / Anime)
+    r"\bwww\.\S+",
+    r"\(fs\)",
+    r"\((?:ballarat|bendigo|geelong|werribee|greenacre)\)",
+    r"\b(?:limit(?:ed)? (?:to )?)?(?:\d+|one|two) per (?:person|customer|household)(?: limit)?\b",
+    r"\b(?:local |in[- ]store )?pick[- ]?up(?: only)?\b",
+    r"\bincluding \d+ booster packs?\b",
+    r"\b(?:rele?ases?d?|shipping|ships|eta|due)\b(?: date)?:? *(?=\d|" + MONTH + r"\b)",
+    r"\b\d{1,2}(?:st|nd|rd|th)? " + MONTH + r"\b(?:,? 20\d\d)?",  # 15 Jan 2027
+    r"\b" + MONTH + r" \d{1,2}(?:st|nd|rd|th)?\b(?:,? 20\d\d)?",  # Jan 15, 2027
+    r"\b\d{1,2}/\d{1,2}/(?:20)?\d\d\b",
+    r"\b" + MONTH + r"(?= 20\d\d\b)",  # Nov 2024 Collectors Chest: keep the year
+    r"(?<=violet|shield|lution) \d{1,2}(?:\.\d)?\b(?![- ]*(?:x\b|pack|booster|card|tin|box))",  # Scarlet & Violet 8.5
+    r"\bs ?& ?v\b",
+    r"\b(?:cyber monday|black friday)(?: (?:deal|sale))?(?: extended)?\b",
+)]
+# different ways of writing the same thing
+SAME = [(re.compile(r"\b(?:" + a + r")\b"), b) for a, b in (
+    ("valentines?(?: day)?", "valentines"), ("upc", "ultra premium"), ("spc", "super premium"), ("check lane", "checklane"),
+    ("centre", "center"), ("poke ball", "pokeball"), ("partners", "partner"), ("collectors", "collector"), ("knock ?out", "knockout"),
+    ("holiday advent calendar", "holiday calendar"), ("three", "3"), ("two", "2"),
+)]
+GENERIC = set("booster blister checklane sleeved elite trainer tin mini deck case display bundle build battle premium ultra super theme enhanced collector chest".split())
+EXTRA = set("unopened default asst assortment select or choose games standard edition".split())
+
+
+def wording(title, set_, kind):
+    """The words that tell this product apart from others of its type, however the shop wrote the title."""
+    for r in NOISE:
+        title = r.sub(" ", title)
+    t = norm(title)
+    for r, same in SAME:
+        t = r.sub(same, t)
+    if re.search(r"first partner illustration", t):
+        t, set_ = SET_RE["30th Celebration"].sub(" ", t), ""
+    elif re.search(r"\bunova\b", t):  # these only came out for the one pair of sets, which shops may or may not mention
+        t, set_ = re.sub(r"\b(?:black bolt|white flare)\b", " ", t), ""
+    elif set_ in SET_RE:
+        t = SET_RE[set_].sub(" ", t) + " " + norm(set_)
+    drop = FILLER | EXTRA | ({"booster"} if kind == "Blister" else set())
+    words = {w for w in re.findall(r"[a-z0-9]+", t) if w not in drop and not re.fullmatch(r"0\d\d|m\d[a-z]?|me\d+|sv\d+[a-z]?|swsh\d+|s\d+[a-z]?", w)}
+    if not set_ and all(w in GENERIC or w.isdigit() for w in words):  # "3 Pack Blister": only the series says which one it is
+        series = next((x for x in ("mega evolution", "scarlet", "sword", "sun", "xy") if re.search(rf"\b{x}\b", norm(title))), "")
+        return words | set(series.split()) if series else set()  # too vague to match with anything
+    return words
 
 
 def language(title):
@@ -139,5 +191,5 @@ def classify(title):
             return dict(kind="sealed", type=kind, set=set_, lang=lang, key=f"{lang}|{kind}|{set_}|half", name=f"{set_} Half Booster Box")
         if set_:
             return dict(kind="sealed", type=kind, set=set_, lang=lang, key=f"{lang}|{kind}|{set_}", name=f"{set_} {kind}")
-    ident = " ".join(sorted({w for w in words if not re.fullmatch(r"0\d\d|m\d[a-z]?|me\d+|sv\d+[a-z]?|swsh\d+|s\d+[a-z]?", w)}))
+    ident = " ".join(sorted(wording(title, set_, kind)))
     return dict(kind="sealed", type=kind, set=set_, lang=lang, key=f"{lang}|{kind}|{ident}" if ident else "", name="")

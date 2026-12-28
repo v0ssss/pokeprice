@@ -166,7 +166,7 @@ const TYPES = {'Booster Box':'booster box', 'Elite Trainer Box':'elite trainer b
 Object.keys(TYPES).forEach(t => $('type').add(new Option(t)));
 
 // same clean-up as norm() in catalog.py
-const norm = s => s.normalize('NFKD').replace(/[^\x00-\x7f]/g, '').toLowerCase().replace(/'/g, '').replace(/\betbs?\b/g, 'elite trainer box').replace(/[^a-z0-9&/+]+/g, ' ').trim();
+const norm = s => s.replace(/[\u2010-\u2015\u2022|]/g, ' ').normalize('NFKD').replace(/[^\x00-\x7f]/g, '').toLowerCase().replace(/'/g, '').replace(/\betbs?\b/g, 'elite trainer box').replace(/[^a-z0-9&/+]+/g, ' ').trim();
 const plain = u => u.split('?')[0].replace(/\/$/, '').replace('://www.', '://');
 const words = s => norm(s).match(/[a-z0-9]+/g) || [];
 const hasWords = (i, list) => list.every(w => (' ' + i.text).includes(' ' + w));

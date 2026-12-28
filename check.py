@@ -363,7 +363,9 @@ def main():
     health, now = data.get("stores", {}), int(time.time())
     before = {}
     for i in data["items"]:
-        c = {} if "kind" in i else classify(i["title"])  # {} = already sorted by an earlier check
+        c = classify(i["title"])  # again each time, so better matching rules reach every shop straight away
+        if c is None and i.get("page"):
+            c = {}
         if c is not None:
             before[i["url"]] = {**i, **c}
 
