@@ -1,0 +1,113 @@
+// Turns the shops' listings into products. No page code in here.
+
+export const STOCK = {in: 'In stock', listed: 'Check with shop', preorder: 'Pre-order', sold: 'Sold out'};
+export const LANGS = ['English', 'Japanese', 'Chinese', 'Korean'];
+export const ACCESSORIES = 'Accessories & merch';
+// product types, and the words that find them on eBay and Marketplace
+export const TYPES = {'Booster Box': 'booster box', 'Elite Trainer Box': 'elite trainer box', 'Pokémon Center ETB': 'center elite trainer box',
+  'Booster Bundle': 'booster bundle', 'Ultra / Super Premium': 'premium collection', 'Collection Box': 'collection', 'Tin': 'tin', 'Mini Tin': 'mini tin',
+  'Blister': 'blister', 'Booster Pack': 'booster pack', 'Sleeved Pack': 'sleeved booster', 'Build & Battle': 'build battle', 'Deck': 'deck',
+  'Case / multi-buy': '', [ACCESSORIES]: ''};
+const RANK = {in: 0, listed: 1, preorder: 2, sold: 3};
+
+// ---------- search ----------
+// same clean-up as norm() in catalog.py: change both together
+export const norm = s => s.replace(/[\u2010-\u2015\u2022|]/g, ' ').replace(/\bpok(?:\?|\ufffd| )mon\b/gi, 'pokemon')
+  .normalize('NFKD').replace(/[^\x00-\x7f]/g, '').toLowerCase().replace(/'/g, '')
+  .replace(/\betbs?\b/g, 'elite trainer box').replace(/[^a-z0-9&/+]+/g, ' ').trim();
+// "tins" should find a tin, and "booster boxes" a booster box
+const single = w => w.length < 4 || w.endsWith('ss') ? w : w.replace(/(x|ch|sh)es$/, '$1').replace(/s$/, '');
+export const words = s => (norm(s).match(/[a-z0-9]+/g) || []).map(single);
+const hasWords = (i, list) => list.every(w => i.text.includes(' ' + w));
+
+// ---------- one entry per product, with every shop's listing inside ----------
+const tidy = t => t.replace(/^\s*(?:pok[eé]mon)?[\s:–—-]*(?:tcg|trading card game)?[\s:–—-]*/i, '').trim() || t;
+export const shops = items => new Set(items.map(i => i.store)).size;
+
+export function group(data) {
+  // The first time a shop is read, every listing gets that moment as its "since". Nothing was restocked
+  // then, so a shop's oldest time counts as unknown.
+  const first = {};
+  for (const i of data.items) if (i.since) first[i.store] = Math.min(i.since, first[i.store] ?? Infinity);
+
+  const groups = new Map();
+  for (const i of data.items) {
+    if (!i.kind) continue;
+    i.text = ' ' + norm([i.title, i.name, i.set, i.type, i.lang].filter(Boolean).join(' ')).replace(/[^a-z0-9]+/g, ' ');
+    i.changed = i.since > first[i.store] ? i.since : 0;
+    const key = i.key || i.url;
+    if (!groups.has(key)) groups.set(key, {key, items: []});
+    groups.get(key).items.push(i);
+  }
+  for (const g of groups.values()) {
+    g.items.sort((a, b) => RANK[a.status] - RANK[b.status] || a.price - b.price);
+    const f = g.items[0];
+    Object.assign(g, {type: f.type, set: f.set, lang: f.lang, kind: f.kind, total: shops(g.items),
+      image: (g.items.find(i => i.image) || {}).image,
+      name: f.name || tidy(g.items.map(i => i.title).sort((a, b) => a.length - b.length)[0])});
+  }
+  return groups;
+}
+
+// ---------- filters ----------
+export const DEFAULT_STOCK = ['in', 'listed'];
+export const noFilters = () => ({stock: [], lang: [], type: '', set: '', store: '', max: ''});
+export const newFilters = () => ({q: '', sort: 'shops', ...noFilters(), stock: [...DEFAULT_STOCK]});
+export const maxPrice = f => { const n = parseFloat(String(f.max).replace(/[$,\s]/g, '')); return n > 0 ? n : 0; };
+
+export function readFilters(params) {
+  const f = newFilters(), list = (name, ok) => (params.get(name) || '').split(',').filter(v => ok.includes(v));
+  for (const k of ['q', 'type', 'set', 'store', 'max']) f[k] = params.get(k) || '';
+  if (params.has('stock')) f.stock = list('stock', Object.keys(STOCK));
+  f.lang = list('lang', LANGS);
+  if (['new', 'low', 'high'].includes(params.get('sort'))) f.sort = params.get('sort');
+  return f;
+}
+export function writeFilters(f) {
+  const p = new URLSearchParams();
+  for (const k of ['q', 'type', 'set', 'store', 'max']) if (f[k].trim()) p.set(k, f[k].trim());
+  if (f.lang.length) p.set('lang', f.lang.join(','));
+  if ([...f.stock].sort().join() !== [...DEFAULT_STOCK].sort().join()) p.set('stock', f.stock.join(',') || 'any');
+  if (f.sort !== 'shops') p.set('sort', f.sort);
+  return p.toString();
+}
+
+export function search(groups, f, sets = []) {
+  const q = words(f.q), max = maxPrice(f), found = [];
+  const newest = s => { const n = sets.indexOf(s); return n < 0 ? 999 : n; };
+  for (const g of groups.values()) {
+    if (f.type ? g.type !== f.type : g.kind !== 'sealed') continue;
+    if (f.set && g.set !== f.set || f.lang.length && !f.lang.includes(g.lang)) continue;
+    const fits = g.items.filter(i => (!f.stock.length || f.stock.includes(i.status)) && (!f.store || i.store === f.store) && (!max || i.price <= max));
+    if (!fits.length || q.length && !g.items.some(i => hasWords(i, q))) continue;
+    found.push({g, best: fits[0], n: shops(fits), changed: Math.max(...fits.map(i => i.status === 'sold' ? 0 : i.changed))});
+  }
+  const most = (a, b) => b.g.total - a.g.total || b.n - a.n || newest(a.g.set) - newest(b.g.set) || a.best.price - b.best.price;
+  return found.sort({shops: most, new: (a, b) => b.changed - a.changed || most(a, b),
+    low: (a, b) => a.best.price - b.best.price || most(a, b), high: (a, b) => b.best.price - a.best.price || most(a, b)}[f.sort]);
+}
+
+// ---------- price history: [date, cheapest in-stock price], added only when the price changes ----------
+export const dayOf = d => Date.parse(d + 'T00:00Z') / 864e5;
+export const today = () => Math.floor(Date.now() / 864e5);
+export const inStock = g => g.items.find(i => i.status === 'in');
+export const span = past => past.length ? today() - dayOf(past[0][0]) : 0;
+const priceOn = (past, day) => { let p = null; for (const [d, price] of past) if (dayOf(d) <= day) p = price; return p; };
+
+export function weekChange(g, past) {
+  const now = inStock(g), was = span(past) >= 7 ? priceOn(past, today() - 7) : null;
+  return now && was ? {was, now: now.price, percent: Math.round((now.price - was) / was * 100)} : null;
+}
+// the line for the last `days` days, as [day, price], starting from the price that applied back then
+export function line(g, past, days) {
+  const start = Math.max(today() - days, dayOf(past[0][0])), now = inStock(g);
+  const points = [[start, priceOn(past, start)], ...past.map(([d, p]) => [dayOf(d), p]).filter(p => p[0] > start)];
+  if (now) points.push([today(), now.price]);
+  return points;
+}
+export function goodPrice(g, past) {
+  const now = inStock(g), days = Math.min(90, span(past));
+  if (!now || days < 30) return null;
+  const prices = line(g, past, days).map(p => p[1]), low = Math.min(...prices), high = Math.max(...prices);
+  return high > low ? {days, low, high, now: now.price} : null;
+}

@@ -1,21 +1,25 @@
-# PokéPrice
+# PokePrice
 
 **Compare sealed Pokémon TCG prices and stock across more than 100 Australian shops.**
 
-[**Open PokéPrice**](https://v0ssss.github.io/pokeprice/)
+[**Open PokePrice**](https://v0ssss.github.io/pokeprice/)
 
 [![Check prices](https://github.com/v0ssss/pokeprice/actions/workflows/check.yml/badge.svg)](https://github.com/v0ssss/pokeprice/actions/workflows/check.yml)
 
-The same booster box can be sold by dozens of shops, each with its own price, stock and way of writing the name. PokéPrice checks those shops automatically, works out which listings are the same product, and puts them side by side so you can find the cheapest one in stock.
+The same booster box can be sold by dozens of shops, each with its own price, stock and way of writing the name. PokePrice checks those shops automatically, works out which listings are the same product, and puts them side by side so you can find the cheapest one in stock.
 
 ## What it does
 
 - **One result per product.** Listings from different shops are matched, even when the titles are worded differently.
-- **Compare shops.** See each shop's price and stock, with a link to buy from the shop.
-- **Filters.** Language (English, Japanese, Chinese, Korean), availability, product type, set, shop and highest price.
+- **Compare shops.** See each shop's price and stock, in stock first and then cheapest, with a link to buy from the shop.
+- **Search.** Finds products by name, set, type or a shop's own wording. "etb" finds Elite Trainer Boxes.
+- **Filters.** Language (English, Japanese, Chinese, Korean), availability, product type, set, shop and highest price. They all work on phones, and the page address keeps them, so a search can be shared as a link.
 - **Sorting.** Most shops, just restocked, cheapest or dearest.
-- **Watch list alerts.** A Discord message when a watched product is restocked, opens for pre-order or changes price.
-- **Light and dark themes.**
+- **Homepage.** Popular and upcoming products take turns, with the newest sets and open pre-orders below. Popular means the most shops have it.
+- **Product pages.** Details, every shop, and the price history once a price has changed. Tracking began on 28 December 2026.
+- **Second-hand links.** The same search on eBay and Facebook Marketplace.
+- **Discord alerts.** The site's owner keeps one shared watch list, and Discord gets a message when a product on it is restocked, opens for pre-order or changes price.
+- **Light and dark themes.** Auto is light from 7 am to 7 pm. The switch is at the top of every page.
 
 It covers sealed products such as booster boxes, Elite Trainer Boxes, tins and collection boxes, plus accessories. It doesn't cover single cards.
 
@@ -41,7 +45,7 @@ Built with Python, plain HTML, CSS and JavaScript, GitHub Actions and GitHub Pag
 
 - Prices don't include postage.
 - Prices and stock can be out of date. Confirm both on the shop's own page before you pay.
-- "Listed, check stock" means the shop shows the product but not whether you can buy it right now.
+- "Check with shop" means the shop shows the product but not whether you can buy it right now.
 - Products are matched by title, so mistakes can happen.
 
 ## Project files
@@ -52,7 +56,11 @@ Built with Python, plain HTML, CSS and JavaScript, GitHub Actions and GitHub Pag
 | `catalog.py` | Works out set, type and language, and matches products |
 | `stores.json` | The shops to check |
 | `watches.json` | The watch list |
-| `docs/index.html` | The website |
+| `docs/index.html` | The website's page |
+| `docs/app.js` | Home, Browse, Compare and the product pages |
+| `docs/data.js` | Matching, search, filters and price history |
+| `docs/theme.js`, `docs/style.css` | Light and dark themes, and the look |
+| `design/` | The design the website is built from |
 | `.github/workflows/check.yml` | Runs the checks |
 
 ## Run it yourself
@@ -136,7 +144,6 @@ Each check starts the next one, and GitHub's schedule is a backup.
 
 ## What's next
 
-- [ ] A new design for desktop and phone
 - [ ] Accounts with a personal watch list
 - [ ] Email alerts for price drops, target prices and restocks
 
@@ -144,4 +151,4 @@ Searching and comparing will stay free to use without an account.
 
 ## Disclaimer
 
-PokéPrice is an independent project. It isn't affiliated with, endorsed by or sponsored by Nintendo, The Pokémon Company or any shop listed. Product names and images belong to their owners.
+PokePrice is an independent project. It isn't affiliated with, endorsed by or sponsored by Nintendo, The Pokémon Company or any shop listed. Product names and images belong to their owners.

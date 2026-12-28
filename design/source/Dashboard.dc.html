@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Dashboard</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./pokeprice.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400..900&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="pp">
+<dc-import name="Nav" current="dash" auth="in" search="on" hint-size="100%,69px"></dc-import>
+<main class="w">
+<div class="row sp"><div><h1 style="font-size: 36px">2 items hit your price</h1><p class="mut">Prices checked 6 minutes ago</p></div><a class="b q" href="Browse.dc.html">Add something to watch</a></div>
+<div class="g2"><sc-for list="{{ hits }}" as="d" hint-placeholder-count="2"><div class="panel col" style="border-color: var(--good); gap: 16px"><div class="row" style="flex-wrap: nowrap"><div class="{{ d.th }}"><i></i></div><div style="flex: 1; min-width: 0"><h3><a href="{{ d.to }}" style="color: var(--ink)">{{ d.name }}</a></h3><p class="mut sm">Your target {{ d.target }}</p></div><div class="pr">{{ d.now }}</div></div><div class="row"><a class="b" href="https://example.com" style="flex: 1">Buy</a><a class="b q" href="{{ d.to }}" style="flex: 1">See all shops</a></div></div></sc-for></div>
+<div class="main2">
+<section class="panel"><div class="row sp" style="margin-bottom: 8px"><h2>Your watchlist</h2><a href="Watchlist.dc.html">Open watchlist</a></div>
+<p class="mut" style="margin-bottom: 12px">All 6 items would cost <strong class="num" style="color: var(--ink)">$476.70</strong> today, <span class="dn">▼ $23.70</span> since last week.</p>
+<sc-for list="{{ all }}" as="d" hint-placeholder-count="6"><div class="li"><div class="{{ d.th }}"><i></i></div><div><h3><a href="{{ d.to }}">{{ d.name }}</a></h3><p class="mut sm">{{ d.sub }}</p></div><span class="nojs {{ d.cls }}"><svg class="spark" viewBox="0 0 104 32" aria-hidden="true"><polyline points="{{ d.pts }}"></polyline></svg></span><div class="rt"><strong class="num">{{ d.now }}</strong><br><span class="{{ d.cls }}">{{ d.chg }}</span></div></div></sc-for></section>
+<div class="col" style="gap: 24px">
+<section class="panel"><div class="row sp" style="margin-bottom: 8px"><h2 style="font-size: 20px">Recent alerts</h2><a href="Notifications.dc.html">Settings</a></div><sc-for list="{{ alerts }}" as="a" hint-placeholder-count="3"><div class="li"><span class="{{ a.cls }}" style="font-size: 18px; width: 20px">{{ a.i }}</span><div><h3>{{ a.t }}</h3><p class="mut sm">{{ a.s }}</p></div></div></sc-for></section>
+<section class="panel"><h2 style="font-size: 20px; margin-bottom: 8px">Trending this week</h2><sc-for list="{{ trend }}" as="d" hint-placeholder-count="3"><div class="li"><div class="{{ d.th }}"><i></i></div><div><h3><a href="{{ d.to }}">{{ d.name }}</a></h3><p class="mut sm">{{ d.s }}</p></div></div></sc-for></section>
+</div></div></main>
+<dc-import name="Foot" current="dash" auth="in" hint-size="100%,130px"></dc-import>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 1280, "height": 1320}}'>
+class Component extends DCLogic {
+
+renderVals() {
+const D = [
+['etb','c2','Ascended Heroes Elite Trainer Box','At Target',79,99.95,[105,105,99.95,99.95,99.95,89,84,79],85,'2 Dec','in'],
+['pack','c3','Chaos Rising Booster Bundle','At Big W',44,51.75,[54,54,51.75,51.75,49,49,46,44],45,'5 Dec','in'],
+['box','c1','Pitch Black Booster Box','At EB Games',229,219,[215,215,219,219,219,225,229,229],200,'11 Dec','in'],
+['tin','c5','Flowing Fists Tin','At EB Games',31.5,35.8,[38,37,37.5,36,35.8,34,32,31.5],28,'14 Dec','in'],
+['box','c6','Ascended Heroes Collection Box','At EB Games',58.2,54.9,[49,50.5,52,53,54.9,56,57,58.2],50,'14 Dec','in'],
+['tin','c4','Collector Chest','At Target',35,39,[39,39,39,39,39,37,35,35],null,'20 Dec','in']];
+const $ = (n) => '$' + n.toFixed(2);
+const sp = (a) => { const lo = Math.min(...a), hi = Math.max(...a); return a.map((v, i) => (2 + i * 100 / (a.length - 1)).toFixed(1) + ',' + (29 - (v - lo) / (hi - lo || 1) * 26).toFixed(1)).join(' '); };
+const W = D.map((d, i) => { const c = (d[4] / d[5] - 1) * 100; return { i, to: d[0] === 'card' ? 'Card.dc.html' : 'Item.dc.html', kind: d[0], th: 'th s ' + d[0] + ' ' + d[1], name: d[2], sub: d[3], n: d[4], c, now: $(d[4]), was: $(d[5]), chg: (c < 0 ? '▼ ' : '▲ ') + Math.abs(c).toFixed(1) + '%', cls: c < 0 ? 'dn' : 'up', pts: sp(d[6]), target: d[7] ? $(d[7]) : 'Not set', hit: !!d[7] && d[4] <= d[7], added: d[8] }; });
+
+return { all: W.slice().sort((a, b) => a.c - b.c), hits: W.filter((d) => d.hit), alerts: [
+{ i: '●', cls: 'dn', t: 'Ascended Heroes ETB hit $79', s: 'Target reached, today 6:40 am' }, { i: '▼', cls: 'dn', t: 'Collector Chest down to $35', s: 'Price drop, yesterday' }, { i: '▲', cls: 'up', t: 'Collection Box up 6%', s: 'Percentage change, 27 Dec' }],
+trend: [{ to: 'Item.dc.html', th: 'th s box c1', name: 'Pitch Black Booster Box', s: '48 new watchers' }, { to: 'Item.dc.html', th: 'th s etb c6', name: 'Flowing Fists Elite Trainer Box', s: '31 new watchers' }, { to: 'Item.dc.html', th: 'th s box c6', name: 'Ascended Heroes Collection Box', s: '27 new watchers' }] };
+}
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PokePrice design: Alerts and emails</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400..900&display=swap">
+<link rel="stylesheet" href="pokeprice.css">
+<style>body{margin:0}</style>
+</head>
+<body>
+<div class="pp">
+<header style="background: var(--bg, #101123); color: var(--ink, #f0f1ff); font-family: Figtree, system-ui, sans-serif" class="hd">
+<div>
+<a href="home.html" class="logo"><SVG aria-hidden="true" viewBox="0 0 28 28"><PATH fill="#b1bcfa" d="M3 5a3 3 0 0 1 3-3h8.5a3 3 0 0 1 2.1.9l8.5 8.5a3 3 0 0 1 0 4.2l-9.5 9.5a3 3 0 0 1-4.2 0L3.9 16.6A3 3 0 0 1 3 14.5z" /><CIRCLE fill="#14162d" r="2.4" cy="8" cx="9" /></SVG>PokePrice</a>
+<nav aria-label="Main" class="nav">
+<a href="browse.html">Browse</a>
+
+<a href="dashboard.html">Dashboard</a>
+<a href="watchlist.html">Watchlist</a>
+
+</nav>
+
+<label class="srch"><SVG aria-hidden="true" viewBox="0 0 24 24" class="ico"><CIRCLE r="7" cy="11" cx="11" /><PATH d="m20 20-4-4" /></SVG><input placeholder="Search products" aria-label="Search products" type="search" class="in"></label>
+
+<div style="margin-left: auto; flex-wrap: nowrap" class="row push">
+
+<a aria-label="Alerts, 2 new" href="alerts-and-emails.html" class="b q ic"><SVG aria-hidden="true" viewBox="0 0 24 24"><PATH d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20h4" /></SVG></a>
+<a aria-label="Your account" href="account.html" class="av">A</a>
+
+
+</div>
+</div>
+</header>
+<main class="w">
+<h1 style="font-size: 36px">Settings</h1><div class="side"><nav aria-label="Settings" class="sn"><a href="account.html">Profile</a><a href="account.html">Security</a><a aria-current="page" href="alerts-and-emails.html">Alerts and emails</a><a href="account.html">Your data</a></nav><div style="gap: 24px" class="col">
+<section class="panel"><div class="sw"><div><h2>Email alerts</h2><p class="mut">Sent to alex@example.com, confirmed</p></div><button aria-checked="true" aria-label="All email alerts" role="switch" type="button" class="tg"></button></div></section>
+<section style="opacity: 1" class="panel"><h2 style="margin-bottom: 8px">What to email you about</h2><p style="margin-bottom: 8px" class="mut">These apply to everything you watch. An alert set on one item overrides them for that item.</p>
+<div class="sw"><div><h3>Price drops</h3><p class="mut sm">The lowest price goes down.</p></div><button aria-checked="true" aria-label="Price drops" role="switch" type="button" class="tg"></button></div><div class="sw"><div><h3>Price increases</h3><p class="mut sm">The lowest price goes up.</p></div><button aria-checked="false" aria-label="Price increases" role="switch" type="button" class="tg"></button></div><div class="sw"><div><h3>Target price reached</h3><p class="mut sm">The price hits the number you set on an item.</p></div><button aria-checked="true" aria-label="Target price reached" role="switch" type="button" class="tg"></button></div><div class="sw"><div><h3>Percentage changes</h3><p class="mut sm">A bigger move, up or down, since the last alert.</p><label style="margin-top: 10px; gap: 8px" class="row sm">Change of at least<input style="width: 76px; min-height: 44px" value="10" aria-label="Percentage" inputmode="numeric" class="in num">%</label></div><button aria-checked="true" aria-label="Percentage changes" role="switch" type="button" class="tg"></button></div><div class="sw"><div><h3>Back in stock</h3><p class="mut sm">A sold out item can be bought again.</p></div><button aria-checked="true" aria-label="Back in stock" role="switch" type="button" class="tg"></button></div><div class="sw"><div><h3>Pre-orders open</h3><p class="mut sm">A shop starts taking pre-orders for something you watch.</p></div><button aria-checked="false" aria-label="Pre-orders open" role="switch" type="button" class="tg"></button></div></section>
+<div class="g2"><section style="gap: 16px" class="panel col"><h2 style="font-size: 20px">Watchlist summary</h2><div><div aria-label="Summary frequency" role="group" class="seg"><button aria-pressed="false" type="button">Off</button><button aria-pressed="false" type="button">Daily</button><button aria-pressed="true" type="button">Weekly</button></div></div><p class="mut sm">Sundays at 7 am, only if something changed.</p></section>
+<section style="gap: 16px" class="panel col"><h2 style="font-size: 20px">How often</h2><label class="fld">Price and percentage alerts<select class="in"><option>At most one email a day</option><option>As soon as it changes</option></select></label><p class="mut sm">Target price and back in stock emails always go straight away.</p></section></div>
+<section class="panel"><h2 style="margin-bottom: 8px">Alerts on single items</h2><table class="tb stack"><thead><tr><th style="width: 46%" scope="col">Item</th><th style="width: 26%" scope="col">Email me when</th><th style="width: 14%" scope="col">Now</th><th style="width: 14%" class="r" scope="col">Alert</th></tr></thead><tbody>
+<tr><th style="color: var(--ink); font-size: 16px; white-space: normal" class="wide" scope="row">Ascended Heroes Elite Trainer Box</th><td><span class="lab">Email me when</span>$85.00 or less</td><td><span class="lab">Now</span><span class="dn">$79.00, reached</span></td><td class="r wide"><a href="product.html" class="b q">Edit</a></td></tr>
+<tr><th style="color: var(--ink); font-size: 16px; white-space: normal" class="wide" scope="row">Pitch Black Booster Box</th><td><span class="lab">Email me when</span>$200.00 or less</td><td><span class="lab">Now</span>$229.00</td><td class="r wide"><a href="product.html" class="b q">Edit</a></td></tr>
+<tr><th style="color: var(--ink); font-size: 16px; white-space: normal" class="wide" scope="row">Ascended Heroes Collection Box</th><td><span class="lab">Email me when</span>Moves by 5%</td><td><span class="lab">Now</span>$58.20</td><td class="r wide"><a href="product.html" class="b q">Edit</a></td></tr>
+</tbody></table></section>
+<div class="row"><button type="button" class="b q">Send me a test email</button><a href="email-target-reached.html">See what the emails look like</a></div>
+</div></div></main>
+<div style="background: var(--bg, #101123); color: var(--ink, #f0f1ff); font-family: Figtree, system-ui, sans-serif">
+<footer class="ft"><div>
+<div class="row sp"><span>Prices don't include postage. Confirm the price and stock on the shop's own page before you pay.</span><a href="browse.html">Shops we check</a></div>
+<span>Not affiliated with The Pokémon Company or any shop listed. Design concept: names, prices and dates are sample data.</span>
+</div></footer>
+<nav aria-label="Main, phone" class="tabs">
+<a href="home.html"><SVG aria-hidden="true" viewBox="0 0 24 24" class="ico"><PATH d="M4 11 12 4l8 7v9h-5v-6H9v6H4z" /></SVG>Home</a>
+<a href="browse.html"><SVG aria-hidden="true" viewBox="0 0 24 24" class="ico"><CIRCLE r="7" cy="11" cx="11" /><PATH d="m20 20-4-4" /></SVG>Browse</a>
+<a href="watchlist.html"><SVG aria-hidden="true" viewBox="0 0 24 24" class="ico"><PATH d="M6 4h12v16l-6-4-6 4z" /></SVG>Watchlist</a>
+<a aria-current="page" href="alerts-and-emails.html"><SVG aria-hidden="true" viewBox="0 0 24 24" class="ico"><PATH d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20h4" /></SVG>Alerts</a>
+<a href="account.html"><SVG aria-hidden="true" viewBox="0 0 24 24" class="ico"><CIRCLE r="4" cy="8" cx="12" /><PATH d="M4 20c1-4 4-6 8-6s7 2 8 6" /></SVG>Account</a>
+</nav>
+</div>
+</div>
+</body>
+</html>

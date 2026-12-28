@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Watchlist</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./pokeprice.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400..900&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="pp">
+<dc-import name="Nav" current="watch" auth="in" search="on" hint-size="100%,69px"></dc-import>
+<main class="w">
+<sc-if value="{{ some }}" hint-placeholder-val="{{ true }}"><div class="col" style="gap: 24px">
+<div class="row sp"><div><h1 style="font-size: 36px">Watchlist</h1><p class="mut">{{ count }} items, {{ total }} to buy them all today</p></div><a class="b" href="Browse.dc.html">Add an item</a></div>
+<div class="row" style="gap: 8px"><sc-for list="{{ tabs }}" as="t" hint-placeholder-count="4"><button class="chip" type="button" aria-pressed="{{ t.on }}" onClick="{{ t.pick }}">{{ t.label }}</button></sc-for>
+<label class="row" style="margin-left: auto; gap: 8px; flex-wrap: nowrap"><span class="mut sm">Sort</span><select class="in" style="min-height: 44px; width: auto" value="{{ sort }}" onChange="{{ setSort }}"><option value="drop">Biggest drop</option><option value="rise">Biggest rise</option><option value="price">Cheapest first</option><option value="name">Name</option><option value="added">Date added</option></select></label></div>
+<sc-if value="{{ gone }}" hint-placeholder-val="{{ false }}"><div class="note row sp" role="status"><span>Removed {{ gone }}</span><button class="b q" type="button" onClick="{{ undo }}">Undo</button></div></sc-if>
+<div class="panel" style="padding-block: 8px"><table class="tb stack watch"><thead><tr><th scope="col" style="width: 32%">Item</th><th scope="col" class="r" style="width: 10%">Now</th><th scope="col" class="r" style="width: 10%">Last week</th><th scope="col" class="r" style="width: 9%">Change</th><th scope="col" style="width: 12%">30 days</th><th scope="col" class="r" style="width: 9%">Target</th><th scope="col" style="width: 8%">Added</th><th scope="col" class="r" style="width: 10%">Actions</th></tr></thead><tbody>
+<sc-for list="{{ rows }}" as="d" hint-placeholder-count="6"><tr><td class="wide"><div class="row" style="flex-wrap: nowrap"><div class="{{ d.th }}"><i></i></div><div style="min-width: 0"><h3><a href="{{ d.to }}" style="color: var(--ink)">{{ d.name }}</a></h3><p class="mut sm">{{ d.sub }}</p></div></div></td><td class="r"><span class="lab">Now</span><strong>{{ d.now }}</strong></td><td class="r mut"><span class="lab">Last week</span>{{ d.was }}</td><td class="r"><span class="lab">Change</span><span class="{{ d.cls }}">{{ d.chg }}</span></td><td><span class="lab">30 days</span><span class="{{ d.cls }}"><svg class="spark" viewBox="0 0 104 32" aria-hidden="true"><polyline points="{{ d.pts }}"></polyline></svg></span></td><td class="r"><span class="lab">Target</span><span class="{{ d.tcls }}">{{ d.target }}</span></td><td class="mut"><span class="lab">Added</span>{{ d.added }}</td><td class="r wide"><div class="row" style="flex-wrap: nowrap; justify-content: flex-end; gap: 6px"><a class="b q ic" href="{{ d.to }}" aria-label="{{ d.al }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20h4"></path></svg></a><button class="b q ic" type="button" aria-label="{{ d.rl }}" onClick="{{ d.rm }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button></div></td></tr></sc-for></tbody></table></div>
+<div class="panel row sp"><div><h3>Watched search: “Pitch Black”</h3><p class="mut sm">We email you when a shop lists something new that matches.</p></div><a class="b q" href="Browse.dc.html">View results</a></div>
+</div></sc-if>
+<sc-if value="{{ none }}" hint-placeholder-val="{{ false }}"><div class="panel col" style="align-items: center; text-align: center; padding: 64px 24px; gap: 20px"><h1 style="font-size: 32px">Nothing on your watchlist yet</h1><p class="mut" style="max-width: 36em">Watch a product and its price, history and alerts show up here.</p><a class="b" href="Browse.dc.html">Browse products</a></div></sc-if></main>
+<dc-import name="Foot" current="watch" auth="in" hint-size="100%,130px"></dc-import>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"view": {"editor": "enum", "options": ["full", "empty"], "default": "full"}, "$preview": {"width": 1280, "height": 1180}}'>
+class Component extends DCLogic {
+state = { f: 'all', sort: 'drop', x: [] };
+renderVals() {
+const D = [
+['etb','c2','Ascended Heroes Elite Trainer Box','At Target',79,99.95,[105,105,99.95,99.95,99.95,89,84,79],85,'2 Dec','in'],
+['pack','c3','Chaos Rising Booster Bundle','At Big W',44,51.75,[54,54,51.75,51.75,49,49,46,44],45,'5 Dec','in'],
+['box','c1','Pitch Black Booster Box','At EB Games',229,219,[215,215,219,219,219,225,229,229],200,'11 Dec','in'],
+['tin','c5','Flowing Fists Tin','At EB Games',31.5,35.8,[38,37,37.5,36,35.8,34,32,31.5],28,'14 Dec','in'],
+['box','c6','Ascended Heroes Collection Box','At EB Games',58.2,54.9,[49,50.5,52,53,54.9,56,57,58.2],50,'14 Dec','in'],
+['tin','c4','Collector Chest','At Target',35,39,[39,39,39,39,39,37,35,35],null,'20 Dec','in']];
+const $ = (n) => '$' + n.toFixed(2);
+const sp = (a) => { const lo = Math.min(...a), hi = Math.max(...a); return a.map((v, i) => (2 + i * 100 / (a.length - 1)).toFixed(1) + ',' + (29 - (v - lo) / (hi - lo || 1) * 26).toFixed(1)).join(' '); };
+const W = D.map((d, i) => { const c = (d[4] / d[5] - 1) * 100; return { i, to: d[0] === 'card' ? 'Card.dc.html' : 'Item.dc.html', kind: d[0], th: 'th s ' + d[0] + ' ' + d[1], name: d[2], sub: d[3], n: d[4], c, now: $(d[4]), was: $(d[5]), chg: (c < 0 ? '▼ ' : '▲ ') + Math.abs(c).toFixed(1) + '%', cls: c < 0 ? 'dn' : 'up', pts: sp(d[6]), target: d[7] ? $(d[7]) : 'Not set', hit: !!d[7] && d[4] <= d[7], added: d[8] }; });
+
+const s = this.state, empty = this.props.view === 'empty', L = empty ? [] : W.filter((d) => !s.x.includes(d.i));
+const F = { all: () => true, down: (d) => d.c < 0, up: (d) => d.c > 0, hit: (d) => d.hit };
+const S = { drop: (a, b) => a.c - b.c, rise: (a, b) => b.c - a.c, price: (a, b) => a.n - b.n, name: (a, b) => a.name.localeCompare(b.name), added: (a, b) => b.i - a.i };
+const last = s.x[s.x.length - 1];
+return { some: L.length > 0, none: L.length === 0, count: L.length, total: $(L.reduce((t, d) => t + d.n, 0)),
+rows: L.filter(F[s.f]).sort(S[s.sort]).map((d) => ({ ...d, tcls: d.hit ? 'dn' : 'mut', al: 'Edit alert for ' + d.name, rl: 'Remove ' + d.name, rm: () => this.setState({ x: [...s.x, d.i] }) })),
+tabs: [['all','All'],['hit','At my price'],['down','Price down'],['up','Price up']].map(([k, l]) => ({ label: l + ' (' + L.filter(F[k]).length + ')', on: s.f === k, pick: () => this.setState({ f: k }) })),
+sort: s.sort, setSort: (e) => this.setState({ sort: e.target.value }), gone: last === undefined ? '' : W[last].name, undo: () => this.setState({ x: s.x.slice(0, -1) }) };
+}
+}
+</script>
+</body>
+</html>

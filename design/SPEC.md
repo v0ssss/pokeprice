@@ -1,0 +1,146 @@
+# PokePrice design spec
+
+Names, prices, dates and watcher counts in the screens are samples. Coloured shapes stand in for shop photos: use the real `image` when there is one, and the shape for that product type when there isn't.
+
+## Look
+
+All values are in `pages/pokeprice.css` and `screenshots/desktop/style-guide.png`.
+
+| | Dark | Light |
+|---|---|---|
+| Background | `#101123` | `#f5f6fd` |
+| Panel | `#1b1f3c` | `#ffffff` |
+| Accent | `#b1bcfa` | `#4351c0` |
+| Text | `#f0f1ff` | `#14162d` |
+| Quiet text | `#adb1d6` | `#555a80` |
+| Price down, in stock | `#6ad18a` | `#12703b` |
+| Price up, check stock | `#ffb27a` | `#a34708` |
+
+- Font: Figtree. Prices use tabular figures.
+- Price down is green with ▼, price up is orange with ▲. Never rely on colour alone.
+- Corners: 12 px controls, 20 px panels. Controls at least 44 px tall.
+- Themes: Auto, Light, Dark, switched from the header on every page. Today Auto means light from 7 am to 7 pm, saved as `pp-theme`. Keep that. Light uses the `.light` class in the CSS.
+- The logo was drawn for the design and isn't final.
+
+## Site structure
+
+| Page | Who | Phase |
+|---|---|---|
+| Home | Everyone | 1 |
+| Browse | Everyone | 1 |
+| Product | Everyone | 1 |
+| Log in, Create account, Reset password | Logged out | 2 |
+| Dashboard, Watchlist, Settings | Logged in | 2 |
+| Alerts and emails | Logged in | 3 |
+| Single cards | Not in version one | Later |
+
+Header, desktop: logo, Browse, search, then Log in and Create account. Logged in: Dashboard, Watchlist, bell and account replace those. Browse has its own search box, so the header one is hidden there.
+
+Phone tab bar: Home, Browse, Watchlist, Alerts, Account. In phase 1 show only Home and Browse.
+
+Footer: "Prices don't include postage. Confirm the price and stock on the shop's own page before you pay.", the shops checked with their status, and a line saying the site isn't affiliated with The Pokémon Company or any shop. Drop the words "Design concept: ... sample data".
+
+## Browse: the most important page
+
+Screens: `browse-logged-out`, `browse-compare-open`, `browse-filters-open` (phone), `browse-watch-prompt`.
+
+**Search** covers product name, set, type and shop wording. "etb" means "elite trainer box". Filter as people type, after about 150 ms.
+
+**Language** chips sit above the results at every width: All languages, English, Japanese, Chinese, Korean. Several can be on. On phones they wrap, so none is cut off.
+
+**Filters:**
+
+| Filter | Options |
+|---|---|
+| Availability | In stock, Check with shop, Pre-order, Sold out |
+| Product type | The 15 types in the data. "Accessories & merch" shows only when chosen |
+| Set | Sets in the data, newest first |
+| Shop | Every shop, A to Z |
+| Highest price | Dollars |
+
+- The current site starts with In stock and Check with shop ticked. The design shows only In stock. Use the current site's default, so big-retailer listings aren't hidden.
+- No availability ticked means any availability.
+- Desktop: a column on the left. Phone: a Filters button with a count, which opens the panel above the results and ends in "Show 12 products".
+- Active filters show as pills that can be tapped off. Clear all filters resets everything except search and sort.
+- Search and filters live in the page address.
+
+**Sort:** Most shops first (default), Just restocked, Cheapest first, Dearest first.
+
+**Each result:** photo, name, language, "Best price, Target", price, availability, and "Compare 5 shops". With one shop, "At Target" and "See 1 shop".
+- The price shown is the best one that fits the filters. In stock beats check with shop, then pre-order, then sold out; cheapest wins within each.
+- "Compare 5 shops" counts every shop for that product.
+- The name opens the product page.
+- Show 48, then a Show more button.
+
+**Compare** is a dialog on desktop and a bottom sheet on phones. It lists every shop, sold out included, in the same order. Mark the first one Cheapest if it's in stock and there is more than one shop. Show the shop's own listing title, since shops word things differently. Buttons: Buy, Check stock, Pre-order, View. Links open in a new tab. If a shop's last check failed, say its price may be out of date. "Price history and alerts" opens the product page; in phase 1 call it "Price history". Closing returns to the same place in the results.
+
+**Nothing found:** name the filters in the way and offer Clear all filters.
+
+**Below the results:** Watch this search (phase 2), then eBay and Facebook Marketplace links that carry the search over.
+
+## Home
+
+- Search box and shortcuts to booster boxes, Elite Trainer Boxes, tins and booster bundles. They must open Browse with that search or type already applied.
+- "Current Popular Products": one real product at a time, changing every 5 seconds, with previous, pause and next. It mixes the products most shops have in stock with upcoming ones on pre-order. It waits while someone is using it, and starts paused for people who ask for less motion.
+- Newest sets: the six newest with something in stock or on pre-order. Each opens Browse with that set.
+- More pre-orders: four that aren't already in the panel above.
+- Biggest price drops this week: needs a week of history. Hide it until at least four products qualify.
+- Back in stock: from `since`, newest first, in stock only.
+- Most watched: phase 2, once enough people use it.
+- Account pitch: phase 2.
+
+## Product
+
+- Name, type, set, language, best in-stock price and its shop.
+- Change since last week: only with at least 7 days of history.
+- Good-price bar (90-day low to high): only with at least 30 days of history and more than one price. Label it with the real number of days until 90 exist.
+- Price history as a stepped line, since shop prices jump. Ranges 7D, 30D, 90D, 1Y; offer only those the data covers. With one point, say "We started tracking this on 28 December".
+- Compare shops table. On phones each shop becomes a block. Leave out the "This week" column until per-shop history exists.
+- Email me when (phase 3): price reaches, price moves by %, back in stock, any change. Logged-out visitors can fill it in, then make an account to save it.
+- Watched by: phase 2.
+- An address that can be shared, and a clear message if the product no longer exists.
+
+## Watch prompt (phase 2)
+
+Opens only when a logged-out visitor taps Watch or Watch this search. Shows the item, "Log in to watch this", Create free account, I have an account, and "Not now, keep browsing". After signing up or logging in, add the item and return to where they were. Carry only an internal item reference and path, and reject outside addresses.
+
+## Log in, Create account, Reset (phase 2)
+
+- Log in: email, password, show password, stay logged in, forgot password, Google. Errors never reveal which half was wrong.
+- Create account: display name, email, password (at least 12 characters), optional weekly summary, unticked at first.
+- The waiting item shows above the form when there is one.
+- Reset: ask, check your email, choose a new password. Same message whether or not the account exists.
+- With nowhere to return to, land on the Dashboard.
+- The design says a watchlist saved in this browser is copied over. The current site has none, so leave that line out.
+
+## Dashboard (phase 2)
+
+- Headline is the news, such as "2 items hit your price". With none, the biggest mover.
+- Items at target, watchlist with total cost and weekly change, recent alerts (phase 3), trending (later).
+- New user: suggested products and a search box.
+
+## Watchlist (phase 2)
+
+- Columns: item, now, last week, change, 30 days, target, date added, actions. Show a dash where history is missing.
+- Tabs: All, At my price, Price down, Price up, with counts. Sort by biggest drop, biggest rise, cheapest, name, date added.
+- Removing offers Undo. Watched searches sit underneath.
+- Phone: each row becomes a card. Empty state in `watchlist-empty`.
+- Sold out items stay on the list and say so.
+
+## Settings (phase 2 and 3)
+
+- Profile: display name, email (new address must be confirmed), theme.
+- Security: password, two-step login, devices, log out.
+- Your data: download watchlist as CSV, delete account with password.
+- Alerts and emails: one main switch, then price drops, price increases, target reached, percentage changes (with amount), back in stock, pre-orders open. Summary off, daily or weekly. How often. Alerts on single items. Send a test email.
+
+## Emails (phase 3)
+
+Screens: `email-target-reached`, `email-weekly-summary`. Light background, one main button, time checked, link to alert settings, one-tap unsubscribe that works without logging in. Real emails need table layout and inline styles; the page here is only a picture of the result.
+
+Rules:
+- A target alert sends once, then switches off.
+- An alert on one item beats the general setting.
+- Several changes at once go in one email.
+- Price and percentage alerts: at most one email a day unless changed. Target and stock alerts go straight away.
+- Nothing is sent to an unconfirmed address.

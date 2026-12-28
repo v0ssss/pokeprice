@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PokePrice design: Sealed product, logged out</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400..900&display=swap">
+<link rel="stylesheet" href="pokeprice.css">
+<style>body{margin:0}</style>
+</head>
+<body>
+<div style="width: 100%"><div style="position: relative">
+<div class="pp">
+<header style="background: var(--bg, #101123); color: var(--ink, #f0f1ff); font-family: Figtree, system-ui, sans-serif" class="hd">
+<div>
+<a href="home.html" class="logo"><SVG aria-hidden="true" viewBox="0 0 28 28"><PATH fill="#b1bcfa" d="M3 5a3 3 0 0 1 3-3h8.5a3 3 0 0 1 2.1.9l8.5 8.5a3 3 0 0 1 0 4.2l-9.5 9.5a3 3 0 0 1-4.2 0L3.9 16.6A3 3 0 0 1 3 14.5z" /><CIRCLE fill="#14162d" r="2.4" cy="8" cx="9" /></SVG>PokePrice</a>
+<nav aria-label="Main" class="nav">
+<a aria-current="page" href="browse-logged-out.html">Browse</a>
+
+</nav>
+
+<label class="srch"><SVG aria-hidden="true" viewBox="0 0 24 24" class="ico"><CIRCLE r="7" cy="11" cx="11" /><PATH d="m20 20-4-4" /></SVG><input placeholder="Search products" aria-label="Search products" type="search" class="in"></label>
+
+<div style="margin-left: auto; flex-wrap: nowrap" class="row push">
+
+
+<a href="login.html" class="b q">Log in</a>
+<a href="register.html" class="b nojs">Create account</a>
+
+</div>
+</div>
+</header>
+<main class="w"><div class="item">
+<div style="gap: 20px" class="col">
+<div style="aspect-ratio: 1.15" class="th etb c2"><i></i></div>
+<div class="panel det"><h2 style="font-size: 20px; margin-bottom: 8px">Details</h2><div style="padding: 10px 0" class="row sp li"><span class="mut">Set</span><span>Ascended Heroes</span></div><div style="padding: 10px 0" class="row sp li"><span class="mut">Type</span><span>Elite Trainer Box</span></div><div style="padding: 10px 0" class="row sp li"><span class="mut">Language</span><span>English</span></div><div style="padding: 10px 0" class="row sp li"><span class="mut">Watched by</span><span>214 people</span></div></div>
+</div>
+<div style="gap: 24px" class="col">
+<div style="gap: 8px" class="col"><p class="mut">Elite Trainer Box · Ascended Heroes</p><h1 style="font-size: 40px">Ascended Heroes Elite Trainer Box</h1></div>
+<div style="align-items: flex-end" class="row sp"><div><div class="pr big">$79.00</div><p class="mut">Cheapest in stock, at Target</p></div><div style="gap: 4px; align-items: flex-end" class="col chgbox"><span style="font-size: 18px" class="dn">▼ 21%</span><span class="mut sm">since last week, was $99.95</span></div></div>
+<div style="gap: 8px" class="col"><div style="position: relative; height: 12px; border-radius: 6px; background: var(--raise)"><span style="position: absolute; top: -4px; width: 20px; height: 20px; margin-left: -10px; border-radius: 50%; background: var(--acc); border: 4px solid var(--bg); left: 2%"></span></div><div class="row sp mut sm num"><span>90-day low $79.00</span><strong style="color: var(--ink)">Lowest in 90 days</strong><span>High $109.95</span></div></div>
+<div class="row"><a style="flex: 1 1 180px" href="https://example.com" class="b">Buy at Target</a><button style="flex: 1 1 140px" aria-pressed="false" type="button" class="b q"><SVG aria-hidden="true" viewBox="0 0 24 24"><PATH d="M6 4h12v16l-6-4-6 4z" /></SVG>Watch</button></div>
+<div style="gap: 16px" id="alert" class="panel col">
+<h2 style="font-size: 20px">Email me when</h2>
+<div style="gap: 8px" class="row"><button aria-pressed="true" type="button" class="chip">Price reaches</button><button aria-pressed="false" type="button" class="chip">Price moves by</button><button aria-pressed="false" type="button" class="chip">Back in stock</button><button aria-pressed="false" type="button" class="chip">Any change</button></div>
+<label class="fld">Your price ($)<input value="75.00" inputmode="decimal" class="in num"></label>
+<p class="mut sm">We email you once, when the price is $75.00 or less.</p>
+
+<a href="register-item-waiting.html" class="b full">Create a free account to save this</a><p class="sm">Already have one? <a href="login-item-waiting.html">Log in</a></p>
+</div>
+</div></div>
+<section style="gap: 24px" class="panel col"><div class="row sp"><h2>Price history</h2><div aria-label="Time range" role="group" class="seg"><button aria-pressed="false" type="button">7D</button><button aria-pressed="false" type="button">30D</button><button aria-pressed="true" type="button">90D</button><button aria-pressed="false" type="button">1Y</button></div></div>
+<div class="plot"><div class="y"><span>$120</span><span>$95</span><span>$70</span></div>
+<SVG aria-label="Price from $109.95 to $79" role="img" preserveAspectRatio="none" viewBox="0 0 600 240"><PATH vector-effect="non-scaling-stroke" fill="none" stroke="var(--line)" d="M0 0H600M0 120H600M0 240H600" /><PATH vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-width="3" stroke="var(--acc)" fill="none" d="M0 48.2H66.7V48.2H133.3V48.2H200.0V72.0H266.7V72.0H333.3V96.2H400.0V96.2H466.7V96.2H533.3V148.8H600.0V196.8" /></SVG>
+<div class="x"><span>30 Sep</span><span>14 Nov</span><span>Today</span></div></div></section>
+<section class="panel"><h2 style="margin-bottom: 8px">Compare shops</h2>
+<table class="tb stack shops"><thead><tr><th style="width: 30%" scope="col">Shop</th><th style="width: 20%" scope="col">Stock</th><th style="width: 16%" class="r" scope="col">Price</th><th style="width: 16%" class="r" scope="col">This week</th><th style="width: 18%" class="r" scope="col">Shop link</th></tr></thead><tbody>
+<tr><th style="color: var(--ink); font-size: 16px" scope="row">Target</th><td><span class="st">In stock</span></td><td class="r"><strong>$79.00</strong></td><td class="r"><span class="dn">▼ $20.95</span></td><td class="r wide"><a href="https://example.com" class="b">Buy</a></td></tr><tr><th style="color: var(--ink); font-size: 16px" scope="row">Big W</th><td><span class="st">In stock</span></td><td class="r"><strong>$84.00</strong></td><td class="r"><span class="dn">▼ $5.00</span></td><td class="r wide"><a href="https://example.com" class="b">Buy</a></td></tr><tr><th style="color: var(--ink); font-size: 16px" scope="row">EB Games</th><td><span class="st pre">Pre-order</span></td><td class="r"><strong>$99.95</strong></td><td class="r"><span class="mut sm">No change</span></td><td class="r wide"><a href="https://example.com" class="b q">Pre-order</a></td></tr><tr><th style="color: var(--ink); font-size: 16px" scope="row">Officeworks</th><td><span class="st chk">Check with shop</span></td><td class="r"><strong>$94.00</strong></td><td class="r"><span class="mut sm">No change</span></td><td class="r wide"><a href="https://example.com" class="b q">Check stock</a></td></tr><tr><th style="color: var(--ink); font-size: 16px" scope="row">Kmart</th><td><span class="st out">Sold out</span></td><td class="r"><strong>$75.00</strong></td><td class="r"><span class="mut sm">No change</span></td><td class="r wide"><a href="https://example.com" class="b q">View</a></td></tr>
+</tbody></table></section>
+
+<div class="note row sp"><span>Compare second-hand listings for this item.</span><span class="row"><a href="https://www.ebay.com.au">Search eBay</a><a href="https://www.facebook.com/marketplace">Search Facebook Marketplace</a></span></div>
+</main>
+<div style="background: var(--bg, #101123); color: var(--ink, #f0f1ff); font-family: Figtree, system-ui, sans-serif">
+<footer class="ft"><div>
+<div class="row sp"><span>Prices don't include postage. Confirm the price and stock on the shop's own page before you pay.</span><a href="browse-logged-out.html">Shops we check</a></div>
+<span>Not affiliated with The Pokémon Company or any shop listed. Design concept: names, prices and dates are sample data.</span>
+</div></footer>
+<nav aria-label="Main, phone" class="tabs">
+<a href="home.html"><SVG aria-hidden="true" viewBox="0 0 24 24" class="ico"><PATH d="M4 11 12 4l8 7v9h-5v-6H9v6H4z" /></SVG>Home</a>
+<a aria-current="page" href="browse-logged-out.html"><SVG aria-hidden="true" viewBox="0 0 24 24" class="ico"><CIRCLE r="7" cy="11" cx="11" /><PATH d="m20 20-4-4" /></SVG>Browse</a>
+<a href="login.html"><SVG aria-hidden="true" viewBox="0 0 24 24" class="ico"><PATH d="M6 4h12v16l-6-4-6 4z" /></SVG>Watchlist</a>
+<a href="login.html"><SVG aria-hidden="true" viewBox="0 0 24 24" class="ico"><PATH d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20h4" /></SVG>Alerts</a>
+<a href="login.html"><SVG aria-hidden="true" viewBox="0 0 24 24" class="ico"><CIRCLE r="4" cy="8" cx="12" /><PATH d="M4 20c1-4 4-6 8-6s7 2 8 6" /></SVG>Log in</a>
+</nav>
+</div></div>
+
+</div></div>
+</body>
+</html>
