@@ -1,36 +1,64 @@
 <!doctype html>
 <html lang="en-AU">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>PokéPrice</title>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@700&family=Figtree:wght@400;600&display=swap" rel="stylesheet">
+<script>
+// Auto = light from 7am to 7pm on this device, dark otherwise
+const themeNow = () => { const m = localStorage.getItem('pp-theme') || 'auto', h = new Date().getHours();
+  return m === 'auto' ? (h >= 7 && h < 19 ? 'light' : 'dark') : m; };
+document.documentElement.dataset.theme = themeNow();
+</script>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Figtree:wght@400;600&display=swap" rel="stylesheet">
 <style>
-:root{--blue:#22337a;--yellow:#ffd23f;--paper:#eef1f9;--card:#fff;--ink:#151a36;--green:#137a4b;--red:#b3261e}
+:root{color-scheme:light;--bg:#eef1fa;--card:#fff;--ink:#151a36;--soft:#5a6183;--line:#d5daee;--head:#24358a;--link:#24358a;--yellow:#ffd23f;--green:#127a48;--red:#b3261e;--amber:#865a00}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0f1226;--card:#1a1f3d;--ink:#eef0ff;--soft:#a6accf;--line:#2e3563;--head:#171c40;--link:#aebcff;--green:#4fd391;--red:#ff8f86;--amber:#f2bd55}
 *{box-sizing:border-box}
-body{margin:0;font:16px/1.45 Figtree,system-ui,sans-serif;background:var(--paper);color:var(--ink)}
-header{background:var(--blue);color:#fff;padding:20px 16px}
-main,.wrap{max-width:820px;margin:auto}
-main{padding:12px 16px}
-h1{font:700 2rem 'Bricolage Grotesque',system-ui;margin:0 0 10px}
-input,select,button{font:inherit;padding:9px 12px;border:1px solid #b8bfda;border-radius:6px;background:#fff;color:var(--ink)}
-#q{width:100%;font-size:1.15rem}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Figtree,system-ui,sans-serif}
+header{background:var(--head);color:#fff;padding:22px 16px 26px;position:relative}
+header::after{content:"";position:absolute;inset:auto 0 0;height:5px;background:linear-gradient(90deg,#ff7ac6,#ffd23f,#5ee6a8,#58c4ff,#b18cff,#ff7ac6)}
+.wrap,main{max-width:1100px;margin:auto}
+main{padding:16px}
+.top{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:16px}
+h1{font:800 2.2rem 'Bricolage Grotesque',system-ui;margin:0}
+.modes{display:flex;gap:2px;background:#0004;padding:3px;border-radius:99px}
+.modes button{background:none;border:0;color:#fff;padding:5px 13px;border-radius:99px}
+.modes button[aria-pressed=true]{background:var(--yellow);color:#151a36}
+input,select,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:9px 12px}
 button{cursor:pointer;font-weight:600}
-:focus-visible{outline:3px solid var(--yellow)}
-.bar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
-.row{display:flex;gap:12px;align-items:center;background:var(--card);border-bottom:1px solid #d7dcee;padding:12px}
-.info{flex:1;min-width:0}
-a{color:var(--blue);font-weight:600}
-.in{color:var(--green)}.sold{color:var(--red)}.preorder{color:#8a5a00}
-.tag{background:var(--yellow);font:700 1.25rem 'Bricolage Grotesque',system-ui;padding:8px 10px 8px 20px;clip-path:polygon(12px 0,100% 0,100% 100%,12px 100%,0 50%);min-width:104px;text-align:right}
-#note{font-size:.9rem}
-.pic{width:88px;height:88px;flex:none;object-fit:contain;background:#fff;border-radius:4px}
-.actions{display:flex;gap:8px;align-items:center}
-.buy{background:var(--green);color:#fff;padding:9px 18px;border-radius:6px;text-decoration:none}
-@media(max-width:600px){.item{flex-wrap:wrap}.actions{width:100%;justify-content:flex-end}.pic{width:68px;height:68px}}
-.shops{font-size:.9rem}.shops p{margin:6px 0}.shops a{display:inline-block;margin:3px 2px;padding:3px 10px;background:var(--card);border-radius:12px}
+:focus-visible{outline:3px solid var(--yellow);outline-offset:2px}
+#q{width:100%;font-size:1.15rem;padding:13px 16px;border:0}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.bar>*{flex:1 1 140px}
+.buttons>*{flex:0 0 auto}
+#note{color:var(--soft);font-size:.85rem}
+#list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(210px,45%),1fr));gap:12px}
+.row{grid-column:1/-1;display:flex;gap:10px;align-items:center;background:var(--card);border-radius:10px;padding:10px 12px}
+.info{flex:1;min-width:0;overflow-wrap:anywhere}
+.card{display:flex;flex-direction:column;gap:6px;min-width:0;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px}
+.card:hover{border-color:var(--link)}
+.frame{display:grid;place-items:center;aspect-ratio:1;background:#fff;border-radius:8px;overflow:hidden;color:#5a6183;text-decoration:none}
+.frame img{width:100%;height:100%;object-fit:contain}
+.pill{align-self:flex-start;font-size:.8rem;font-weight:600;border:1px solid;border-radius:99px;padding:1px 9px}
+.in{color:var(--green)}.sold{color:var(--red)}.preorder{color:var(--amber)}
+.title{color:var(--ink);font-weight:600;text-decoration:none;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.title:hover{color:var(--link);text-decoration:underline}
+.store{color:var(--soft);font-size:.85rem}
+.price{font:800 1.5rem 'Bricolage Grotesque',system-ui;margin-top:auto}
+.actions{display:flex;gap:6px}
+.actions>*{flex:1;text-align:center;padding:8px}
+.buy{background:#127a48;color:#fff;border-radius:10px;font-weight:600;text-decoration:none}
+#more{display:block;margin:18px auto}
 </style>
+</head>
+<body>
 <header><div class="wrap">
-  <h1>PokéPrice</h1>
+  <div class="top">
+    <h1>PokéPrice</h1>
+    <div class="modes" role="group" aria-label="Colour theme"><button data-mode="auto">Auto</button><button data-mode="light">Light</button><button data-mode="dark">Dark</button></div>
+  </div>
   <input id="q" type="search" placeholder="Search, e.g. Prismatic Evolutions ETB" aria-label="Product search">
 </div></header>
 <main>
@@ -49,22 +77,13 @@ a{color:var(--blue);font-weight:600}
     <input id="max" type="number" min="0" placeholder="Max $" aria-label="Maximum price" style="width:100px">
     <select id="sort" aria-label="Sort"><option value="1">Cheapest first</option><option value="-1">Dearest first</option></select>
   </div>
-  <div class="bar">
-    <button id="save">Watch this search</button>
-    <button id="view">Show watch list</button>
-  </div>
-  <div class="bar">
-    <input id="link" type="url" placeholder="Paste a big retailer product link" aria-label="Product page link" style="flex:1;min-width:220px">
-    <button id="add">Track page</button>
-  </div>
-  <div class="shops">
-    <p><b>Paste a product link to track:</b> <a href="https://www.bigw.com.au" target="_blank" rel="noopener">Big W</a> <a href="https://www.davidjones.com" target="_blank" rel="noopener">David Jones</a> <a href="https://www.ebgames.com.au" target="_blank" rel="noopener">EB Games</a> <a href="https://www.jbhifi.com.au/collections/collectibles-merchandise/trading-card-games" target="_blank" rel="noopener">JB Hi-Fi</a> <a href="https://www.kmart.com.au" target="_blank" rel="noopener">Kmart</a> <a href="https://www.officeworks.com.au/shop/officeworks/c/collectables/pokemon-tcg" target="_blank" rel="noopener">Officeworks</a> <a href="https://www.target.com.au/c/toys/trading-card-games/W1852625" target="_blank" rel="noopener">Target</a> <a href="https://www.toymate.com.au" target="_blank" rel="noopener">Toymate</a> <a href="https://www.woolworths.com.au" target="_blank" rel="noopener">Woolworths</a></p>
-    <p><b>Visit only, not checked:</b> <a href="https://www.amazon.com.au/s?k=pokemon+tcg" target="_blank" rel="noopener">Amazon AU</a> <a href="https://www.costco.com.au" target="_blank" rel="noopener">Costco</a> <a href="https://www.pokemoncenter.com" target="_blank" rel="noopener">Pokémon Center</a></p>
-  </div>
+  <div class="bar buttons"><button id="save">Watch this search</button><button id="view">Show watch list</button></div>
   <p id="note" role="status"></p>
   <div id="list"></div>
+  <button id="more" hidden>Show more</button>
 </main>
 <script>
+let shown = 60;
 const $ = id => document.getElementById(id);
 const SETS = {'Flowing Fists':'flowing fists', 'Celebrations':'celebration', 'Delta Reign':'delta reign',
   'Pitch Black':'pitch black', 'Chaos Rising':'chaos rising', 'Perfect Order':'perfect order',
@@ -132,23 +151,25 @@ function render(){
     row.append(el('span', 'Watching: ' + w.label, 'info'), button('Remove', () => watch(w.term, '', true)));
     list.append(row);
   });
-  items.slice(0,150).forEach(i => {
-    const row = el('div','','row item'), info = el('div','','info'), actions = el('div','','actions');
-    const open = {href:i.url, target:'_blank', rel:'noopener'};
-    const pic = el(i.image ? 'img' : 'div', '', 'pic');
+  items.slice(0, shown).forEach(i => {
+    const card = el('article','','card'), open = {href:i.url, target:'_blank', rel:'noopener'};
+    const frame = Object.assign(el('a','','frame'), open);
     if (i.image) {
       const u = new URL(i.image, i.url);
-      if (u.pathname.includes('/cdn/shop/') || u.hostname === 'cdn.shopify.com') u.searchParams.set('width', '200');
-      Object.assign(pic, {src:u.href, alt:'', loading:'lazy'});
-    }
+      if (u.pathname.includes('/cdn/shop/') || u.hostname === 'cdn.shopify.com') u.searchParams.set('width', '400');
+      frame.append(Object.assign(el('img'), {src:u.href, alt:i.title, loading:'lazy'}));
+    } else frame.textContent = 'No photo';
     const stock = {in:'In stock', preorder:'Pre-order', sold:'Sold out'}[i.status];
     const on = data.watches.some(w => w.term === i.url);
-    info.append(Object.assign(el('a', i.title), open), el('div', i.store), el('div', stock + (i.stale ? ' (last check failed)' : ''), i.status));
-    if (i.status === 'in') actions.append(Object.assign(el('a', 'Buy', 'buy'), open));
-    actions.append(button(on ? 'Unwatch' : 'Watch', () => watch(i.url, i.title, on)), el('div', '$' + i.price.toFixed(2), 'tag'));
-    row.append(pic, info, actions);
-    list.append(row);
+    const actions = el('div','','actions');
+    if (i.status === 'in') actions.append(Object.assign(el('a','Buy','buy'), open));
+    actions.append(button(on ? 'Unwatch' : 'Watch', () => watch(i.url, i.title, on)));
+    card.append(frame, el('span', stock + (i.stale ? ' (last check failed)' : ''), 'pill ' + i.status),
+      Object.assign(el('a', i.title, 'title'), open, {title:i.title}), el('div', i.store, 'store'),
+      el('div', '$' + i.price.toFixed(2), 'price'), actions);
+    list.append(card);
   });
+  $('more').hidden = items.length <= shown;
   const bad = Object.entries(data.stores).filter(([,s]) => !s.ok).map(([n,s]) => `${n} (${s.error})`);
   const times = Object.values(data.stores).map(s => s.at);
   $('note').textContent = `${items.length} results, not including postage. ` +
@@ -158,15 +179,17 @@ function render(){
 
 async function load(){
   try {
-    const r = await fetch(`https://raw.githubusercontent.com/${owner}/${repo}/main/docs/data.json`);
+    const r = await fetch(`https://raw.githubusercontent.com/${owner}/${repo}/main/docs/data.json`, {cache:'no-store'});
     data = {...await r.json(), watches:data.watches};
   } catch { $('note').textContent = 'Can’t load prices. Try refreshing.'; return; }
   try { data.watches = (await readWatches()).list; } catch {}
+  let shops = [];
+  try { shops = (await (await fetch(`https://raw.githubusercontent.com/${owner}/${repo}/main/stores.json`, {cache:'no-store'})).json()).map(x => x.name); } catch {}
   const have = [...$('store').options].map(o => o.value);
-  [...new Set(data.items.map(i => i.store))].filter(s => !have.includes(s)).forEach(s => $('store').add(new Option(s)));
+  [...new Set([...shops, ...data.items.map(i => i.store)])].filter(s => !have.includes(s)).forEach(s => $('store').add(new Option(s)));
   render();
 }
-document.querySelectorAll('input,select').forEach(e => e.oninput = render);
+document.querySelectorAll('input,select').forEach(e => e.oninput = () => { shown = 60; render(); });
 $('save').onclick = async () => {
   const words = $('type').selectedOptions[0].dataset.words, set = $('set').value;
   if (set === 'other') { $('note').textContent = 'Pick a named set to watch.'; return; }
@@ -175,13 +198,18 @@ $('save').onclick = async () => {
     if (term) await watch(term, term);
   }
 };
-$('add').onclick = () => {
-  const u = $('link').value.trim();
-  if (!/^https:\/\/(www\.)?(ebgames\.com|bigw\.com|kmart\.com|target\.com|woolworths\.com|officeworks\.com|toymate\.com|davidjones\.com|jbhifi\.com)(\.au)?\//.test(u)) { $('note').textContent = 'Paste a full product link from a supported store.'; return; }
-  watch(u, u); $('link').value = '';
-};
 $('view').onclick = () => { watching = !watching; $('view').textContent = watching ? 'Show all products' : 'Show watch list'; render(); };
 load();
 setInterval(load, 300000);
+$('more').onclick = () => { shown += 60; render(); };
+function theme(){
+  const mode = localStorage.getItem('pp-theme') || 'auto';
+  document.documentElement.dataset.theme = themeNow();
+  document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === mode));
+}
+document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { localStorage.setItem('pp-theme', b.dataset.mode); theme(); });
+theme();
+setInterval(theme, 60000);
 </script>
+</body>
 </html>

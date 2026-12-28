@@ -94,4 +94,7 @@ for w in watches:
     time.sleep(10)
 
 data["items"] = [i for i in data["items"] if not SINGLE.search(i["title"])]
+# forget error messages for shops that have been removed
+keep = {s["name"] for s in read("stores.json")} | set(PAGES.values())
+data["stores"] = {k: v for k, v in data["stores"].items() if k in keep}
 (ROOT / "docs/data.json").write_text(json.dumps(data, indent=0))
