@@ -85,16 +85,17 @@ const isCheapest = (g, i) => i === g.items[0] && i.status === 'in' && g.total > 
 function compare(g) {
   const close = h('button', {class: 'b q ic', type: 'button', 'aria-label': 'Close', onclick: () => dialog.close()}, cross());
   dialog.replaceChildren(
-    h('div', {class: 'cmp-head'}, picture(g, 's'),
-      h('div', null, h('h2', {id: 'compare-name'}, g.name), h('p', {class: 'mut sm'}, `${g.lang}, ${plural(g.total, 'shop')}, `, checked())), close),
+    h('div', {class: 'cmp-head'}, h('a', {class: 'nm', href: productLink(g)}, picture(g, 's'),
+      h('div', null, h('h2', {id: 'compare-name'}, g.name), h('p', {class: 'mut sm'}, `${g.lang}, ${plural(g.total, 'shop')}, `, checked()))), close),
     h('div', {class: 'cmp-list'}, parts(g).map(p => h('section', null, h('h3', {class: 'part'}, partTitle(p)), h('ul', null, p.items.map(i => h('li', null,
       h('div', null, h('h4', null, i.store), status(i.status), h('span', {class: 'own'}, i.title), outOfDate(i) && lateNote()),
       h('div', {class: 'rt'}, h('div', {class: 'pr'}, money(i.price)), isCheapest(g, i) && h('span', {class: 'dn'}, 'Cheapest')),
       shopLink(i))))))),
     h('div', {class: 'cmp-foot'}, h('p', {class: 'mut sm'}, 'Prices don’t include postage.'),
-      view !== 'product' && h('a', {class: 'b q full', href: productLink(g)}, 'Price history')));
+      h('a', {class: 'b q full', href: productLink(g)}, 'View product page and price history')));
   document.documentElement.style.setProperty('--bar', innerWidth - document.documentElement.clientWidth + 'px'); // the page behind must not jump sideways
   dialog.showModal();
+  dialog.focus(); // not the first link: phones would draw a ring around it
   dialog.querySelector('.cmp-list').scrollTop = 0;
 }
 dialog.addEventListener('click', e => { if (e.target === dialog) dialog.close(); });
