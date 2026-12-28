@@ -1,7 +1,7 @@
 import html, json, re, time
 from urllib.parse import urlsplit
 import requests
-from app import ROOT, fetch, matches, notify
+from app import ROOT, SINGLE, fetch, matches, notify
 
 read = lambda f: json.loads((ROOT / f).read_text())
 data, watches = read("docs/data.json"), read("watches.json")
@@ -91,6 +91,7 @@ for w in watches:
         label = {"in": "In stock", "preorder": "Pre-order", "sold": "Sold out"}[status]
         notify(f"**{label}**: {title} at {name}, ${price:.2f}\n<{url}>")
         time.sleep(1)
-    time.sleep(1)
+    time.sleep(10)
 
+data["items"] = [i for i in data["items"] if not SINGLE.search(i["title"])]
 (ROOT / "docs/data.json").write_text(json.dumps(data, indent=0))

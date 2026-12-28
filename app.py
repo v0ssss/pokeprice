@@ -7,6 +7,8 @@ ROOT = pathlib.Path(__file__).parent
 EVERY = 15 * 60  # seconds between checks
 app = Flask(__name__, static_folder="static")
 lock = threading.Lock()
+# single and graded cards: card numbers, grading scores, condition codes
+SINGLE = re.compile(r"\b[a-z]{0,3}\d{1,3}/[a-z]{0,3}\d{1,3}\b|\b(psa|bgs|cgc) ?\d|\((nm|lp|mp|hp|dmg)\)|near mint", re.I)
 health = {}
 
 def db():
@@ -53,6 +55,8 @@ def fetch(store):
                 continue
             for v in p["variants"]:
                 title = p["title"] + ("" if v["title"] == "Default Title" else f" ({v['title']})")
+                if SINGLE.search(title):
+                    continue
                 url = f"{origin}/products/{p['handle']}?variant={v['id']}"
                 status = "sold" if not v.get("available") else "preorder" if re.search(r"pre-?order", blob) else "in"
                 image = (v.get("featured_image") or (p.get("images") or [{}])[0]).get("src", "")
