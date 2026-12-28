@@ -54,6 +54,10 @@ button{cursor:pointer;font-weight:600}
 header::after{background-size:600px 100%;animation:flow 8s linear infinite}
 @keyframes flow{to{background-position-x:600px}}
 @media(prefers-reduced-motion:reduce){header::after{animation:none}}
+.bar>.stock{display:flex;flex-wrap:wrap;gap:8px;flex:1 1 100%}
+.stock label{display:flex;align-items:center;gap:7px;background:var(--card);border:1px solid var(--line);border-radius:99px;padding:7px 14px;font-weight:600;cursor:pointer}
+.stock input{margin:0;accent-color:#127a48}
+#note:empty{display:none}
 </style>
 </head>
 <body>
@@ -67,7 +71,7 @@ header::after{background-size:600px 100%;animation:flow 8s linear infinite}
 <main>
   <div class="bar">
     <select id="store" aria-label="Store"><option value="">All stores</option></select>
-    <select id="status" aria-label="Stock"><option value="">Any stock</option><option value="in">In stock</option><option value="preorder">Pre-order</option><option value="sold">Sold out</option></select>
+    <div class="stock" role="group" aria-label="Stock"><label><input type="checkbox" name="stock" value="in" autocomplete="off" checked>In stock</label><label><input type="checkbox" name="stock" value="preorder" autocomplete="off">Pre-order</label><label><input type="checkbox" name="stock" value="sold" autocomplete="off">Sold out</label></div>
     <select id="type" aria-label="Product type"><option value="">All types</option>
       <option value="booster (box|display)" data-words="booster box">Booster boxes</option>
       <option value="elite trainer box" data-words="elite trainer box">ETBs</option>
@@ -141,7 +145,7 @@ function render(){
   const items = data.items.filter(i =>
     (!q || match(q, i)) &&
     (!$('store').value || i.store === $('store').value) &&
-    (!$('status').value || i.status === $('status').value) &&
+    (watching || document.querySelector(`[name=stock][value=${i.status}]`).checked) &&
     (!$('type').value || new RegExp($('type').value).test(norm(i.title))) &&
     (!max || i.price <= max) && inSet($('set').value, norm(i.title)) &&
     (!watching || data.watches.some(w => match(w.term, i)))
@@ -173,11 +177,7 @@ function render(){
     list.append(card);
   });
   $('more').hidden = items.length <= shown;
-  const bad = Object.entries(data.stores).filter(([,s]) => !s.ok).map(([n,s]) => `${n} (${s.error})`);
-  const times = Object.values(data.stores).map(s => s.at);
-  $('note').textContent = `${items.length} results, not including postage. ` +
-    (data.busy ? 'Checking stores now… ' : times.length ? `Last checked ${new Date(Math.max(...times)*1000).toLocaleTimeString('en-AU')}. ` : '') +
-    (bad.length ? 'Could not check: ' + bad.join('; ') : '');
+  $('note').textContent = items.length ? '' : watching ? '' : 'Nothing matches. Try another search or tick more stock options.';
 }
 
 async function load(){
