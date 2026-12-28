@@ -27,6 +27,7 @@ a{color:var(--blue);font-weight:600}
 .actions{display:flex;gap:8px;align-items:center}
 .buy{background:var(--green);color:#fff;padding:9px 18px;border-radius:6px;text-decoration:none}
 @media(max-width:600px){.item{flex-wrap:wrap}.actions{width:100%;justify-content:flex-end}.pic{width:68px;height:68px}}
+.shops{font-size:.9rem}.shops p{margin:6px 0}.shops a{display:inline-block;margin:3px 2px;padding:3px 10px;background:var(--card);border-radius:12px}
 </style>
 <header><div class="wrap">
   <h1>PokéPrice</h1>
@@ -55,6 +56,10 @@ a{color:var(--blue);font-weight:600}
   <div class="bar">
     <input id="link" type="url" placeholder="Paste a big retailer product link" aria-label="Product page link" style="flex:1;min-width:220px">
     <button id="add">Track page</button>
+  </div>
+  <div class="shops">
+    <p><b>Paste a product link to track:</b> <a href="https://www.bigw.com.au" target="_blank" rel="noopener">Big W</a> <a href="https://www.davidjones.com" target="_blank" rel="noopener">David Jones</a> <a href="https://www.ebgames.com.au" target="_blank" rel="noopener">EB Games</a> <a href="https://www.jbhifi.com.au/collections/collectibles-merchandise/trading-card-games" target="_blank" rel="noopener">JB Hi-Fi</a> <a href="https://www.kmart.com.au" target="_blank" rel="noopener">Kmart</a> <a href="https://www.officeworks.com.au/shop/officeworks/c/collectables/pokemon-tcg" target="_blank" rel="noopener">Officeworks</a> <a href="https://www.target.com.au/c/toys/trading-card-games/W1852625" target="_blank" rel="noopener">Target</a> <a href="https://www.toymate.com.au" target="_blank" rel="noopener">Toymate</a> <a href="https://www.woolworths.com.au" target="_blank" rel="noopener">Woolworths</a></p>
+    <p><b>Visit only, not checked:</b> <a href="https://www.amazon.com.au/s?k=pokemon+tcg" target="_blank" rel="noopener">Amazon AU</a> <a href="https://www.costco.com.au" target="_blank" rel="noopener">Costco</a> <a href="https://www.pokemoncenter.com" target="_blank" rel="noopener">Pokémon Center</a></p>
   </div>
   <p id="note" role="status"></p>
   <div id="list"></div>
