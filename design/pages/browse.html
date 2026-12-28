@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PokePrice design: Browse and search results</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400..900&display=swap">
+<link rel="stylesheet" href="pokeprice.css">
+<style>body{margin:0}</style>
+</head>
+<body>
+<div style="position: relative">
+<div class="pp">
+<header style="background: var(--bg, #101123); color: var(--ink, #f0f1ff); font-family: Figtree, system-ui, sans-serif" class="hd">
+<div>
+<a href="home.html" class="logo"><SVG aria-hidden="true" viewBox="0 0 28 28"><PATH fill="#b1bcfa" d="M3 5a3 3 0 0 1 3-3h8.5a3 3 0 0 1 2.1.9l8.5 8.5a3 3 0 0 1 0 4.2l-9.5 9.5a3 3 0 0 1-4.2 0L3.9 16.6A3 3 0 0 1 3 14.5z" /><CIRCLE fill="#14162d" r="2.4" cy="8" cx="9" /></SVG>PokePrice</a>
+<nav aria-label="Main" class="nav">
+<a aria-current="page" href="browse.html">Browse</a>
+
+<a href="dashboard.html">Dashboard</a>
+<a href="watchlist.html">Watchlist</a>
+
+</nav>
+
+<div style="margin-left: auto; flex-wrap: nowrap" class="row push">
+
+<a aria-label="Alerts, 2 new" href="alerts-and-emails.html" class="b q ic"><SVG aria-hidden="true" viewBox="0 0 24 24"><PATH d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20h4" /></SVG></a>
+<a aria-label="Your account" href="account.html" class="av">A</a>
+
+
+</div>
+</div>
+</header>
+<main class="w">
+<div style="gap: 20px" class="col">
+<h1 style="font-size: 32px">All products</h1>
+<label style="flex: none" class="srch"><SVG aria-hidden="true" viewBox="0 0 24 24" class="ico"><CIRCLE r="7" cy="11" cx="11" /><PATH d="m20 20-4-4" /></SVG><input value="" placeholder="Search a product, set or type" aria-label="Search products" type="search" class="in"></label>
+<div style="gap: 8px" aria-label="Language" role="group" class="row langs"><button aria-pressed="true" type="button" class="chip">All languages</button><button aria-pressed="false" type="button" class="chip">English</button><button aria-pressed="false" type="button" class="chip">Japanese</button><button aria-pressed="false" type="button" class="chip">Chinese</button><button aria-pressed="false" type="button" class="chip">Korean</button></div>
+</div>
+<div class="side">
+<div style="gap: 20px" aria-label="Filters" role="group" class="filt col">
+<fieldset style="border: 0; margin: 0; padding: 0"><legend style="font-weight: 700; padding: 0">Availability</legend><label class="ck"><input checked type="checkbox">In stock</label><label class="ck"><input type="checkbox">Check with shop</label><label class="ck"><input type="checkbox">Pre-order</label><label class="ck"><input type="checkbox">Sold out</label></fieldset>
+<label class="fld">Product type<select class="in"><option selected value="">All product types</option><option value="Booster box">Booster box</option><option value="Booster bundle">Booster bundle</option><option value="Booster pack">Booster pack</option><option value="Collection box">Collection box</option><option value="Elite Trainer Box">Elite Trainer Box</option><option value="Tin">Tin</option></select></label><label class="fld">Set<select class="in"><option selected value="">All sets</option><option value="Ascended Heroes">Ascended Heroes</option><option value="Chaos Rising">Chaos Rising</option><option value="Collector Chest">Collector Chest</option><option value="Flowing Fists">Flowing Fists</option><option value="Gem Pack">Gem Pack</option><option value="Inferno X">Inferno X</option><option value="Mega Dream ex">Mega Dream ex</option><option value="Pitch Black">Pitch Black</option></select></label><label class="fld">Shop<select class="in"><option selected value="">All shops</option><option value="Big W">Big W</option><option value="Cherry Collectables">Cherry Collectables</option><option value="EB Games">EB Games</option><option value="Good Games">Good Games</option><option value="Hero Stash">Hero Stash</option><option value="Kmart">Kmart</option><option value="Officeworks">Officeworks</option><option value="Target">Target</option></select></label>
+<label class="fld">Highest price<input value="" placeholder="Max $" inputmode="decimal" class="in num"></label>
+<button type="button" class="b q">Clear all filters</button>
+<button type="button" class="b only">Show 12 products</button>
+</div>
+<div style="gap: 16px" class="col">
+<div class="row sp"><button aria-expanded="false" type="button" class="b q only">Filters (1)</button><p class="nojs"><strong>12 products</strong> <span class="mut">checked 6 minutes ago</span></p>
+<label style="gap: 8px; flex-wrap: nowrap" class="row"><span class="mut sm nojs">Sort</span><select style="min-height: 44px; width: auto" aria-label="Sort" class="in"><option selected value="shops">Most shops first</option><option value="new">Just restocked</option><option value="low">Cheapest first</option><option value="high">Dearest first</option></select></label></div>
+<div style="gap: 8px" class="row"><button aria-label="Remove filter In stock" type="button" class="chip act">In stock<SVG aria-hidden="true" viewBox="0 0 24 24"><PATH d="M6 6l12 12M18 6 6 18" /></SVG></button></div>
+<div style="grid-template-columns: repeat(auto-fill, minmax(min(100%, 158px), 1fr))" class="g3">
+<article class="tile">
+<div class="th etb c2"><i></i></div>
+<button aria-label="Stop watching Ascended Heroes Elite Trainer Box, English" aria-pressed="true" type="button" class="b q ic"><SVG aria-hidden="true" viewBox="0 0 24 24"><PATH d="M6 4h12v16l-6-4-6 4z" /></SVG></button>
+<div><h3><a href="product.html">Ascended Heroes Elite Trainer Box</a></h3><p class="mut sm">English</p></div>
+<div style="margin-top: auto"><div class="mut sm">Best price, Target</div><div class="pr">$79.00</div><span style="margin-top: 6px" class="st">In stock</span></div>
+<button type="button" class="b cmp">Compare 5 shops</button>
+</article><article class="tile">
+<div class="th pack c3"><i></i></div>
+<button aria-label="Stop watching Chaos Rising Booster bundle, English" aria-pressed="true" type="button" class="b q ic"><SVG aria-hidden="true" viewBox="0 0 24 24"><PATH d="M6 4h12v16l-6-4-6 4z" /></SVG></button>
+<div><h3><a href="product.html">Chaos Rising Booster bundle</a></h3><p class="mut sm">English</p></div>
+<div style="margin-top: auto"><div class="mut sm">Best price, Big W</div><div class="pr">$44.00</div><span style="margin-top: 6px" class="st">In stock</span></div>
+<button type="button" class="b cmp">Compare 4 shops</button>
+</article><article class="tile">
+<div class="th pack c1"><i></i></div>
+<button aria-label="Watch Pitch Black Booster pack, English" aria-pressed="false" type="button" class="b q ic"><SVG aria-hidden="true" viewBox="0 0 24 24"><PATH d="M6 4h12v16l-6-4-6 4z" /></SVG></button>
+<div><h3><a href="product.html">Pitch Black Booster pack</a></h3><p class="mut sm">English</p></div>
+<div style="margin-top: auto"><div class="mut sm">Best price, Kmart</div><div class="pr">$7.50</div><span style="margin-top: 6px" class="st">In stock</span></div>
+<button type="button" class="b cmp">Compare 4 shops</button>
+</article><article class="tile">
+<div class="th box c1"><i></i></div>
+<button aria-label="Stop watching Pitch Black Booster box, English" aria-pressed="true" type="button" class="b q ic"><SVG aria-hidden="true" viewBox="0 0 24 24"><PATH d="M6 4h12v16l-6-4-6 4z" /></SVG></button>
+<div><h3><a href="product.html">Pitch Black Booster box</a></h3><p class="mut sm">English</p></div>
+<div style="margin-top: auto"><div class="mut sm">Best price, EB Games</div><div class="pr">$229.00</div><span style="margin-top: 6px" class="st">In stock</span></div>
+<button type="button" class="b cmp">Compare 3 shops</button>
+</article><article class="tile">
+<div class="th box c3"><i></i></div>
+<button aria-label="Watch Chaos Rising Booster box, English" aria-pressed="false" type="button" class="b q ic"><SVG aria-hidden="true" viewBox="0 0 24 24"><PATH d="M6 4h12v16l-6-4-6 4z" /></SVG></button>
+<div><h3><a href="product.html">Chaos Rising Booster box</a></h3><p class="mut sm">English</p></div>
+<div style="margin-top: auto"><div class="mut sm">Best price, Big W</div><div class="pr">$215.00</div><span style="margin-top: 6px" class="st">In stock</span></div>
+<button type="button" class="b cmp">Compare 3 shops</button>
+</article><article class="tile">
+<div class="th tin c4"><i></i></div>
+<button aria-label="Watch Collector Chest, English" aria-pressed="false" type="button" class="b q ic"><SVG aria-hidden="true" viewBox="0 0 24 24"><PATH d="M6 4h12v16l-6-4-6 4z" /></SVG></button>
+<div><h3><a href="product.html">Collector Chest</a></h3><p class="mut sm">English</p></div>
+<div style="margin-top: auto"><div class="mut sm">Best price, Target</div><div class="pr">$35.00</div><span style="margin-top: 6px" class="st">In stock</span></div>
+<button type="button" class="b cmp">Compare 3 shops</button>
+</article><article class="tile">
+<div class="th tin c5"><i></i></div>
+<button aria-label="Watch Flowing Fists Tin, English" aria-pressed="false" type="button" class="b q ic"><SVG aria-hidden="true" viewBox="0 0 24 24"><PATH d="M6 4h12v16l-6-4-6 4z" /></SVG></button>
+<div><h3><a href="product.html">Flowing Fists Tin</a></h3><p class="mut sm">English</p></div>
+<div style="margin-top: auto"><div class="mut sm">Best price, EB Games</div><div class="pr">$31.50</div><span style="margin-top: 6px" class="st">In stock</span></div>
+<button type="button" class="b cmp">Compare 3 shops</button>
+</article><article class="tile">
+<div class="th etb c6"><i></i></div>
+<button aria-label="Watch Flowing Fists Elite Trainer Box, English" aria-pressed="false" type="button" class="b q ic"><SVG aria-hidden="true" viewBox="0 0 24 24"><PATH d="M6 4h12v16l-6-4-6 4z" /></SVG></button>
+<div><h3><a href="product.html">Flowing Fists Elite Trainer Box</a></h3><p class="mut sm">English</p></div>
+<div style="margin-top: auto"><div class="mut sm">Best price, EB Games</div><div class="pr">$89.95</div><span style="margin-top: 6px" class="st">In stock</span></div>
+<button type="button" class="b cmp">Compare 2 shops</button>
+</article><article class="tile">
+<div class="th box c2"><i></i></div>
+<button aria-label="Watch Inferno X Booster box, Japanese" aria-pressed="false" type="button" class="b q ic"><SVG aria-hidden="true" viewBox="0 0 24 24"><PATH d="M6 4h12v16l-6-4-6 4z" /></SVG></button>
+<div><h3><a href="product.html">Inferno X Booster box</a></h3><p class="mut sm">Japanese</p></div>
+<div style="margin-top: auto"><div class="mut sm">Best price, Cherry Collectables</div><div class="pr">$119.00</div><span style="margin-top: 6px" class="st">In stock</span></div>
+<button type="button" class="b cmp">Compare 2 shops</button>
+</article><article class="tile">
+<div class="th box c5"><i></i></div>
+<button aria-label="Watch Gem Pack Booster box, Chinese" aria-pressed="false" type="button" class="b q ic"><SVG aria-hidden="true" viewBox="0 0 24 24"><PATH d="M6 4h12v16l-6-4-6 4z" /></SVG></button>
+<div><h3><a href="product.html">Gem Pack Booster box</a></h3><p class="mut sm">Chinese</p></div>
+<div style="margin-top: auto"><div class="mut sm">Best price, Cherry Collectables</div><div class="pr">$69.00</div><span style="margin-top: 6px" class="st">In stock</span></div>
+<button type="button" class="b cmp">Compare 2 shops</button>
+</article><article class="tile">
+<div class="th box c6"><i></i></div>
+<button aria-label="Watch Ascended Heroes Collection box, English" aria-pressed="false" type="button" class="b q ic"><SVG aria-hidden="true" viewBox="0 0 24 24"><PATH d="M6 4h12v16l-6-4-6 4z" /></SVG></button>
+<div><h3><a href="product.html">Ascended Heroes Collection box</a></h3><p class="mut sm">English</p></div>
+<div style="margin-top: auto"><div class="mut sm">Best price, EB Games</div><div class="pr">$58.20</div><span style="margin-top: 6px" class="st">In stock</span></div>
+<button type="button" class="b cmp">Compare 2 shops</button>
+</article><article class="tile">
+<div class="th box c4"><i></i></div>
+<button aria-label="Watch Inferno X Booster box, Korean" aria-pressed="false" type="button" class="b q ic"><SVG aria-hidden="true" viewBox="0 0 24 24"><PATH d="M6 4h12v16l-6-4-6 4z" /></SVG></button>
+<div><h3><a href="product.html">Inferno X Booster box</a></h3><p class="mut sm">Korean</p></div>
+<div style="margin-top: auto"><div class="mut sm">At Hero Stash</div><div class="pr">$59.00</div><span style="margin-top: 6px" class="st">In stock</span></div>
+<button type="button" class="b cmp">See 1 shop</button>
+</article></div>
+
+<div class="panel row sp"><div><h3>Hear about new listings</h3><p class="mut sm">Get an email when a shop lists something that matches this search.</p></div><button aria-pressed="false" type="button" class="b q"><SVG aria-hidden="true" viewBox="0 0 24 24"><PATH d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20h4" /></SVG>Watch this search</button></div>
+<div class="note row sp"><span>Check second-hand listings too.</span><span class="row"><a href="https://www.ebay.com.au">Search eBay</a><a href="https://www.facebook.com/marketplace">Search Facebook Marketplace</a></span></div>
+</div></div></main>
+<div style="background: var(--bg, #101123); color: var(--ink, #f0f1ff); font-family: Figtree, system-ui, sans-serif">
+<footer class="ft"><div>
+<div class="row sp"><span>Prices don't include postage. Confirm the price and stock on the shop's own page before you pay.</span><a href="browse.html">Shops we check</a></div>
+<span>Not affiliated with The Pokémon Company or any shop listed. Design concept: names, prices and dates are sample data.</span>
+</div></footer>
+<nav aria-label="Main, phone" class="tabs">
+<a href="home.html"><SVG aria-hidden="true" viewBox="0 0 24 24" class="ico"><PATH d="M4 11 12 4l8 7v9h-5v-6H9v6H4z" /></SVG>Home</a>
+<a aria-current="page" href="browse.html"><SVG aria-hidden="true" viewBox="0 0 24 24" class="ico"><CIRCLE r="7" cy="11" cx="11" /><PATH d="m20 20-4-4" /></SVG>Browse</a>
+<a href="watchlist.html"><SVG aria-hidden="true" viewBox="0 0 24 24" class="ico"><PATH d="M6 4h12v16l-6-4-6 4z" /></SVG>Watchlist</a>
+<a href="alerts-and-emails.html"><SVG aria-hidden="true" viewBox="0 0 24 24" class="ico"><PATH d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20h4" /></SVG>Alerts</a>
+<a href="account.html"><SVG aria-hidden="true" viewBox="0 0 24 24" class="ico"><CIRCLE r="4" cy="8" cx="12" /><PATH d="M4 20c1-4 4-6 8-6s7 2 8 6" /></SVG>Account</a>
+</nav>
+</div>
+</div>
+
+
+</div>
+</body>
+</html>

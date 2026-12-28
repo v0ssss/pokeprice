@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Reset password</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./pokeprice.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400..900&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="pp"><div class="auth" style="grid-template-columns: minmax(0, 1fr); min-height: 640px"><div><div class="form"><a class="logo" href="Main.dc.html"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M3 5a3 3 0 0 1 3-3h8.5a3 3 0 0 1 2.1.9l8.5 8.5a3 3 0 0 1 0 4.2l-9.5 9.5a3 3 0 0 1-4.2 0L3.9 16.6A3 3 0 0 1 3 14.5z" fill="#b1bcfa"></path><circle cx="9" cy="8" r="2.4" fill="#14162d"></circle></svg>PokePrice</a>
+<sc-if value="{{ a }}" hint-placeholder-val="{{ true }}"><div class="col" style="gap: 20px"><h1 style="font-size: 36px">Reset your password</h1><p class="mut">Enter your account email and we'll send a reset link.</p><label class="fld">Email<input class="in" type="email" autocomplete="email"></label><button class="b full" type="button" onClick="{{ next }}">Send reset link</button><a href="Login.dc.html">Back to log in</a></div></sc-if>
+<sc-if value="{{ b }}" hint-placeholder-val="{{ false }}"><div class="col" style="gap: 20px"><h1 style="font-size: 36px">Check your email</h1><p class="mut">If that address has an account, a reset link is on its way. It works once and expires in 30 minutes.</p><button class="b q full" type="button">Send it again</button><button class="chip" type="button" style="border-style: dashed" onClick="{{ next }}">Prototype only: open the emailed link</button><a href="Login.dc.html">Back to log in</a></div></sc-if>
+<sc-if value="{{ c }}" hint-placeholder-val="{{ false }}"><div class="col" style="gap: 20px"><h1 style="font-size: 36px">Choose a new password</h1><label class="fld">New password<input class="in" type="password" autocomplete="new-password"></label><p class="mut sm">At least 12 characters. Saving logs you out on your other devices.</p><a class="b full" href="Dashboard.dc.html">Save and log in</a></div></sc-if>
+</div></div></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"step": {"editor": "enum", "options": ["ask", "sent", "new"], "default": "ask"}, "$preview": {"width": 640, "height": 640}}'>
+class Component extends DCLogic {
+state = {};
+renderVals() {
+const s = this.state.s ?? (this.props.step ?? 'ask'); return { a: s === 'ask', b: s === 'sent', c: s === 'new', next: () => this.setState({ s: s === 'ask' ? 'sent' : 'new' }) };
+}
+}
+</script>
+</body>
+</html>

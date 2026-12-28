@@ -1,0 +1,140 @@
+# How it works now, and where it's going
+
+## Current code
+
+- `stores.json`: 122 shops. Shopify, WooCommerce, and some big retailers' category pages.
+- `catalog.py`: works out set, type, language and a product `key` from each title, so shops can be matched. `norm()` is copied in `docs/index.html`; keep the two the same.
+- `check.py`: reads shops that are due, compares with the last result, sends Discord alerts, writes `data.json` and `history.json`.
+- `.github/workflows/check.yml`: each run starts the next about 15 minutes later. Each shop is read about every 30 minutes, very large ones about every 90. It runs on `main`.
+- `docs/index.html`: the whole site. It reads both files from the `data` branch through `raw.githubusercontent.com`, so a local preview shows live prices.
+- `docs/data.json` on `main` is an old copy, used only as a fallback.
+
+Pushing changes to `check.py`, `catalog.py`, `stores.json` or `watches.json` on `main` starts a check. Avoid touching them in phase 1.
+
+## Real data, 28 December 2026
+
+16,815 listings from 99 shops, making 7,219 products. 1,621 products are sold by more than one shop, and the most-stocked by 53. 98 of 122 shops answered their last check.
+
+One listing in `data.json`:
+
+```json
+{"url": "https://...", "store": "Backes TCG", "title": "Pokémon TCG 30th Celebration Booster Bundle",
+ "price": 114.95, "image": "https://cdn.shopify.com/...", "status": "sold", "kind": "sealed",
+ "type": "Booster Bundle", "set": "30th Celebration", "lang": "English",
+ "key": "English|Booster Bundle|30th Celebration", "name": "30th Celebration Booster Bundle", "since": 1798468562}
+```
+
+- `status`: `in`, `listed` (check with shop), `preorder`, `sold`. The prototype uses `in`, `chk`, `pre`, `out`.
+- `kind`: `sealed` or `accessory`.
+- `since`: when the status last changed. 0 means unknown.
+- `stale`: optional, the last check failed.
+- Top level also has `checked` (seconds), `sets` (newest first), `stores` (each shop's health), `links`.
+
+`history.json` maps a product key to `[date, cheapest in-stock price]`, added only when the price changes, up to 90 entries.
+
+**Things the design's sample data hides:**
+- 2,254 listings have no `key`. Group those by `url`.
+- 7,138 have no set, and 626 have no photo.
+- `history.json` held one day of prices, so charts and drops will be empty at first.
+- History has no gaps for out-of-stock periods, and nothing per shop. The 90-entry cap is changes, not days, so a year's chart may need it raised.
+- Matching works on titles, so mistakes happen. Showing each shop's title in Compare lets people spot them.
+- `data.json` is 8.8 MB (about 1 MB compressed). Measure it on a phone. Before launch, consider a small product index plus details on demand.
+
+## Target
+
+| Job | Suggested | Note |
+|---|---|---|
+| Website | Cloudflare | GitHub doesn't allow Pages for online businesses, and warns against sending passwords through it |
+| Accounts and database | Supabase | Free plan: 50,000 monthly users, 500 MB, pauses after a week unused. Paid from US$25 a month |
+| Email | Resend | Free plan: 100 a day, 3,000 a month. Supabase's own email is for testing only |
+| Price checks | GitHub Actions, as now | Prices can stay as files at first |
+
+Prices and limits were checked on 29 December 2026. Check them again before signing up.
+
+Three sending addresses: `account@` for confirmations and resets, `alerts@` for alerts, `support@` forwarded to the owner.
+
+### Draft database (review before using)
+
+```sql
+create table profiles (
+  id uuid primary key references auth.users on delete cascade,
+  display_name text not null check (char_length(display_name) between 1 and 40),
+  created_at timestamptz not null default now()
+);
+
+create table watches (
+  id bigint generated always as identity primary key,
+  user_id uuid not null default auth.uid() references auth.users on delete cascade,
+  kind text not null check (kind in ('product', 'search')),
+  term text not null check (char_length(term) <= 300),   -- product key, listing url, or search words
+  label text not null check (char_length(label) <= 200),
+  alert text check (alert in ('target', 'percent', 'stock', 'any')),  -- null = use general settings
+  amount numeric(10,2) check (amount > 0),               -- dollars or percent
+  base_price numeric(10,2),                              -- price that percent is measured from
+  active boolean not null default true,                  -- target alerts switch off after sending
+  created_at timestamptz not null default now(),
+  unique (user_id, kind, term)
+);
+
+create table alert_settings (
+  user_id uuid primary key references auth.users on delete cascade,
+  email_on boolean not null default true,
+  drops boolean not null default true,
+  rises boolean not null default false,
+  targets boolean not null default true,
+  percent_on boolean not null default true,
+  percent numeric(5,2) not null default 10 check (percent > 0),
+  back_in_stock boolean not null default true,
+  preorders boolean not null default false,
+  summary text not null default 'off' check (summary in ('off', 'daily', 'weekly')),
+  frequency text not null default 'daily' check (frequency in ('daily', 'instant'))
+);
+
+create table sent_alerts (                               -- stops repeats, feeds "Recent alerts"
+  id bigint generated always as identity primary key,
+  user_id uuid not null references auth.users on delete cascade,
+  watch_id bigint references watches on delete set null,
+  event text not null,
+  dedupe text not null unique,
+  detail jsonb not null default '{}',
+  sent_at timestamptz                                    -- null until the email service accepts it
+);
+
+alter table profiles enable row level security;
+alter table watches enable row level security;
+alter table alert_settings enable row level security;
+alter table sent_alerts enable row level security;
+
+create policy own_profile on profiles for all to authenticated
+  using (id = (select auth.uid())) with check (id = (select auth.uid()));
+create policy own_watches on watches for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+create policy own_settings on alert_settings for all to authenticated
+  using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
+create policy read_own_alerts on sent_alerts for select to authenticated
+  using (user_id = (select auth.uid()));
+```
+
+Product keys can change when `catalog.py` improves its matching, which would orphan watches. Plan for that before phase 2, for example with stable product ids and a table of old keys.
+
+Must be tested: with two accounts, neither can read or change the other's rows. Also cap watches per person.
+
+### Alerts
+
+After each check, a separate step reads the changes, finds matching watches, and sends email. Record each alert in `sent_alerts` before sending, so a retry can't send it twice. Reuse the rules in `change()` and `matches()`. Emails must not delay or break the price check.
+
+### Keys
+
+- The Supabase publishable key can be in the website. The secret key bypasses every access rule: GitHub Actions secrets or server code only.
+- Keep the email key and `DISCORD_WEBHOOK` as secrets too.
+- Never print email addresses in Actions logs. This repository's logs are public.
+- Limit sign-ups, log-ins and resets, and add a bot check to sign-up.
+
+## Before going public
+
+- **Shop permission, the biggest risk.** `check.py` calls itself "PokePrice personal checker" and reads `robots.txt` only for category pages. Before launch, read each shop's terms, respect `robots.txt` everywhere, and use an honest name with a contact address. Remove any shop that objects.
+- **Photos** load from the shops' own servers. Check that's allowed, or use the stand-in shapes.
+- **Email rules.** Australia's spam rules need consent, the sender's name and contact details, and a working unsubscribe honoured within 5 working days.
+- **Privacy policy and terms**, covering what is stored, where, and how to delete it.
+- **Name.** "Poke" with Pokémon products could raise a trademark issue. Get advice before buying a domain.
+- **Analytics.** If added, use one without cookies and mention it in the privacy policy.

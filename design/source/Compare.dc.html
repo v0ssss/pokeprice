@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Compare shops</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./pokeprice.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400..900&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="pp" style="position: absolute; inset: 0; min-height: 100%; background: rgba(8, 9, 22, .72); z-index: 5"><div class="askbox"><section class="panel col" role="dialog" aria-modal="true" aria-labelledby="cmp-t" style="gap: 16px; max-width: 620px; max-height: 100%; overflow-y: auto; box-shadow: 0 24px 60px rgba(0, 0, 0, .45)">
+<div class="row" style="flex-wrap: nowrap"><div class="{{ pic }}"><i></i></div><div style="flex: 1; min-width: 0"><h2 id="cmp-t" style="font-size: 20px">{{ p.name }}</h2><p class="mut sm">{{ p.lang }}, checked 6 minutes ago</p></div><button class="b q ic" type="button" aria-label="Close" onClick="{{ close }}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button></div>
+<ul><sc-for list="{{ p.rows }}" as="r" hint-placeholder-count="4"><li class="li cmpr"><div><h3>{{ r.shop }}</h3><span class="{{ r.stc }}">{{ r.st }}</span></div><div class="rt"><div class="pr" style="font-size: 20px">{{ r.p }}</div><sc-if value="{{ r.best }}" hint-placeholder-val="{{ false }}"><span class="dn">Cheapest</span></sc-if></div><a class="{{ r.cls }}" href="https://example.com">{{ r.act }}</a></li></sc-for></ul>
+<p class="mut sm">Prices don't include postage.</p><a class="b q full" href="{{ p.to }}">Price history and alerts</a>
+</section></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"product": {"editor": null}, "onClose": {"editor": null}, "$preview": {"width": 620, "height": 720}}'>
+class Component extends DCLogic {
+
+renderVals() {
+const p = this.props.product || { name: 'Ascended Heroes Elite Trainer Box', lang: 'English', th: 'th etb c2', to: 'Item.dc.html', rows: [['Target','$79.00','In stock','st',true,'Buy','b'],['Big W','$84.00','In stock','st',false,'Buy','b'],['Officeworks','$94.00','Check with shop','st chk',false,'Check stock','b q'],['EB Games','$99.95','Pre-order','st pre',false,'Pre-order','b q'],['Kmart','$75.00','Sold out','st out',false,'View','b q']].map((r) => ({ shop: r[0], p: r[1], st: r[2], stc: r[3], best: r[4], act: r[5], cls: r[6] })) };
+return { p, pic: p.th.replace('th ', 'th s '), close: () => this.props.onClose && this.props.onClose() };
+}
+}
+</script>
+</body>
+</html>

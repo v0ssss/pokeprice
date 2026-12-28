@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Prompt: save to your watchlist</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="./pokeprice.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400..900&display=swap">
+<style>body{margin:0}</style>
+</helmet>
+<div class="{{ root }}" style="position: absolute; inset: 0; min-height: 100%; background: rgba(8, 9, 22, .72); z-index: 5"><div class="askbox"><section class="panel col" role="dialog" aria-modal="true" aria-labelledby="ask-t" style="gap: 20px; box-shadow: 0 24px 60px rgba(0, 0, 0, .45)">
+<div class="row" style="flex-wrap: nowrap"><sc-if value="{{ hasPic }}" hint-placeholder-val="{{ true }}"><div class="{{ pic }}"><i></i></div></sc-if><div style="min-width: 0"><h3>{{ item }}</h3><p class="mut sm">Ready to add to your watchlist</p></div></div>
+<div class="col" style="gap: 8px"><h2 id="ask-t" style="font-size: 28px">Log in to watch this</h2><p class="mut">A free account saves your watchlist and emails you when the price drops or it's back in stock.</p></div>
+<div class="col"><a class="b full" href="RegisterItem.dc.html">Create free account</a><a class="b q full" href="LoginItem.dc.html">I have an account, log in</a></div>
+<button type="button" onClick="{{ close }}" style="min-height: 44px; border: 0; background: none; color: var(--mut); font-weight: 600; cursor: pointer">Not now, keep browsing</button>
+</section></div></div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme": {"editor": "enum", "options": ["dark", "light"], "default": "dark"}, "item": {"editor": null}, "pic": {"editor": null}, "onClose": {"editor": null}, "$preview": {"width": 520, "height": 560}}'>
+class Component extends DCLogic {
+
+renderVals() {
+return { root: 'pp ' + (this.props.theme ?? 'dark'), item: this.props.item || 'Ascended Heroes Elite Trainer Box', pic: this.props.pic ?? 'th s etb c2', hasPic: this.props.pic !== '', close: () => this.props.onClose && this.props.onClose() };
+}
+}
+</script>
+</body>
+</html>
