@@ -19,7 +19,7 @@ All values are in `pages/pokeprice.css` and `screenshots/desktop/style-guide.png
 - Font: Figtree. Prices use tabular figures.
 - Price down is green with ▼, price up is orange with ▲. Never rely on colour alone.
 - Corners: 12 px controls, 20 px panels. Controls at least 44 px tall.
-- Themes: Auto, Light, Dark. Today Auto means light from 7 am to 7 pm, saved as `pp-theme`. Keep that. Light uses the `.light` class in the CSS.
+- Themes: Auto, Light, Dark, switched from the header on every page. Today Auto means light from 7 am to 7 pm, saved as `pp-theme`. Keep that. Light uses the `.light` class in the CSS.
 - The logo was drawn for the design and isn't final.
 
 ## Site structure
@@ -81,7 +81,9 @@ Screens: `browse-logged-out`, `browse-compare-open`, `browse-filters-open` (phon
 ## Home
 
 - Search box and shortcuts to booster boxes, Elite Trainer Boxes, tins and booster bundles. They must open Browse with that search or type already applied.
-- A live comparison of one real product stocked by several shops.
+- "Current Popular Products": one real product at a time, changing every 5 seconds, with previous, pause and next. It mixes the products most shops have in stock with upcoming ones on pre-order. It waits while someone is using it, and starts paused for people who ask for less motion.
+- Newest sets: the six newest with something in stock or on pre-order. Each opens Browse with that set.
+- More pre-orders: four that aren't already in the panel above.
 - Biggest price drops this week: needs a week of history. Hide it until at least four products qualify.
 - Back in stock: from `since`, newest first, in stock only.
 - Most watched: phase 2, once enough people use it.
