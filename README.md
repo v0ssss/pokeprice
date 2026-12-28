@@ -1,17 +1,28 @@
-# Put PokéPrice online (about 15 minutes, on a computer)
+# PokéPrice
 
-1. On github.com, create a **public** repository called `pokeprice`.
-2. Choose "uploading an existing file" and drag in `app.py`, `check.py`, `stores.json`, `watches.json`, `requirements.txt` and the `docs` folder. Commit.
-3. Choose Add file > Create new file, name it exactly `.github/workflows/check.yml`, paste in the contents of that file from the zip (the `.github` folder may be hidden on your computer), and commit.
-4. Alerts: in Discord, Channel settings > Integrations > Webhooks, create one and copy its URL. In the repo, Settings > Secrets and variables > Actions > New repository secret, named `DISCORD_WEBHOOK`.
-5. Actions tab > Check prices > Run workflow. Wait for the green tick.
-6. Settings > Pages > Deploy from a branch > `main`, folder `/docs`. Save.
-7. Your site: `https://YOUR-USERNAME.github.io/pokeprice/` (give it a few minutes).
+Compares Pokémon TCG prices and stock across Australian shops, and sends Discord alerts for the watch list.
 
-## Watch list key (once per phone or computer)
-GitHub > your Settings > Developer settings > Fine-grained tokens. Give access to **only** the `pokeprice` repo, with Contents: Read and write. Paste it when the site asks. Treat it like a password.
+## Start checks on time
+GitHub's own schedule is often late, so let a free timer start the checks:
 
-## Good to know
-- Prices are checked about every 30 minutes, sometimes later.
-- The repo is public, so anyone who finds it can see your watch list.
-- If checks stop after a couple of months, re-enable the workflow in the Actions tab.
+1. On GitHub, make a **separate** key at https://github.com/settings/personal-access-tokens/new. Only select repositories: this one. Permissions: **Actions**, Read and write. Nothing else.
+2. Make a free account at https://cron-job.org and create a cronjob:
+   - URL: `https://api.github.com/repos/v0ssss/pokeprice/actions/workflows/check.yml/dispatches`
+   - Schedule: every 15 minutes
+   - Advanced: request method `POST`
+   - Headers: `Authorization` = `Bearer YOUR_KEY`, and `Accept` = `application/vnd.github+json`
+   - Request body: `{"ref":"main","inputs":{"full":"no"}}`
+3. Press Test run. `204 No Content` means it worked. Turn on failure emails, because the key stops working when it expires.
+
+Each shop is checked about every 30 minutes, very large shops about every 90.
+
+## Files
+- `stores.json`: shops to search. Shopify and WooCommerce shops work: `{"name": "Shop", "url": "https://shop.com.au"}`. Options:
+  `"woo": true` for WooCommerce, `"all": true` if the address is a Pokémon-only collection, `"sealed": true` for shops with huge singles lists,
+  `"every": 120` to check less often (minutes), `"link"` for big retailers' category pages, which show as "Listed, check stock".
+- `catalog.py`: works out each listing's set, type and language, so the same product matches across shops. Add new sets and release dates here.
+- `check.py`: reads the shops and sends alerts. Prices are saved to the `data` branch.
+- `docs/index.html`: the website.
+- `watches.json`: the watch list, edited from the website.
+
+Alerts need a repository secret called `DISCORD_WEBHOOK`. Never commit the webhook address or a GitHub key.
