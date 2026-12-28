@@ -77,15 +77,20 @@ function secondHand(text, find) {
 const oldNotice = () => Date.now() / 1000 - data.checked > 3 * 3600 && h('p', {class: 'warn', role: 'status'}, `Prices were last checked ${ago(data.checked)}, so they may be out of date.`);
 
 // ---------- compare ----------
+// Shops you can buy from come first. Each part has its own heading, because the prices start again from the cheapest.
+const parts = g => Object.keys(STOCK).map(s => ({s, items: g.items.filter(i => i.status === s)})).filter(p => p.items.length);
+const partTitle = ({s, items}) => [h('span', {class: 'st s-' + s}, STOCK[s]), h('span', {class: 'mut sm'},
+  [plural(shops(items), 'shop'), items.length > 1 && 'cheapest first', s === 'sold' && 'last known prices'].filter(Boolean).join(', '))];
+const isCheapest = (g, i) => i === g.items[0] && i.status === 'in' && g.total > 1;
 function compare(g) {
   const close = h('button', {class: 'b q ic', type: 'button', 'aria-label': 'Close', onclick: () => dialog.close()}, cross());
   dialog.replaceChildren(
     h('div', {class: 'cmp-head'}, picture(g, 's'),
       h('div', null, h('h2', {id: 'compare-name'}, g.name), h('p', {class: 'mut sm'}, `${g.lang}, ${plural(g.total, 'shop')}, `, checked())), close),
-    h('ul', {class: 'cmp-list'}, g.items.map((i, n) => h('li', null,
-      h('div', null, h('h3', null, i.store), status(i.status), h('span', {class: 'own'}, i.title), outOfDate(i) && lateNote()),
-      h('div', {class: 'rt'}, h('div', {class: 'pr'}, money(i.price)), n === 0 && i.status === 'in' && g.total > 1 && h('span', {class: 'dn'}, 'Cheapest')),
-      shopLink(i)))),
+    h('div', {class: 'cmp-list'}, parts(g).map(p => h('section', null, h('h3', {class: 'part'}, partTitle(p)), h('ul', null, p.items.map(i => h('li', null,
+      h('div', null, h('h4', null, i.store), status(i.status), h('span', {class: 'own'}, i.title), outOfDate(i) && lateNote()),
+      h('div', {class: 'rt'}, h('div', {class: 'pr'}, money(i.price)), isCheapest(g, i) && h('span', {class: 'dn'}, 'Cheapest')),
+      shopLink(i))))))),
     h('div', {class: 'cmp-foot'}, h('p', {class: 'mut sm'}, 'Prices don’t include postage.'),
       view !== 'product' && h('a', {class: 'b q full', href: productLink(g)}, 'Price history')));
   document.documentElement.style.setProperty('--bar', innerWidth - document.documentElement.clientWidth + 'px'); // the page behind must not jump sideways
@@ -338,11 +343,11 @@ function product(key) {
       // roles are spelled out because phones show each row as a block, which makes browsers drop the table meaning
       h('table', {class: 'tb', role: 'table', 'aria-label': 'Compare shops'},
         h('thead', {role: 'rowgroup'}, h('tr', {role: 'row'}, ['Shop', 'Stock', 'Price', 'Shop link'].map((t, n) => h('th', {scope: 'col', role: 'columnheader', class: n > 1 ? 'r' : null}, t)))),
-        h('tbody', {role: 'rowgroup'}, g.items.map((i, n) => h('tr', {role: 'row'},
+        parts(g).map(p => h('tbody', {role: 'rowgroup'}, h('tr', {role: 'row', class: 'part'}, h('th', {scope: 'rowgroup', role: 'rowheader', colspan: 4}, h('div', null, partTitle(p)))), p.items.map(i => h('tr', {role: 'row'},
           h('th', {scope: 'row', role: 'rowheader'}, i.store, h('span', {class: 'own'}, i.title), outOfDate(i) && lateNote()),
           h('td', {role: 'cell', class: 'stk'}, status(i.status)),
-          h('td', {role: 'cell', class: 'r'}, h('strong', null, money(i.price)), n === 0 && i.status === 'in' && g.total > 1 && h('div', {class: 'dn'}, 'Cheapest')),
-          h('td', {role: 'cell', class: 'r go'}, shopLink(i))))))),
+          h('td', {role: 'cell', class: 'r'}, h('strong', {class: 'pr'}, money(i.price)), isCheapest(g, i) && h('div', {class: 'dn'}, 'Cheapest')),
+          h('td', {role: 'cell', class: 'r go'}, shopLink(i)))))))),
     secondHand('Compare second-hand listings for this item.', ['pokemon', g.lang !== 'English' && !g.name.includes(g.lang) && g.lang, g.name].filter(Boolean).join(' ')),
   );
 }

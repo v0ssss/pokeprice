@@ -11,7 +11,7 @@ The same booster box can be sold by dozens of shops, each with its own price, st
 ## What it does
 
 - **One result per product.** Listings from different shops are matched, even when the titles are worded differently.
-- **Compare shops.** See each shop's price and stock, in stock first and then cheapest, with a link to buy from the shop.
+- **Compare shops.** See each shop's price and stock, from cheapest to dearest, with a link to buy from the shop. Shops with it in stock come first, and sold out ones have their own list below.
 - **Search.** Finds products by name, set, type or a shop's own wording. "etb" finds Elite Trainer Boxes.
 - **Filters.** Language (English, Japanese, Chinese, Korean), availability, product type, set, shop and highest price. They all work on phones, and the page address keeps them, so a search can be shared as a link.
 - **Sorting.** Most shops, just restocked, cheapest or dearest.
