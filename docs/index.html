@@ -51,6 +51,9 @@ button{cursor:pointer;font-weight:600}
 .actions>*{flex:1;text-align:center;padding:8px}
 .buy{background:#127a48;color:#fff;border-radius:10px;font-weight:600;text-decoration:none}
 #more{display:block;margin:18px auto}
+header::after{background-size:600px 100%;animation:flow 8s linear infinite}
+@keyframes flow{to{background-position-x:600px}}
+@media(prefers-reduced-motion:reduce){header::after{animation:none}}
 </style>
 </head>
 <body>
@@ -129,7 +132,7 @@ async function watch(term, label, remove){
     data.watches = next; render();
   } catch (e) {
     if (['401','403','404'].includes(e.message)) localStorage.removeItem('pp-key');
-    alert('Watch list not saved (' + e.message + '). Try again and check your key.');
+    alert('Watch list not saved (' + e.message + '). Your key needs access to pokeprice with Contents set to Read and write.');
   }
 }
 
