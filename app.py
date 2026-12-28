@@ -38,7 +38,7 @@ def fetch(store):
     base = store["url"].rstrip("/")
     origin = "{0.scheme}://{0.netloc}".format(urlsplit(base))
     rows = {}
-    for page in range(1, 41):
+    for page in range(1, 101):
         r = requests.get(f"{base}/products.json", params={"limit": 250, "page": page},
                          headers={"User-Agent": "PokePrice personal checker"}, timeout=20)
         r.raise_for_status()
@@ -55,7 +55,8 @@ def fetch(store):
                 title = p["title"] + ("" if v["title"] == "Default Title" else f" ({v['title']})")
                 url = f"{origin}/products/{p['handle']}?variant={v['id']}"
                 status = "sold" if not v.get("available") else "preorder" if re.search(r"pre-?order", blob) else "in"
-                rows[url] = (url, store["name"], title, float(v["price"]), status)
+                image = (v.get("featured_image") or (p.get("images") or [{}])[0]).get("src", "")
+                rows[url] = (url, store["name"], title, float(v["price"]), status, image)
         time.sleep(1)
     if not rows:
         raise ValueError("no Pokemon products returned")
@@ -76,7 +77,7 @@ def sync():
             old = {r["url"]: r for r in c.execute("SELECT * FROM items WHERE store=?", (name,))}
             watches = [w["term"] for w in c.execute("SELECT term FROM watches")]
             alerts = []
-            for url, (_, _, title, price, status) in rows.items():
+            for url, (_, _, title, price, status, _) in rows.items():
                 if not old or not any(matches(t, url, title) for t in watches):
                     continue
                 o = old.get(url)
@@ -91,7 +92,7 @@ def sync():
                     alerts.append(f"**{what}**: {title} at {name}, ${price:.2f}\n<{url}>")
             with c:
                 c.execute("DELETE FROM items WHERE store=?", (name,))
-                c.executemany("INSERT OR REPLACE INTO items VALUES(?,?,?,?,?)", rows.values())
+                c.executemany("INSERT OR REPLACE INTO items VALUES(?,?,?,?,?)", [r[:5] for r in rows.values()])
             c.close()
             health[name] = {"ok": True, "at": time.time()}
             for a in alerts:

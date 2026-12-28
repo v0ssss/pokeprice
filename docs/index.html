@@ -23,6 +23,10 @@ a{color:var(--blue);font-weight:600}
 .in{color:var(--green)}.sold{color:var(--red)}.preorder{color:#8a5a00}
 .tag{background:var(--yellow);font:700 1.25rem 'Bricolage Grotesque',system-ui;padding:8px 10px 8px 20px;clip-path:polygon(12px 0,100% 0,100% 100%,12px 100%,0 50%);min-width:104px;text-align:right}
 #note{font-size:.9rem}
+.pic{width:88px;height:88px;flex:none;object-fit:contain;background:#fff;border-radius:4px}
+.actions{display:flex;gap:8px;align-items:center}
+.buy{background:var(--green);color:#fff;padding:9px 18px;border-radius:6px;text-decoration:none}
+@media(max-width:600px){.item{flex-wrap:wrap}.actions{width:100%;justify-content:flex-end}.pic{width:68px;height:68px}}
 </style>
 <header><div class="wrap">
   <h1>PokéPrice</h1>
@@ -49,7 +53,7 @@ a{color:var(--blue);font-weight:600}
     <button id="view">Show watch list</button>
   </div>
   <div class="bar">
-    <input id="link" type="url" placeholder="Paste an big retailer product link" aria-label="Product page link" style="flex:1;min-width:220px">
+    <input id="link" type="url" placeholder="Paste a big retailer product link" aria-label="Product page link" style="flex:1;min-width:220px">
     <button id="add">Track page</button>
   </div>
   <p id="note" role="status"></p>
@@ -124,12 +128,20 @@ function render(){
     list.append(row);
   });
   items.slice(0,150).forEach(i => {
-    const row = el('div','','row'), info = el('div','','info');
-    const link = Object.assign(el('a', i.title), {href:i.url, target:'_blank', rel:'noopener'});
+    const row = el('div','','row item'), info = el('div','','info'), actions = el('div','','actions');
+    const open = {href:i.url, target:'_blank', rel:'noopener'};
+    const pic = el(i.image ? 'img' : 'div', '', 'pic');
+    if (i.image) {
+      const u = new URL(i.image, i.url);
+      if (u.pathname.includes('/cdn/shop/') || u.hostname === 'cdn.shopify.com') u.searchParams.set('width', '200');
+      Object.assign(pic, {src:u.href, alt:'', loading:'lazy'});
+    }
     const stock = {in:'In stock', preorder:'Pre-order', sold:'Sold out'}[i.status];
     const on = data.watches.some(w => w.term === i.url);
-    info.append(link, el('div', i.store), el('div', stock + (i.stale ? ' (last check failed)' : ''), i.status));
-    row.append(info, button(on ? 'Unwatch' : 'Watch', () => watch(i.url, i.title, on)), el('div', '$' + i.price.toFixed(2), 'tag'));
+    info.append(Object.assign(el('a', i.title), open), el('div', i.store), el('div', stock + (i.stale ? ' (last check failed)' : ''), i.status));
+    if (i.status === 'in') actions.append(Object.assign(el('a', 'Buy', 'buy'), open));
+    actions.append(button(on ? 'Unwatch' : 'Watch', () => watch(i.url, i.title, on)), el('div', '$' + i.price.toFixed(2), 'tag'));
+    row.append(pic, info, actions);
     list.append(row);
   });
   const bad = Object.entries(data.stores).filter(([,s]) => !s.ok).map(([n,s]) => `${n} (${s.error})`);

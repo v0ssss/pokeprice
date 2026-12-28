@@ -14,7 +14,7 @@ for store in read("stores.json"):
     except Exception as e:
         data["stores"][name] = {"ok": False, "error": str(e)[:120], "at": time.time()}
         continue
-    new = [dict(zip(("url", "store", "title", "price", "status"), r)) for r in rows.values()]
+    new = [dict(zip(("url", "store", "title", "price", "status", "image"), r)) for r in rows.values()]
     for i in new:
         if not old or not any(matches(w["term"], i["url"], i["title"]) for w in watches):
             continue
@@ -61,7 +61,10 @@ def check_page(url):
                 price = o.get("price") or o.get("lowPrice")
                 status = STATES.get(str(o.get("availability", "")).rsplit("/", 1)[-1])
                 if price and status:
-                    return html.unescape(p.get("name", url)), float(price), status
+                    image = p.get("image") or ""
+                    image = image[0] if isinstance(image, list) else image
+                    image = image.get("url", "") if isinstance(image, dict) else image
+                    return html.unescape(p.get("name", url)), float(price), status, image
     raise ValueError("no stock info found on the page")
 
 old = {i["url"]: i for i in data["items"] if i["store"] in PAGES.values()}
@@ -76,13 +79,13 @@ for w in watches:
         continue
     o = old.get(url)
     try:
-        title, price, status = check_page(url)
+        title, price, status, image = check_page(url)
     except Exception as e:
         data["stores"][name] = {"ok": False, "error": str(e)[:120], "at": time.time()}
         if o:
             data["items"].append({**o, "stale": True})
         continue
-    data["items"].append({"url": url, "store": name, "title": title, "price": price, "status": status})
+    data["items"].append({"url": url, "store": name, "title": title, "price": price, "status": status, "image": image})
     data["stores"].setdefault(name, {"ok": True, "at": time.time()})
     if not o or (o["status"], o["price"]) != (status, price):
         label = {"in": "In stock", "preorder": "Pre-order", "sold": "Sold out"}[status]
