@@ -1,6 +1,6 @@
 name: Check prices
 on:
-  # backup only: GitHub often starts these late, so an outside timer starts most checks (see README)
+  # backup only: GitHub often starts these late, so each check also starts the next one (see "next" below)
   schedule: [{cron: "4,19,34,49 * * * *"}]
   workflow_dispatch:
     inputs:
@@ -10,9 +10,32 @@ on:
     branches: [main]
     paths: [watches.json, stores.json, check.py, catalog.py]
 permissions: {contents: write}
-concurrency: check
 jobs:
+  # waits until 15 minutes after this run began, then starts the next one
+  next:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions: {actions: write}
+    steps:
+      - name: Wait, then start the next check
+        env:
+          GH_TOKEN: "${{ github.token }}"
+          GH_REPO: "${{ github.repository }}"
+        run: |
+          began=$(date -d "$(gh api "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID" --jq .run_started_at)" +%s)
+          left=$(( began + 900 - $(date +%s) ))
+          if [ "$left" -gt 0 ]; then sleep "$left"; fi
+          for try in 1 2 3; do
+            # if a newer run exists, it has its own timer, so there is only ever one chain
+            if newest=$(gh run list --workflow check.yml --limit 1 --json databaseId --jq '.[0].databaseId') && [ -n "$newest" ]; then
+              if [ "$newest" != "$GITHUB_RUN_ID" ]; then echo "A newer run has taken over"; exit 0; fi
+              if gh workflow run check.yml --ref main -f full=no; then exit 0; fi
+            fi
+            sleep 20
+          done
+          exit 1
   check:
+    concurrency: check
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
