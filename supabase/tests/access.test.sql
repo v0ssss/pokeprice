@@ -49,7 +49,7 @@ select pg_temp.act_as('b', 10);
 select lives_ok('select delete_my_account()', 'a fresh one can');
 reset role;
 select is((select count(*)::int from auth.users where email like '_@example.com'), 1, 'only B''s login is gone');
-select is((select count(*)::int from watches), 1, 'and only B''s list');
+select is((select array_agg(user_id::text) from watches where user_id::text in ('00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-00000000000b')), array['00000000-0000-0000-0000-00000000000a'], 'and only B''s list');
 select is((select count(*)::int from pg_tables t where schemaname = 'public' and not exists (select 1 from pg_class c where c.oid = format('%I.%I', t.schemaname, t.tablename)::regclass and c.relrowsecurity)), 0, 'every public table has access rules on');
 select * from finish();
 rollback;
