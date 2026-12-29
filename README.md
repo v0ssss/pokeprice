@@ -61,10 +61,11 @@ Built with Python, plain HTML, CSS and JavaScript, GitHub Actions and GitHub Pag
 | `docs/data.js` | Matching, search, filters and price history |
 | `docs/ui.js` | Small parts the pages share, such as buttons and pictures |
 | `docs/account.js`, `docs/account-pages.js` | Accounts and watchlists. Built and being tested, not switched on yet |
-| `docs/config.js` | Where accounts are kept. Accounts stay off while it's empty |
+| `docs/config.js` | Where accounts are kept. It stays empty here, which keeps accounts off |
 | `docs/vendor/supabase.js` | [Supabase's](https://github.com/supabase/supabase-js) login library, only loaded when someone uses an account |
 | `supabase/` | The accounts database: its table, access rules, tests and email wording |
 | `preview.py` | Previews the site with accounts on |
+| `wrangler.jsonc`, `cloudflare/` | Publishes a private test copy to Cloudflare. Not in use yet |
 | `docs/theme.js`, `docs/style.css` | Light and dark themes, and the look |
 | `design/` | The design the website is built from |
 | `.github/workflows/check.yml` | Runs the checks |

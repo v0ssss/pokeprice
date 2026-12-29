@@ -451,8 +451,10 @@ const FORMS = {login: () => pages.login(), register: pages.register, reset: page
 const ALL = {...PRICES, ...(account.on ? {...LISTS, ...FORMS, settings: pages.settings} : {})};
 let from = ''; // the product or search someone was on before they went to log in
 function route() {
-  const hash = location.hash;
-  if (hash && !hash.startsWith('#/') && hash.includes('=')) { // links shared from the old site: #q=etb&set=...
+  const hash = location.hash, old = hash && !hash.startsWith('#/') && hash.includes('=');
+  const emailed = old && account.on && account.openLink(hash);
+  if (emailed) { history.replaceState(null, '', emailed); return route(); } // takes the login out of the address bar straight away
+  if (old) { // links shared from the old site: #q=etb&set=...
     history.replaceState(null, '', '#/browse?' + writeFilters(readFilters(new URLSearchParams(hash.slice(1)))));
     return route();
   }

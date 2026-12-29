@@ -1,0 +1,8 @@
+{
+  // How Cloudflare publishes the site. cloudflare/build.mjs explains the build.
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "pokeprice",
+  "compatibility_date": "2026-12-01",
+  "build": {"command": "node cloudflare/build.mjs"},
+  "assets": {"directory": "./.site"}
+}

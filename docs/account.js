@@ -83,7 +83,31 @@ export function register(name, email, password) {
 }
 export const sendConfirmation = email => ask(c => c.auth.resend({type: 'signup', email, options: {emailRedirectTo: home()}}));
 export const sendReset = email => ask(c => c.auth.resetPasswordForEmail(email, {redirectTo: home()}));
-export function useLink(type, token_hash) { stay = true; return ask(c => c.auth.verifyOtp({type, token_hash})); }
+// Links in our own emails carry a code (token_hash). Supabase's standard emails, used until we have an email service, check the link
+// first and then open the site with a finished login, a message or an error in the address. openLink reads that and says which page to show.
+let finished = null; // that login. Nobody is logged in with it until they press the button
+export function openLink(hash) {
+  const p = new URLSearchParams(hash.slice(1)), access_token = p.get('access_token'), refresh_token = p.get('refresh_token');
+  if (access_token && refresh_token) {
+    const type = ['recovery', 'email_change'].includes(p.get('type')) ? p.get('type') : 'email';
+    let email = '';
+    try { email = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(access_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)))).email; } catch { /* the button will say it doesn't work */ }
+    finished = {type, email: String(email || ''), access_token, refresh_token};
+    return type === 'recovery' ? '#/new-password' : `#/confirm?type=${type}`;
+  }
+  if (p.has('error') || p.has('error_code')) return '#/confirm?type=expired';
+  return p.has('message') ? '#/confirm?type=half' : null; // a new email address, confirmed from one of the two so far
+}
+export const finishedLink = type => finished?.type === type ? finished : null;
+export async function useLink(type, token_hash) {
+  stay = true;
+  if (token_hash) return ask(c => c.auth.verifyOtp({type, token_hash}));
+  const {access_token, refresh_token} = finished;
+  let done;
+  try { done = await ask(c => c.auth.setSession({access_token, refresh_token})); } catch (e) { throw offline(e) ? e : Object.assign(new Error('The link is no good'), {code: 'otp_expired'}); }
+  finished = null;
+  return done;
+}
 export const setPassword = password => ask(c => c.auth.updateUser({password})); // straight after a reset link
 export async function changePassword(password, current_password) {
   // The database doesn't check the current password of someone who came in through an emailed link, so log in with it first.
@@ -162,8 +186,9 @@ const WORDS = {
   23505: 'That’s already on your watchlist.',
   PT409: 'Your watchlist is full at 300 items. Remove something first.',
 };
+const offline = e => e.name === 'offline' || e.name === 'AuthRetryableFetchError' || /failed to fetch|networkerror|load failed/i.test(e.message);
 export function explain(e) {
-  if (e.name === 'offline' || e.name === 'AuthRetryableFetchError' || /failed to fetch|networkerror|load failed/i.test(e.message)) return 'We couldn’t reach your account. Check your connection, then try again.';
+  if (offline(e)) return 'We couldn’t reach your account. Check your connection, then try again.';
   if (e.status === 429 || /rate_limit/.test(e.code)) return 'Too many tries. Wait a few minutes, then try again.';
   return WORDS[e.code] || 'Something went wrong. Try again in a minute.';
 }

@@ -118,14 +118,21 @@ export function reset() {
 }
 
 const badLink = () => { narrow(h1('This link doesn’t work'), h('p', {class: 'mut'}, 'It may be incomplete. Open the newest email from us and tap its button again.'), h('p', null, h('a', {class: 'see', href: '#/login'}, 'Go to log in'))); };
+const expiredLink = () => narrow(h1('This link has expired or was already used'),
+  h('p', null, h('strong', null, 'Confirming your email? '), h('a', {href: '#/login'}, 'Log in'), '. If you still need to confirm, we’ll offer to send a new link.'),
+  h('p', null, h('strong', null, 'Forgotten your password? '), h('a', {href: '#/reset'}, 'Get a new reset link'), '.'),
+  h('p', null, h('strong', null, 'Changing your email? '), h('a', {href: '#/settings'}, 'Start again in Settings'), '.'));
+const halfDone = head => narrow(head, h('p', {class: 'mut'}, 'Now open the email we sent to your other address and confirm it there too.'));
+// Anyone can send someone a link, so say whose account it opens before they press the button.
+const forWhom = link => h('p', {class: 'mut'}, 'This is for ', h('strong', null, link.email || 'an unknown account'), '. If that isn’t you, close this page.');
 // The link is only used up when the button is pressed, because some email apps open links by themselves to check them.
 export function newPassword(params) {
   title('Choose a new password');
-  const token = params.get('token_hash');
-  if (!token) return badLink();
+  const token = params.get('token_hash'), link = account.finishedLink('recovery');
+  if (!token && !link) return badLink();
   const pass = password('New password', false, 'At least 12 characters. Saving logs you out on your other devices.');
   let checked = false;
-  narrow(h1('Choose a new password'), form('Save and log in', async () => {
+  narrow(h('div', {class: 'col g8'}, h1('Choose a new password'), link && forWhom(link)), form('Save and log in', async () => {
     if (!checked) {
       try { await account.useLink('recovery', token); } catch (e) { throw e.code === 'otp_expired' ? stop('That link has expired or was already used. ', h('a', {href: '#/reset'}, 'Get a new one')) : e; }
       checked = true;
@@ -137,9 +144,11 @@ export function newPassword(params) {
 }
 export function confirm(params) {
   title('Confirm your email');
-  const token = params.get('token_hash'), change = params.get('type') === 'email_change';
-  if (!token) return badLink();
-  narrow(h('div', {class: 'col g8'}, h1(change ? 'Confirm your new email' : 'Confirm your email'), h('p', {class: 'mut'}, change ? 'Your email changes once both addresses are confirmed.' : 'One tap and your account is ready.')),
+  const type = params.get('type'), token = params.get('token_hash'), change = type === 'email_change', link = account.finishedLink(change ? 'email_change' : 'email');
+  if (type === 'expired') return expiredLink();
+  if (type === 'half') return halfDone(h1('One more to go'));
+  if (!token && !link) return badLink();
+  narrow(h('div', {class: 'col g8'}, h1(change ? 'Confirm your new email' : 'Confirm your email'), h('p', {class: 'mut'}, change ? 'Your email changes once both addresses are confirmed.' : 'One tap and your account is ready.'), link && forWhom(link)),
     form('Confirm', async () => {
       let done;
       try { done = await account.useLink(change ? 'email_change' : 'email', token); } catch (e) {
@@ -147,8 +156,8 @@ export function confirm(params) {
       }
       if (!change) return site.arrive();
       const head = h1(done.session ? 'Your email is changed' : 'One more to go');
-      narrow(head, h('p', {class: 'mut'}, done.session ? ['Log in with ', h('strong', null, done.user.email), ' from now on.'] : 'Now open the email we sent to your other address and confirm it there too.'),
-        done.session && h('div', null, h('a', {class: 'b', href: '#/settings'}, 'Open settings')));
+      if (!done.session) halfDone(head);
+      else narrow(head, h('p', {class: 'mut'}, 'Log in with ', h('strong', null, done.user.email), ' from now on.'), h('div', null, h('a', {class: 'b', href: '#/settings'}, 'Open settings')));
       head.focus({preventScroll: true});
     }));
 }
