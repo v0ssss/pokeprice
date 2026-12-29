@@ -1,3 +1,7 @@
+// The site has one address, so that a login on one isn't missing on the other. Cloudflare can't do this for a whole address from a file.
+if (location.hostname === 'www.pokeprice.org') location.replace('https://pokeprice.org' + location.pathname + location.search + location.hash);
+// The old address, on GitHub Pages. Links people saved still open the same page.
+if (location.hostname === 'v0ssss.github.io') location.replace('https://pokeprice.org/' + location.search + location.hash);
 // Runs before the page draws, so the wrong theme never flashes.
 // Auto = light from 7 am to 7 pm on this device, dark otherwise.
 window.ppTheme = {

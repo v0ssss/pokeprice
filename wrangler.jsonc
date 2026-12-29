@@ -3,9 +3,10 @@
   "$schema": "https://unpkg.com/wrangler/config-schema.json",
   "name": "pokeprice",
   "compatibility_date": "2026-12-01",
-  "build": {"command": "node cloudflare/build.mjs"},
+  "build": {"command": "ALERTS=on node cloudflare/build.mjs"},  // ALERTS=on: the site says alert emails are being sent
   "main": "cloudflare/worker.mjs",  // only runs for addresses that aren't a file
   "assets": {"directory": "./.site", "binding": "ASSETS"},
+  "routes": [{"pattern": "pokeprice.org", "custom_domain": true}, {"pattern": "www.pokeprice.org", "custom_domain": true}],  // Cloudflare makes their DNS records and certificates
   "workers_dev": true,   // the site's own .workers.dev address
   "preview_urls": false  // no extra public addresses for other branches
 }

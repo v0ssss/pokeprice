@@ -2,7 +2,7 @@
 
 **Compare sealed Pokémon TCG prices and stock across more than 100 Australian shops.**
 
-[**Open PokePrice**](https://v0ssss.github.io/pokeprice/)
+[**Open PokePrice**](https://pokeprice.org/)
 
 [![Check prices](https://github.com/v0ssss/pokeprice/actions/workflows/check.yml/badge.svg)](https://github.com/v0ssss/pokeprice/actions/workflows/check.yml)
 
@@ -39,7 +39,7 @@ flowchart LR
 3. Prices and history are saved to the `data` branch.
 4. The website loads a compressed copy of that data in the browser. There is no server to run.
 
-Built with Python, plain HTML, CSS and JavaScript, GitHub Actions and GitHub Pages.
+Built with Python, plain HTML, CSS and JavaScript, GitHub Actions and Cloudflare.
 
 ## Good to know
 
