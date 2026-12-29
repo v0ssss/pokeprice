@@ -145,7 +145,7 @@ export function alerts() {
       })));
   const test = h('button', {class: 'b q', type: 'button', onclick: async () => {
     test.disabled = true;
-    try { await account.askForTest(); said.textContent = `Asked for. It goes to ${account.user.email} after the next price check, usually within 20 minutes.`; } catch (e) { said.textContent = e.code === 'PT429' ? 'You’ve had a test email in the last hour. Try again later.' : account.explain(e); test.disabled = false; }
+    try { await account.askForTest(); said.textContent = `Asked for. It goes to ${account.user.email} after the next price check, usually within 20 minutes. If you can’t see it by then, check your spam or junk folder.`; } catch (e) { said.textContent = e.code === 'PT429' ? 'You’ve had a test email in the last hour. Try again later.' : account.explain(e); test.disabled = false; }
   }}, 'Send me a test email'), said = h('p', {class: 'mut sm', role: 'status'});
 
   put(site.main, head, h('div', {class: 'set'}, menu('alerts'), h('div', {class: 'col g24'},
