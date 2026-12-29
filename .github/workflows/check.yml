@@ -8,8 +8,8 @@ on:
   # also check straight away when the watch list, shops or code change
   push:
     branches: [main]
-    paths: [watches.json, stores.json, check.py, catalog.py]
-permissions: {contents: write}
+    paths: [watches.json, stores.json, check.py, catalog.py, requirements.txt, .github/workflows/prices.yml]
+permissions: {}  # each job asks for only what it needs
 jobs:
   # waits until 15 minutes after this run began, then starts the next one
   next:
@@ -35,39 +35,11 @@ jobs:
           done
           exit 1
   check:
-    concurrency: check
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: {python-version: "3.12"}
-      - run: pip install -r requirements.txt
-      - name: Load the last prices
-        run: |
-          if git fetch --depth 1 origin data; then
-            git show FETCH_HEAD:data.json > docs/data.json
-            git show FETCH_HEAD:history.json > docs/history.json
-          fi
-      - run: python check.py
-        env:
-          HOOK: "${{ secrets.DISCORD_WEBHOOK }}"
-          FULL: "${{ inputs.full }}"
-          CHECKER_CONTACT: "${{ vars.CHECKER_CONTACT }}"  # shown to every shop, so it's a variable, not a secret
-          SITE: "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/"
-      - name: Save the new prices
-        # kept as a single commit on their own branch, so the repository doesn't grow with every check
-        run: |
-          mkdir "$RUNNER_TEMP/data"
-          cp docs/data.json docs/history.json "$RUNNER_TEMP/data"
-          cd "$RUNNER_TEMP/data"
-          gzip -9nk data.json  # the copy the website reads, about 1 MB instead of 9
-          git init -q -b data
-          git config user.name pokeprice
-          git config user.email actions@users.noreply.github.com
-          git add .
-          git commit -qm "Latest prices"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" data
+    concurrency: check  # reading and saving count as one, so the next check always starts from these prices
+    permissions: {contents: write}  # only the saving part of prices.yml uses it
+    uses: ./.github/workflows/prices.yml
+    with: {full: "${{ inputs.full }}"}
+    secrets: {DISCORD_WEBHOOK: "${{ secrets.DISCORD_WEBHOOK }}"}
   # Emails people about what they watch. It runs on its own after the prices are saved, so trouble here can't touch them.
   # Off until the repository variable ALERTS is "on". Everything else it needs is a secret, because these logs are public.
   alerts:
@@ -78,8 +50,9 @@ jobs:
     timeout-minutes: 10
     permissions: {contents: read}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with: {node-version: "24"}
       - name: Load the new prices
         run: |
@@ -93,4 +66,5 @@ jobs:
           RESEND_API_KEY: "${{ secrets.RESEND_API_KEY }}"
           ALERTS_FROM: "${{ secrets.ALERTS_FROM }}"
           ALERTS_CONTACT: "${{ secrets.ALERTS_CONTACT }}"
+          ALERTS_RUN_BY: "${{ secrets.ALERTS_RUN_BY }}"
           ALERTS_SITE: "${{ secrets.ALERTS_SITE }}"

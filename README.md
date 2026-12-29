@@ -54,7 +54,8 @@ Built with Python, plain HTML, CSS and JavaScript, GitHub Actions and GitHub Pag
 |---|---|
 | `check.py` | Reads the shops, saves prices and sends alerts |
 | `catalog.py` | Works out set, type and language, and matches products |
-| `test_check.py` | Tests how the checker treats shops, without contacting any |
+| `test_check.py` | Tests that the checker follows each shop's rules and copes with shops that misbehave, without contacting any |
+| `requirements.txt` | The exact versions of what the checker needs |
 | `stores.json` | The shops to check |
 | `watches.json` | The watch list |
 | `docs/index.html` | The website's page |
@@ -71,7 +72,8 @@ Built with Python, plain HTML, CSS and JavaScript, GitHub Actions and GitHub Pag
 | `wrangler.jsonc`, `cloudflare/` | Publishes a test copy to Cloudflare, where accounts are being tried out |
 | `docs/theme.js`, `docs/style.css` | Light and dark themes, and the look |
 | `design/` | The design the website is built from |
-| `.github/workflows/check.yml` | Runs the checks |
+| `.github/workflows/check.yml`, `.github/workflows/prices.yml` | Start each check, then read the shops and save the prices |
+| `.github/workflows/test.yml` | Runs the tests on the `redesign` branch |
 
 ## Run it yourself
 

@@ -1,5 +1,6 @@
 """Tests for how the price checker treats shops. Nothing here touches the internet: python3 test_check.py"""
-import json, pathlib, tempfile, time, unittest
+import json, pathlib, tempfile, threading, time, unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest import mock
 import requests
 import check
@@ -11,6 +12,8 @@ class Rules(unittest.TestCase):
             ([("/", False)], "https://a.au", False), ([("/a", False), ("/a/b", True)], "https://a.au/a/b/c", True),
             ([("/*?", False)], "https://a.au/x", True), ([("/*?", False)], "https://a.au/x?y=1", False),
             ([("/x$", False)], "https://a.au/x", False), ([("/x$", False)], "https://a.au/xy", True), ([("/p", False), ("/p", True)], "https://a.au/p", True),
+            ([("/a*b*c", False)], "https://a.au/a1b2c3", False), ([("/a*b*c", False)], "https://a.au/a1c2b3", True),
+            ([("/*b$", False)], "https://a.au/b/ab", False), ([("/*b$", False)], "https://a.au/b/a", True), ([("/a*a$", False)], "https://a.au/a", True), ([("/a*$", False)], "https://a.au/ab", False),
         ]:
             self.assertEqual(check.lets(lines, url), want, (lines, url))
 
@@ -18,6 +21,24 @@ class Rules(unittest.TestCase):
         self.assertEqual(check.rules("User-agent: a\nUser-agent: *\nDisallow: /x # why\nCrawl-delay: 5\n\nUser-agent: b\nDisallow: /"), ([("/x", False)], 5))
         self.assertEqual(check.rules("User-agent: *\nDisallow: /\nUser-agent: PokePrice\nDisallow:"), ([], 0))
         self.assertEqual(check.rules("<html>Not a rules file</html>"), ([], 0))
+        self.assertEqual(check.rules("User-agent: *\nCrawl-delay: " + "9" * 400)[1], 86400)  # "infinity" can't go in the price file
+
+    def test_a_nasty_file_is_still_quick(self):
+        began = time.time()
+        self.assertTrue(check.lets([("/" + "*a" * 100000 + "b", False)], "https://a.au/" + "a" * 200))
+        check.rules("User-agent: a\n" * 50000 + "Disallow: /\n" * 50000)
+        self.assertLess(time.time() - began, 2)
+
+
+    def test_a_shops_words_stay_on_one_line_of_the_log(self):
+        self.assertEqual(check.reason(ValueError("prices are in X\n::error::hi")), "prices are in X ::error::hi")
+
+
+class Discord(unittest.TestCase):
+    def test_a_title_pings_nobody(self):
+        with mock.patch.object(check.requests, "post") as post:
+            check.send("hook", "@everyone")
+        self.assertEqual(post.call_args.kwargs["json"]["allowed_mentions"], {"parse": []})
 
 
 class WholeCheck(unittest.TestCase):
@@ -55,7 +76,7 @@ class WholeCheck(unittest.TestCase):
     def run_once(self):
         self.asked.clear()
         self.slept.clear()
-        with mock.patch.multiple(check, ROOT=self.root, get=self.get), mock.patch.object(check.time, "sleep", self.slept.append), mock.patch("builtins.print"):
+        with mock.patch.multiple(check, ROOT=self.root, get=self.get, alone=lambda job, *args: (job(*args), None)), mock.patch.object(check.time, "sleep", self.slept.append), mock.patch("builtins.print"):
             check.main()
         return json.loads((self.root / "docs/data.json").read_text(encoding="utf8"))
 
@@ -86,6 +107,72 @@ class WholeCheck(unittest.TestCase):
         self.save("docs/data.json", again)
         self.shops["shut.au"] = "User-agent: *\nDisallow:"  # it changed its mind
         self.assertIn("shut.au", {i["store"] for i in self.run_once()["items"]})
+
+
+class BadShops(unittest.TestCase):
+    """The real checker, reading pretend shops on this computer that try to hold it up."""
+
+    def test_only_the_bad_shop_misses_out(self):
+        product = {"title": "Pokemon 151 Elite Trainer Box", "handle": "etb", "variants": [{"id": 1, "title": "Default Title", "price": "89.95", "available": True}]}
+
+        def odd(**more):  # one product as it should be, and one that isn't
+            return json.dumps({"products": [product, {**product, "handle": "odd", **more}]})
+        shops = {"Good": None, "Stars": None, "Slow": "slow", "Huge": "huge", "Free money": odd(variants=[{**product["variants"][0], "price": "Infinity"}]),
+                 "Odd letters": odd(title="Pokemon 151 Booster Box \ud800"), "Long title": odd(title="Pokemon 151 Booster Box " + "x" * 10 ** 6)}
+
+        class Shop(BaseHTTPRequestHandler):
+            def do_GET(self):
+                name, page = self.server.shop, self.path[1:]
+                if self.path == "/robots.txt":
+                    return self.say("User-agent: *\nDisallow: /" + "*a" * 40 + "$")
+                if page.startswith("products.json") and shops[name] == "slow":
+                    self.send_response(200)
+                    self.end_headers()
+                    while True:  # always sending something, so it never counts as "no answer"
+                        self.wfile.write(b" ")
+                        time.sleep(0.2)
+                if page.startswith("products.json") and shops[name] == "huge":
+                    self.send_response(200)
+                    self.end_headers()
+                    while True:
+                        self.wfile.write(b" " * 10 ** 6)
+                if page.startswith("products.json"):
+                    return self.say((shops[name] or json.dumps({"products": [product]})) if page.endswith("page=1") else '{"products": []}')
+                self.say("{}")
+
+            def say(self, text):
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(text.encode())
+
+            def handle(self):
+                try:
+                    super().handle()
+                except OSError:
+                    pass  # the checker gave up on us
+
+            def log_message(self, *_):
+                pass
+
+        stores = []
+        for name in shops:
+            server = ThreadingHTTPServer(("127.0.0.1", 0), Shop)
+            server.shop, server.daemon_threads = name, True
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            self.addCleanup(server.server_close)
+            self.addCleanup(server.shutdown)
+            stores.append({"name": name, "url": f"http://127.0.0.1:{server.server_port}"})
+        root = pathlib.Path(tempfile.mkdtemp())
+        (root / "docs").mkdir()
+        (root / "stores.json").write_text(json.dumps(stores))
+        with mock.patch.multiple(check, ROOT=root, LONGEST=15), mock.patch("builtins.print"):
+            check.main()
+        data = json.loads((root / "docs/data.json").read_text(encoding="utf8"), parse_constant=self.fail)  # a browser can't read "Infinity"
+        self.assertEqual({n for n, s in data["stores"].items() if not s["ok"]}, {"Slow", "Huge"})
+        self.assertEqual(data["stores"]["Slow"]["error"], "took too long to read")
+        listed = [i["store"] for i in data["items"]]
+        self.assertEqual({n: listed.count(n) for n in sorted(set(listed))}, {"Free money": 1, "Good": 1, "Long title": 2, "Odd letters": 2, "Stars": 1})
+        self.assertLessEqual(max(len(i["title"]) for i in data["items"]), 300)
 
 
 if __name__ == "__main__":

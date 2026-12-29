@@ -93,7 +93,7 @@ class Preview(SimpleHTTPRequestHandler):
         if self.path.startswith("/_mail"):
             return self.mail()
         if self.path.split("?")[0] == "/config.js":
-            return self.answer(f"export const API = location.origin + '/_api';\nexport const KEY = {json.dumps(self.db['PUBLISHABLE_KEY'])};\n".encode(), "text/javascript")
+            return self.answer(f"export const API = location.origin + '/_api';\nexport const KEY = {json.dumps(self.db['PUBLISHABLE_KEY'])};\nexport const ALERTS = 'on';\n".encode(), "text/javascript")
         super().do_GET()
 
     def do_POST(self):
