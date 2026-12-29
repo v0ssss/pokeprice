@@ -65,11 +65,30 @@ Three sending addresses: `account@` for confirmations and resets, `alerts@` for 
 - **Supabase's standard emails:** since June 2026, new free projects can't change the email wording until they have their own email service. Their standard links check themselves, then open the site with a finished login, a message or an error in the address. `openLink()` in `docs/account.js` reads it, clears the address, and shows whose account it is. Nobody is logged in until they press the button. Our own templates still work, and are better once there's an email service, because an email app that opens links by itself can't use them up. Until then, Supabase sends 2 emails an hour, only to the project's own team.
 - **Cloudflare:** `wrangler.jsonc` and `cloudflare/build.mjs` copy `docs/` to `.site/` and publish that. The build variables `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` switch accounts on there and narrow `connect-src` to that one project. The build refuses any other kind of key. `docs/config.js` stays empty, so merging to `main` doesn't switch accounts on at GitHub Pages. In Cloudflare, build only the one branch: the `data` branch changes every few minutes, and building it each time would use up the free build allowance.
 
+### Phase 3 as built
+
+- **`alerts/`** runs in GitHub Actions as its own job after each price check, so trouble there can't touch the prices. `plan.mjs` has the rules, `email.mjs` the wording and look, `send.mjs` talks to the database and the email service, and `test.mjs` checks them. It has no packages to install.
+- **It uses the site's own `docs/data.js`** to match products, so emails and the site always agree. It doesn't use `change()` or `matches()` in `check.py`, which look at one shop's listing at a time and still run the Discord alerts.
+- **No repeats.** The sender keeps what it last saw for each item in `alert_people.seen`. `record_alerts()` saves that, switches off used target alerts and stores the emails in one step, before anything is sent. An email that couldn't go out is tried again for 23 hours with the same id, which Resend uses to refuse doubles. `turn` stops two runs handling one person at the same time.
+- **Tables:** `alert_settings` (one row per person, none means the defaults), `emails` (what was sent, kept 90 days, also feeds Recent alerts) and `alert_people` (private to the sender). `watches` gained `alert`, `percent` and `hit_at`.
+- **Defaults** are written in three places: the migration, `docs/account.js` and `alerts/plan.mjs`. Change them together.
+- **Unsubscribing** uses a code in each email's link and `unsubscribe()`, which visitors may call. `cloudflare/worker.mjs` accepts the press of an email app's own Unsubscribe button. GitHub Pages can't, so alerts need the Cloudflare site.
+- **Logs are public,** so the sender prints only how many, never who. Everything it needs is a secret, even the site's address.
+
+**To switch it on,** after the owner says so:
+1. Get a domain, verify it in Resend, and connect Resend to Supabase as custom SMTP.
+2. Apply the `alerts` migration to the real project, before publishing the new site to Cloudflare. The site asks for the new columns.
+3. Merge to `main`, because the price check runs from there.
+4. Add these secrets under Settings > Secrets and variables > Actions: `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `RESEND_API_KEY`, `ALERTS_FROM` (such as `PokePrice <alerts@example.com>`), `ALERTS_CONTACT` (an address people can write to) and `ALERTS_SITE` (the Cloudflare address).
+5. Add the variable `ALERTS` with the value `on`. Removing it stops every alert email.
+
+Resend's free plan sends 100 emails a day. Past that, emails wait for the next day and are dropped after 23 hours.
+
 **Check on the private preview, because the test database can't show it:** real emails arrive and their links work. Login limits are checked: on 29 December 2026 the real project started refusing wrong passwords after about 30 in a row.
 
 **Before others sign up:** a bot check on the forms, a proper email service, and the privacy policy and terms.
 
-### Draft database (from the design. Phase 3 can start from its last two tables)
+### Draft database (from the design, before phases 2 and 3 were built)
 
 ```sql
 create table profiles (

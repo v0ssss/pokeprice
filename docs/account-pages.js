@@ -2,6 +2,8 @@
 import * as account from './account.js';
 import {h, put, svg, tick, cross, letter, money, plural, picture, productLink, shopLink, status} from './ui.js';
 import {inStock, weekChange, line, readFilters, search, STOCK} from './data.js';
+import {form, field, stop} from './forms.js';
+import {edit, menu, recent, says} from './alert-pages.js';
 
 let site; // the parts of the site these pages use: see the end of app.js
 export const use = parts => { site = parts; };
@@ -9,30 +11,6 @@ const title = t => { document.title = `${t}, PokePrice`; };
 const h1 = (text, small) => h('h1', {class: small ? 'mid' : null, tabindex: -1}, text);
 
 // ---------- forms ----------
-// `run` does the work. If it throws, the reason shows above the button and nothing typed is lost.
-function form(label, run, ...fields) {
-  const problem = h('div', {class: 'note bad', role: 'alert'}), b = h('button', {class: 'b full', type: 'submit'}, label);
-  let busy = false;
-  return h('form', {class: 'col g20', onsubmit: async e => {
-    e.preventDefault();
-    if (busy) return;
-    busy = true;
-    put(problem);
-    b.setAttribute('aria-disabled', true);
-    b.textContent = 'One moment…';
-    try { await run(); } catch (err) { put(problem, err.parts || account.explain(err)); }
-    busy = false;
-    b.removeAttribute('aria-disabled');
-    b.textContent = label;
-  }}, ...fields, problem, b);
-}
-const stop = (...parts) => Object.assign(new Error('shown in the form'), {parts});
-function field(label, attrs, hint) {
-  const input = h('input', {class: 'in', required: true, ...attrs}), id = hint && 'hint-' + attrs.name;
-  if (hint) input.setAttribute('aria-describedby', id);
-  const box = h('div', {class: 'col g8'}, h('label', {class: 'fld'}, label, input), hint && h('p', {class: 'mut sm', id}, hint));
-  return {box, input};
-}
 const emailField = (label = 'Email') => field(label, {name: 'email', type: 'email', autocomplete: 'email', autocapitalize: 'none', spellcheck: 'false', maxlength: 254});
 function password(label, now, hint, side) {
   const p = field(label, {name: now ? 'password' : 'new-password', type: 'password', autocomplete: now ? 'current-password' : 'new-password', ...(now ? {} : {minlength: account.MIN_PASSWORD, maxlength: 72})}, hint);
@@ -71,16 +49,18 @@ export function login({asked} = {}) {
 export function register() {
   title('Create account');
   const name = field('Display name', {name: 'nickname', autocomplete: 'nickname', maxlength: 40, pattern: '.*\\S.*', title: 'Type a name'}, 'Only you see this.'), email = emailField(), pass = password('Password', false, LONG);
+  const weekly = h('input', {type: 'checkbox', name: 'weekly'});
   put(site.main, h('div', {class: 'auth'},
     h('div', {class: 'col g20'},
       h('div', {class: 'col g8'}, h1('Create your account'), h('p', {class: 'mut'}, 'Have one already? ', h('a', {href: '#/login'}, 'Log in'))),
       waitingItem('Added to your watchlist when you finish'),
       form('Create account', async () => {
         const address = email.input.value.trim();
-        await account.register(name.input.value.trim(), address, pass.input.value);
+        await account.register(name.input.value.trim(), address, pass.input.value, weekly.checked);
         checkEmail(address, 'confirm');
-      }, name.box, email.box, pass.box)),
-    why('What your free account does', [['Watch any product', 'See every price you care about in one list.'], ['Name your price', 'Set a target and see at a glance when a shop reaches it.'], ['Use it anywhere', 'Your list is the same on your phone and computer.']])));
+      }, name.box, email.box, pass.box, h('div', {class: 'col g8'}, h('p', {class: 'mut sm'}, 'We email you when something you watch drops in price or comes back in stock. You can change that or unsubscribe at any time.'),
+        h('label', {class: 'ck'}, weekly, 'Also send me a weekly summary of my watchlist')))),
+    why('What your free account does', [['Watch any product', 'See every price you care about in one list.'], ['Name your price', 'Set a target and we’ll email you when a shop reaches it.'], ['Use it anywhere', 'Your list is the same on your phone and computer.']])));
 }
 
 // The same message whether or not the address has an account, so nobody can use it to find out who does.
@@ -197,22 +177,6 @@ function ready(heading) {
   return false;
 }
 
-// ---------- target price ----------
-export function setTarget(w) {
-  const g = site.groups.get(w.term), now = g && inStock(g);
-  const t = field('Your price ($)', {name: 'target', inputmode: 'decimal', autocomplete: 'off', value: w.target ? Number(w.target).toFixed(2) : null}, now ? `The cheapest in stock now is ${money(now.price)} at ${now.store}.` : 'It isn’t in stock anywhere right now.');
-  t.input.classList.add('num');
-  const save = async target => { await account.edit(w, {target}); site.closeAsk(); document.querySelector(`[data-target="${w.id}"]`)?.focus({preventScroll: true}); site.toast(target ? `Target set to ${money(target)}.` : 'Target removed.'); };
-  site.ask('Set your target price', h('p', {class: 'mut'}, `${w.label}. We’ll mark it on your watchlist when a shop has it in stock at this price or less.`),
-    form('Save target', async () => {
-      const n = Math.round(Number(t.input.value.replace(/[$,\s]/g, '')) * 100) / 100;
-      if (!(n > 0 && n < 1e6)) throw stop('Type a price, such as 85 or 84.95.');
-      await save(n);
-    }, t.box),
-    w.target && h('button', {class: 'b q full', type: 'button', onclick: () => save(null).catch(e => site.toast(account.explain(e)))}, 'Remove target'),
-    h('button', {class: 'b q full', type: 'button', onclick: () => site.closeAsk()}, 'Cancel'));
-}
-
 // ---------- watchlist ----------
 const TABS = [['all', 'All', () => true], ['hit', 'At my price', i => i.hit], ['down', 'Price down', i => i.change?.percent < 0], ['up', 'Price up', i => i.change?.percent > 0]];
 const pct = i => i.change ? i.change.percent : 0, price = i => i.best ? i.best.price : Infinity;
@@ -248,7 +212,7 @@ export function watchlist() {
             cell('Last week', i.change && h('span', {class: 'mut num'}, money(i.change.was)), 'r'),
             cell('Change', moved(i.change), 'r'),
             cell('30 days', spark(i), 'c30'),
-            cell('Target', h('button', {class: 'b q tgt num' + (i.hit ? ' hit' : ''), type: 'button', 'data-target': i.w.id, 'aria-label': `${i.w.target ? `Target ${money(Number(i.w.target))}${i.hit ? ', reached' : ''}. Change it` : 'Set a target price'} for ${i.w.label}`, onclick: () => setTarget(i.w)}, i.w.target ? [i.hit && tick(), money(Number(i.w.target))] : 'Set'), 'r'),
+            cell('Target', h('button', {class: 'b q tgt num' + (i.hit ? ' hit' : ''), type: 'button', 'data-target': i.w.id, 'aria-label': `${i.w.target ? `Target ${money(Number(i.w.target))}${i.hit ? ', reached' : ''}. Change it` : 'Set a target price'} for ${i.w.label}`, onclick: () => edit(i.w)}, i.w.target ? [i.hit && tick(), money(Number(i.w.target))] : 'Set'), 'r'),
             cell('Added', h('span', {class: 'mut'}, new Date(i.w.created_at).toLocaleDateString('en-AU', {day: 'numeric', month: 'short'}))),
             h('td', {role: 'cell', class: 'r x'}, h('button', {class: 'b q ic', type: 'button', 'aria-label': `Remove ${i.w.label}`, onclick: () => site.unwatch(i.w)}, cross())))))))),
     searches.length > 0 && h('section', {class: 'panel'}, h('h2', null, 'Watched searches'), h('ul', {class: 'lines'}, searches.map(w => {
@@ -273,30 +237,31 @@ export function dashboard() {
     h('section', {class: 'col g20'}, h('h2', null, 'In stock at the most shops'), h('div', {class: 'g4'}, site.suggestions())));
     return;
   }
-  const known = list.filter(i => i.change), saved = known.reduce((sum, i) => sum + i.change.now - i.change.was, 0);
+  const news5 = recent(), known = list.filter(i => i.change), saved = known.reduce((sum, i) => sum + i.change.now - i.change.was, 0);
   put(site.main, head,
     hits.length > 0 && h('section', {class: 'g2'}, h('h2', {class: 'hide'}, 'At your price'), hits.map(i => h('div', {class: 'panel col hit'},
       h('div', {class: 'row'}, picture(i.g, 's'), h('div', {class: 'grow'}, h('a', {class: 'nm', href: productLink(i.g)}, h('h3', null, i.g.name)), h('p', {class: 'mut sm'}, `At ${i.now.store}. Your target is ${money(Number(i.w.target))}.`)), h('span', {class: 'pr'}, money(i.now.price))),
       h('div', {class: 'two'}, shopLink(i.now), h('button', {class: 'b q', type: 'button', 'aria-haspopup': 'dialog', onclick: () => site.compare(i.g)}, 'See all shops'))))),
-    h('section', {class: 'panel'}, h('div', {class: 'row sp'}, h('h2', null, 'Your watchlist'), h('a', {class: 'see', href: '#/watchlist'}, 'Open watchlist')),
+    h('div', {class: news5 ? 'dash' : null}, h('section', {class: 'panel'}, h('div', {class: 'row sp'}, h('h2', null, 'Your watchlist'), h('a', {class: 'see', href: '#/watchlist'}, 'Open watchlist')),
       h('p', {class: 'mut'}, `${plural(list.length, 'item')}. `, cost(list), Math.abs(saved) >= .01 && [' ', h('span', {class: saved < 0 ? 'dn' : 'up'}, `${saved < 0 ? '▼' : '▲'} ${money(Math.abs(saved))}`), ' since last week.']),
       h('ul', {class: 'lines'}, [...list].sort((a, b) => b.hit - a.hit || pct(a) - pct(b)).slice(0, 8).map(i => h('li', null, i.g && picture(i.g, 's'),
         h('div', {class: 'grow'}, i.g ? h('a', {class: 'nm', href: productLink(i.g)}, h('span', {class: 'ttl'}, i.g.name)) : h('span', {class: 'ttl'}, i.w.label), h('div', {class: 'mut sm'}, where(i))),
         spark(i), i.best && h('div', {class: 'rt'}, h('strong', {class: 'num' + (i.now ? '' : ' mut')}, money(i.best.price)), h('div', null, moved(i.change)))))),
-      list.length > 8 && h('p', null, h('a', {class: 'see', href: '#/watchlist'}, `See all ${list.length}`))));
+      list.length > 8 && h('p', null, h('a', {class: 'see', href: '#/watchlist'}, `See all ${list.length}`))), news5));
 }
 
 // ---------- settings ----------
-export function settings() {
+export function settings(params) {
   title('Settings');
   const u = account.user, name = field('Display name', {name: 'nickname', autocomplete: 'nickname', maxlength: 40, pattern: '.*\\S.*', title: 'Type a name', value: account.displayName()}), email = emailField('New email');
   const line = (t, d, ...actions) => h('li', null, h('div', {class: 'grow'}, h('h3', null, t), h('p', {class: 'mut sm'}, d)), ...actions);
   const go = (label, fn, cls = 'b q') => h('button', {class: cls, type: 'button', onclick: fn}, label);
+  const part = params?.get('go');
   put(site.main, h1('Settings'),
-    h('div', {class: 'settings'},
+    h('div', {class: 'set'}, menu(['security', 'data'].includes(part) ? part : 'profile'), h('div', {class: 'col g24'},
       h('section', {class: 'panel col g20'}, h('h2', null, 'Profile'),
         form('Save name', async () => { await account.setName(name.input.value.trim()); site.header(); site.toast('Name saved.'); }, name.box)),
-      h('section', {class: 'panel'}, h('h2', null, 'Email and password'), h('ul', {class: 'lines'},
+      h('section', {class: 'panel', id: 'security'}, h('h2', {tabindex: -1}, 'Security'), h('ul', {class: 'lines'},
         line('Email', [u.email, u.new_email && `. Waiting for you to confirm ${u.new_email}`], go('Change', () => site.ask('Change your email', h('p', {class: 'mut'}, `We’ll email ${u.email} and your new address. Open the link in both to finish.`),
           form('Send the links', async () => {
             const to = email.input.value.trim();
@@ -308,10 +273,10 @@ export function settings() {
           }, email.box), go('Cancel', () => site.closeAsk(), 'b q full')))),
         line('Password', 'Changing it logs you out on your other devices.', go('Change', changePassword)),
         line('Other devices', 'Log out everywhere except here.', go('Log them out', async () => { try { await account.logOutOthers(); site.toast('Your other devices are logged out.'); } catch (e) { site.toast(account.explain(e)); } })))),
-      h('section', {class: 'panel'}, h('h2', null, 'Your data'), h('ul', {class: 'lines'},
-        line('Download your watchlist', 'A CSV file with every item, target and date added.', go('Download', download)),
+      h('section', {class: 'panel', id: 'data'}, h('h2', {tabindex: -1}, 'Your data'), h('ul', {class: 'lines'},
+        line('Download your watchlist', 'A CSV file with every item, alert and date added.', go('Download', download)),
         line('Delete account', 'Removes your watchlist and login for good. You confirm with your password.', go('Delete account', remove, 'b q danger')))),
-      h('div', null, go('Log out', async () => { try { await account.logOut(); } catch (e) { site.toast(account.explain(e)); } }))));
+      h('div', null, go('Log out', async () => { try { await account.logOut(); } catch (e) { site.toast(account.explain(e)); } })))));
 }
 function changePassword() {
   const old = password('Current password', true), next = password('New password', false, LONG);
@@ -340,10 +305,10 @@ async function download() {
   const all = new Map(items().map(i => [i.w.id, i])), at = location.origin + location.pathname;
   const rows = account.watches.map(w => {
     const i = all.get(w.id), b = i?.best;
-    return [w.kind === 'search' ? 'Search' : 'Product', w.label, b && b.price.toFixed(2), b && b.store, b && STOCK[b.status], w.target && Number(w.target).toFixed(2), new Date(w.created_at).toLocaleDateString('en-AU'),
+    return [w.kind === 'search' ? 'Search' : 'Product', w.label, b && b.price.toFixed(2), b && b.store, b && STOCK[b.status], w.target && Number(w.target).toFixed(2), says(w), new Date(w.created_at).toLocaleDateString('en-AU'),
       at + (w.kind === 'search' ? '#/browse?' + w.term : productLink({key: w.term}))];
   });
-  const csv = [['Kind', 'Name', 'Best price', 'Shop', 'Stock', 'Target', 'Added', 'Link'], ...rows].map(r => r.map(safe).join(',')).join('\r\n');
+  const csv = [['Kind', 'Name', 'Best price', 'Shop', 'Stock', 'Target', 'Email me when', 'Added', 'Link'], ...rows].map(r => r.map(safe).join(',')).join('\r\n');
   const a = h('a', {href: URL.createObjectURL(new Blob(['\ufeff' + csv], {type: 'text/csv'})), download: 'pokeprice-watchlist.csv'});
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);

@@ -21,6 +21,8 @@ const storage = {
 export let user = null;
 export let watches = [];     // newest first
 export let state = 'none';   // the watchlist: none, loading, ready or failed
+export let settings = null;  // what to email about, once it has loaded
+export let sent = [];        // the latest alert emails
 const tell = {user() {}, watches() {}};
 export const when = (what, fn) => { tell[what] = fn; };
 export const displayName = () => String(user?.user_metadata?.display_name || user?.email || '').trim();
@@ -54,6 +56,8 @@ function changed(next) {
   user = next;
   if (before === next?.id) { if (next && state !== 'ready' && state !== 'loading') refresh(); return; }
   watches = [];
+  settings = null;
+  sent = [];
   state = 'none';
   if (next) refresh();
   tell.user();
@@ -77,9 +81,9 @@ export function logIn(email, password, keep) {
   stay = keep;
   return ask(c => c.auth.signInWithPassword({email, password}));
 }
-export function register(name, email, password) {
+export function register(name, email, password, weekly) {
   stay = true;
-  return ask(c => c.auth.signUp({email, password, options: {data: {display_name: name}, emailRedirectTo: home()}}));
+  return ask(c => c.auth.signUp({email, password, options: {data: {display_name: name, ...(weekly ? {weekly: true} : {})}, emailRedirectTo: home()}}));
 }
 export const sendConfirmation = email => ask(c => c.auth.resend({type: 'signup', email, options: {emailRedirectTo: home()}}));
 export const sendReset = email => ask(c => c.auth.resetPasswordForEmail(email, {redirectTo: home()}));
@@ -126,23 +130,29 @@ export async function deleteAccount(password) {
 }
 
 // ---------- the watchlist ----------
-const FIELDS = 'id,kind,term,label,links,target,created_at';
+const FIELDS = 'id,kind,term,label,links,alert,target,percent,hit_at,created_at';
 export async function refresh() {
   const who = user?.id;
   if (!who) return;
   if (state !== 'ready') state = 'loading';
-  let list = null;
-  try { list = await ask(c => c.from('watches').select(FIELDS).order('created_at', {ascending: false})); } catch { /* handled below */ }
+  const [list, own, mails] = await Promise.all([ // null: it didn't load
+    c => c.from('watches').select(FIELDS).order('created_at', {ascending: false}),
+    c => c.from('alert_settings').select(Object.keys(DEFAULTS).join()),
+    c => c.from('emails').select('detail,sent_at').eq('kind', 'alert').not('sent_at', 'is', null).order('sent_at', {ascending: false}).limit(5),
+  ].map(call => ask(call).catch(() => null)));
   if (user?.id !== who) return; // someone logged out or switched account meanwhile
-  if (list && state === 'ready' && JSON.stringify(list) === JSON.stringify(watches)) return; // nothing new, so don't redraw
+  const before = JSON.stringify([watches, settings, sent]);
+  if (own) settings = own[0] || {...DEFAULTS, summary: user.user_metadata?.weekly ? 'weekly' : 'off'};
+  if (mails) sent = mails;
   if (list) watches = list;
+  if (list && state === 'ready' && before === JSON.stringify([watches, settings, sent])) return; // nothing new, so don't redraw
   state = list || state === 'ready' ? 'ready' : 'failed';
   tell.watches();
 }
 export const find = (kind, term) => watches.find(w => w.kind === kind && w.term === term);
 
-export async function add({kind, term, label, links = [], target, created_at}) {
-  const row = {kind, term, label: label.slice(0, 200), links, ...(target ? {target} : {}), ...(created_at ? {created_at} : {})};
+export async function add({kind, term, label, links = [], alert, target, percent, created_at}) {
+  const row = {kind, term, label: label.slice(0, 200), links, ...(alert ? {alert} : {}), ...(target ? {target} : {}), ...(percent ? {percent} : {}), ...(created_at ? {created_at} : {})};
   await ask(c => c.from('watches').upsert(row, {onConflict: 'user_id,kind,term', ignoreDuplicates: true}));
   await refresh();
   return find(kind, term);
@@ -154,9 +164,25 @@ export async function remove(row) {
 }
 export async function edit(row, change) {
   await ask(c => c.from('watches').update(change).eq('id', row.id));
-  Object.assign(row, change);
+  Object.assign(row, change, change.alert ? {hit_at: null} : {}); // the database starts a saved alert afresh too
   tell.watches();
 }
+
+// ---------- email alerts ----------
+// What applies until someone changes it. The same as in supabase/migrations and alerts/plan.mjs: change all three together.
+const DEFAULTS = {email_on: true, drops: true, rises: false, targets: true, percent_on: true, percent: 10, back_in_stock: true, preorders: false, summary: 'off', frequency: 'daily'};
+let saving = Promise.resolve();
+export function saveSettings(change) { // one at a time, so two quick changes can't undo each other
+  const done = saving.then(async () => {
+    const next = {...settings, ...change};
+    await ask(c => c.from('alert_settings').upsert(next, {onConflict: 'user_id'}));
+    settings = next;
+  });
+  saving = done.catch(() => { /* whoever asked hears about it */ });
+  return done;
+}
+export const askForTest = () => ask(c => c.rpc('ask_for_test_email'));
+export const unsubscribe = token => ask(c => c.rpc('unsubscribe', {p_token: token}));
 
 // ---------- the item someone wanted to watch before logging in ----------
 // Kept for a day, because the link in the confirmation email opens a new tab. Only a product or search and a page of this site.
@@ -168,7 +194,8 @@ export const waiting = {
     try {
       const w = JSON.parse(long.getItem(WAIT));
       const good = w && Date.now() - w.at < 864e5 && ['product', 'search'].includes(w.kind) && [w.term, w.label, w.path].every(v => typeof v === 'string') && w.path.startsWith('#/');
-      if (good) return w;
+      const alert = good && w.kind === 'product' && (w.alert === 'target' && w.target > 0 || w.alert === 'percent' && w.percent > 0 || ['stock', 'any'].includes(w.alert));
+      if (good) return alert ? w : {...w, alert: null, target: null, percent: null};
     } catch { /* not ours */ }
     return null;
   },

@@ -112,6 +112,21 @@ Accounts are in the code but switched off until `docs/config.js` is filled in. W
 - **Phones:** the Dashboard opens after logging in and from a link on Home.
 - **Watched searches** show how many products match now.
 
+## Phase 3 as built
+
+Built on the `redesign` branch and not switched on. What differs from the sections below, or wasn't decided there:
+- **Email me when** has one choice per item. It's on the product page, and opens in a window from the watchlist and the Alerts page. Choosing something other than a price clears the target.
+- **After a target email** that alert is off and the general settings apply to the item again. The "Target price reached" switch turns off all target emails.
+- **Products only.** Watched searches don't send emails, and the page says so.
+- **Every product counts once.** Alerts are about the lowest in-stock price and whether any shop has it, not about each shop.
+- **One email a day** covers prices. It holds everything that changed since the last one, and an item that was just in a target or stock email waits its own day.
+- **Shops that flick in and out of stock** cause at most one of each stock email per item every 3 hours. Prices from a shop that hasn't answered for 6 hours cause none.
+- **Back in stock** also covers an item going from pre-order to in stock, and a sold out item a big retailer lists again, worded "check stock".
+- **Summaries** go out at 7 am Sydney time. The weekly one needs a week of price history.
+- **Send me a test email** goes out after the next price check, at most one an hour. "See what the emails look like" is left out, because a sample would need made-up prices.
+- **The Alerts page** has its own heading instead of "Settings", and shares the settings menu.
+- **Unsubscribe** in an email works as soon as it opens. Turning emails back on needs a login.
+
 ## Watch prompt (phase 2)
 
 Opens only when a logged-out visitor taps Watch or Watch this search. Shows the item, "Log in to watch this", Create free account, I have an account, and "Not now, keep browsing". After signing up or logging in, add the item and return to where they were. Carry only an internal item reference and path, and reject outside addresses.

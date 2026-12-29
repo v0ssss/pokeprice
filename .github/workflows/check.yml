@@ -66,3 +66,29 @@ jobs:
           git add .
           git commit -qm "Latest prices"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" data
+  # Emails people about what they watch. It runs on its own after the prices are saved, so trouble here can't touch them.
+  # Off until the repository variable ALERTS is "on". Everything else it needs is a secret, because these logs are public.
+  alerts:
+    needs: check
+    if: vars.ALERTS == 'on'
+    concurrency: alerts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {contents: read}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: "24"}
+      - name: Load the new prices
+        run: |
+          git fetch --depth 1 origin data
+          git show FETCH_HEAD:data.json > "$RUNNER_TEMP/data.json"
+          git show FETCH_HEAD:history.json > "$RUNNER_TEMP/history.json"
+      - run: node alerts/send.mjs "$RUNNER_TEMP"
+        env:
+          SUPABASE_URL: "${{ secrets.SUPABASE_URL }}"
+          SUPABASE_SECRET_KEY: "${{ secrets.SUPABASE_SECRET_KEY }}"
+          RESEND_API_KEY: "${{ secrets.RESEND_API_KEY }}"
+          ALERTS_FROM: "${{ secrets.ALERTS_FROM }}"
+          ALERTS_CONTACT: "${{ secrets.ALERTS_CONTACT }}"
+          ALERTS_SITE: "${{ secrets.ALERTS_SITE }}"

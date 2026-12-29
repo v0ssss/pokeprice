@@ -60,10 +60,11 @@ Built with Python, plain HTML, CSS and JavaScript, GitHub Actions and GitHub Pag
 | `docs/app.js` | Home, Browse, Compare and the product pages |
 | `docs/data.js` | Matching, search, filters and price history |
 | `docs/ui.js` | Small parts the pages share, such as buttons and pictures |
-| `docs/account.js`, `docs/account-pages.js` | Accounts and watchlists. Built and being tested, not switched on yet |
+| `docs/account.js`, `docs/account-pages.js`, `docs/alert-pages.js`, `docs/forms.js` | Accounts, watchlists and alert settings. Built and being tested, not switched on yet |
+| `alerts/` | Decides who to email, writes the emails and sends them. Not switched on yet |
 | `docs/config.js` | Where accounts are kept. It stays empty here, which keeps accounts off |
 | `docs/vendor/supabase.js` | [Supabase's](https://github.com/supabase/supabase-js) login library, only loaded when someone uses an account |
-| `supabase/` | The accounts database: its table, access rules, tests and email wording |
+| `supabase/` | The accounts database: its tables, access rules, tests and email wording |
 | `preview.py` | Previews the site with accounts on |
 | `wrangler.jsonc`, `cloudflare/` | Publishes a test copy to Cloudflare, where accounts are being tried out |
 | `docs/theme.js`, `docs/style.css` | Light and dark themes, and the look |
@@ -88,7 +89,14 @@ Then open <http://localhost:8000>.
 python3 preview.py
 ```
 
-It prints the address to open. Emails aren't really sent: read them at `/_mail` on the same address. To test the database's access rules, run `npx supabase@3.8.0 test db`.
+It prints the address to open. Emails aren't really sent: read them at `/_mail` on the same address. That page also has buttons that pretend prices or stock changed, to see the alert emails.
+
+**Run the tests.** The first checks the rules for alert emails. The second checks the database's access rules, and needs the preview's database running.
+
+```bash
+node --test alerts/test.mjs
+npx supabase@3.8.0 test db
+```
 
 **Run a price check.** This contacts the real shops, so don't run it repeatedly.
 
@@ -160,7 +168,7 @@ Each check starts the next one, and GitHub's schedule is a backup.
 ## What's next
 
 - [ ] Accounts with a personal watch list (built, being tested)
-- [ ] Email alerts for price drops, target prices and restocks
+- [ ] Email alerts for price drops, target prices and restocks (built, being tested)
 
 Searching and comparing will stay free to use without an account.
 
