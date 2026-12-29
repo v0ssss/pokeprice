@@ -1,6 +1,6 @@
 // Log in, Create account, Reset, Dashboard, Watchlist and Settings.
 import * as account from './account.js';
-import {h, put, svg, tick, cross, money, plural, picture, productLink, shopLink, status} from './ui.js';
+import {h, put, svg, tick, cross, letter, money, plural, picture, productLink, shopLink, status} from './ui.js';
 import {inStock, weekChange, line, readFilters, search, STOCK} from './data.js';
 
 let site; // the parts of the site these pages use: see the end of app.js
@@ -99,6 +99,8 @@ function checkEmail(address, kind) {
   title('Check your email');
   const head = h1('Check your email');
   narrow(head, h('p', null, kind === 'confirm' ? ['We sent a link to ', h('strong', null, address), '. Open it to finish creating your account.'] : ['If ', h('strong', null, address), ' has an account, a reset link is on its way.']),
+    h('div', {class: 'note waits'}, h('span', {class: 'post'}, letter()), h('div', null, h('strong', null, 'Waiting for you to open the link', h('span', {class: 'dots', 'aria-hidden': 'true'}, h('i'), h('i'), h('i'))),
+      h('p', {class: 'mut sm'}, 'Open it in this browser and this page moves on by itself.'))),
     h('p', {class: 'mut'}, 'The link works once and expires in 30 minutes. If you can’t see it, check your spam folder.', kind === 'confirm' && ' If you already have an account, log in instead.'),
     again, note, h('p', null, h('a', {class: 'see', href: '#/login'}, 'Back to log in')));
   wait();

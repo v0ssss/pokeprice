@@ -238,6 +238,18 @@ dialog::backdrop{background:rgba(8,9,22,.72)}
 .note.bad a{display:inline;min-height:0}
 .item-wait{display:flex;align-items:center;flex-wrap:nowrap;gap:12px;overflow-wrap:anywhere}
 .note.item-wait{padding:14px 16px}
+/* signs of life while something is happening. Less movement for people who ask their device for it */
+.note.waits{display:flex;align-items:center;gap:16px;padding:16px}
+.note.waits span{padding:0}
+.note .post{display:grid;place-items:center;flex:none;width:48px;height:48px;border-radius:50%;background:var(--acc);color:var(--on);animation:bob 1.8s ease-in-out infinite}
+.dots{display:inline-flex;gap:4px;margin-left:6px}
+.dots i{width:5px;height:5px;border-radius:50%;background:var(--acc);animation:fade 1.2s ease-in-out infinite}
+.dots i:nth-child(2){animation-delay:.2s}.dots i:nth-child(3){animation-delay:.4s}
+.b[aria-disabled=true]::before{content:"";width:16px;height:16px;flex:none;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:spin .8s linear infinite}
+@keyframes bob{50%{transform:translateY(-5px)}}
+@keyframes fade{0%,100%{opacity:.25}50%{opacity:1}}
+@keyframes spin{to{transform:rotate(1turn)}}
+@media (prefers-reduced-motion:reduce){.note .post{animation:none}.b[aria-disabled=true]::before{animation:fade 1.6s ease-in-out infinite}}
 .why{padding:32px}
 .why li{display:flex;gap:12px;align-items:flex-start}
 .why svg{color:var(--good);margin-top:2px}
