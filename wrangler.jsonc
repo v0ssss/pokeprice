@@ -4,5 +4,7 @@
   "name": "pokeprice",
   "compatibility_date": "2026-12-01",
   "build": {"command": "node cloudflare/build.mjs"},
-  "assets": {"directory": "./.site"}
+  "assets": {"directory": "./.site"},
+  "workers_dev": true,   // the site's own .workers.dev address
+  "preview_urls": false  // no extra public addresses for other branches
 }
