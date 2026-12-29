@@ -77,16 +77,17 @@ async function ask(call) {
 }
 const home = () => location.origin + location.pathname;
 
-export function logIn(email, password, keep) {
+// `captchaToken` is the pass from guard.js. Everything that takes a password or sends an email to a stranger needs one.
+export function logIn(email, password, keep, captchaToken) {
   stay = keep;
-  return ask(c => c.auth.signInWithPassword({email, password}));
+  return ask(c => c.auth.signInWithPassword({email, password, options: {captchaToken}}));
 }
-export function register(name, email, password, weekly) {
+export function register(name, email, password, weekly, captchaToken) {
   stay = true;
-  return ask(c => c.auth.signUp({email, password, options: {data: {display_name: name, ...(weekly ? {weekly: true} : {})}, emailRedirectTo: home()}}));
+  return ask(c => c.auth.signUp({email, password, options: {data: {display_name: name, ...(weekly ? {weekly: true} : {})}, emailRedirectTo: home(), captchaToken}}));
 }
-export const sendConfirmation = email => ask(c => c.auth.resend({type: 'signup', email, options: {emailRedirectTo: home()}}));
-export const sendReset = email => ask(c => c.auth.resetPasswordForEmail(email, {redirectTo: home()}));
+export const sendConfirmation = (email, captchaToken) => ask(c => c.auth.resend({type: 'signup', email, options: {emailRedirectTo: home(), captchaToken}}));
+export const sendReset = (email, captchaToken) => ask(c => c.auth.resetPasswordForEmail(email, {redirectTo: home(), captchaToken}));
 // Links in our own emails carry a code (token_hash). Supabase's standard emails, used until we have an email service, check the link
 // first and then open the site with a finished login, a message or an error in the address. openLink reads that and says which page to show.
 let finished = null; // that login. Nobody is logged in with it until they press the button
@@ -113,9 +114,9 @@ export async function useLink(type, token_hash) {
   return done;
 }
 export const setPassword = password => ask(c => c.auth.updateUser({password})); // straight after a reset link
-export async function changePassword(password, current_password) {
+export async function changePassword(password, current_password, captchaToken) {
   // The database doesn't check the current password of someone who came in through an emailed link, so log in with it first.
-  await ask(c => c.auth.signInWithPassword({email: user.email, password: current_password}));
+  await ask(c => c.auth.signInWithPassword({email: user.email, password: current_password, options: {captchaToken}}));
   await ask(c => c.auth.updateUser({password, current_password}));
 }
 const saved = data => { user = data.user; };
@@ -123,8 +124,8 @@ export const setName = display_name => ask(c => c.auth.updateUser({data: {displa
 export const setEmail = email => ask(c => c.auth.updateUser({email}, {emailRedirectTo: home()})).then(saved);
 export const logOut = () => ask(c => c.auth.signOut({scope: 'local'}));
 export const logOutOthers = () => ask(c => c.auth.signOut({scope: 'others'}));
-export async function deleteAccount(password) {
-  await ask(c => c.auth.signInWithPassword({email: user.email, password})); // the database checks that this just happened
+export async function deleteAccount(password, captchaToken) {
+  await ask(c => c.auth.signInWithPassword({email: user.email, password, options: {captchaToken}})); // the database checks that this just happened
   await ask(c => c.rpc('delete_my_account'));
   await logOut().catch(() => changed(null)); // the login is already gone, so only this browser needs clearing
 }
@@ -210,6 +211,8 @@ const WORDS = {
   email_exists: 'That email can’t be used. Try a different one.',
   email_address_invalid: 'That email address doesn’t look right.',
   user_already_exists: 'That email can’t be used. Try a different one.',
+  captcha_failed: 'We couldn’t check that you’re not a bot. Try again.',
+  bot_check: 'The check that keeps bots out didn’t finish. Pause any ad blocker for this page, then try again.',
   23505: 'That’s already on your watchlist.',
   PT409: 'Your watchlist is full at 300 items. Remove something first.',
 };

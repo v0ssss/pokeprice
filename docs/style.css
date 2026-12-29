@@ -251,6 +251,17 @@ dialog::backdrop{background:rgba(8,9,22,.72)}
 @keyframes spin{to{transform:rotate(1turn)}}
 @media (prefers-reduced-motion:reduce){.note .post{animation:none}.b[aria-disabled=true]::before{animation:fade 1.6s ease-in-out infinite}}
 .why{padding:32px}
+/* the bot check takes no room unless someone has to tick something */
+.guard{margin-top:-20px}
+.guard.ask{margin-top:0}
+
+/* privacy policy and terms */
+.read{max-width:68ch;margin:0 auto;display:flex;flex-direction:column;gap:32px;overflow-wrap:anywhere}
+.read>div,.read section{display:flex;flex-direction:column;gap:12px}
+.read ul{list-style:disc;padding-left:22px;display:flex;flex-direction:column;gap:8px}
+.read li::marker{color:var(--mut)}
+.legal{display:flex;flex-wrap:wrap;gap:0 24px}
+.legal a{display:inline-flex;align-items:center;min-height:44px}
 .why li{display:flex;gap:12px;align-items:flex-start}
 .why svg{color:var(--good);margin-top:2px}
 

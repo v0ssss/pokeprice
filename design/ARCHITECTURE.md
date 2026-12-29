@@ -86,7 +86,25 @@ Resend's free plan sends 100 emails a day. Past that, emails wait for the next d
 
 **Check on the private preview, because the test database can't show it:** real emails arrive and their links work. Login limits are checked: on 29 December 2026 the real project started refusing wrong passwords after about 30 in a row.
 
-**Before others sign up:** a bot check on the forms, a proper email service, and the privacy policy and terms.
+**Before others sign up:** a proper email service, the bot check switched on, and the privacy policy and terms finished.
+
+### Phase 4 so far
+
+Built before there was a domain. Nothing here shows on the live site while accounts are off, except the change to the price checker.
+
+- **The price checker follows every shop's `robots.txt`,** not only the category pages'. It reads the file once a day, waits as long between pages as the shop asks, and keeps the answer in that shop's `asks` in `data.json`. A shop that says no is not read, and its listings come off the site. `asks()` and `addresses()` in `check.py` do this: a new kind of address to read belongs in `addresses()` too. `test_check.py` tests it without contacting anyone.
+- **A contact address for shops:** set the repository variable `CHECKER_CONTACT` to an email or web address, and the checker gives it to every shop it reads. Until then it keeps its old name.
+- **Bot check:** Cloudflare Turnstile, in `docs/guard.js`. It covers creating an account, logging in, resetting, sending an email again, changing the password and deleting the account, because Supabase asks for it wherever a password is typed or an email goes to someone who isn't logged in. Most people never see it. It loads only on those pages, and Cloudflare doesn't allow keeping a copy of its script, so the build adds `challenges.cloudflare.com` to the page's security policy when the key is set.
+- **Privacy policy and terms:** `docs/legal.js`, linked in the footer and when creating an account, wherever accounts are on. They say "draft" until `RUN_BY` and `CONTACT_EMAIL` are set. They describe what the code does today, so change them with it: what is stored, who handles it, and how long it's kept. Get them checked by someone qualified before launch.
+
+**To switch on the bot check,** in this order, or nobody can log in:
+1. In Cloudflare, make a Turnstile widget for the site's address, in Managed mode. It gives a site key and a secret key.
+2. Add the site key as the Cloudflare build variable `TURNSTILE_SITE_KEY`, build again, and check that you can still log in.
+3. In Supabase, under Authentication > Bot and Abuse Protection, turn on CAPTCHA protection, choose Turnstile and enter the secret key.
+
+To switch it off, turn it off in Supabase first.
+
+**To finish the privacy policy and terms,** add the build variables `RUN_BY` (the person or business that runs the site) and `CONTACT_EMAIL`.
 
 ### Draft database (from the design, before phases 2 and 3 were built)
 
@@ -163,13 +181,13 @@ After each check, a separate step reads the changes, finds matching watches, and
 - The Supabase publishable key can be in the website. The secret key bypasses every access rule: GitHub Actions secrets or server code only.
 - Keep the email key and `DISCORD_WEBHOOK` as secrets too.
 - Never print email addresses in Actions logs. This repository's logs are public.
-- Limit sign-ups, log-ins and resets, and add a bot check to sign-up.
+- Limit sign-ups, log-ins and resets, and switch on the bot check.
 
 ## Before going public
 
-- **Shop permission, the biggest risk.** `check.py` calls itself "PokePrice personal checker" and reads `robots.txt` only for category pages. Before launch, read each shop's terms, respect `robots.txt` everywhere, and use an honest name with a contact address. Remove any shop that objects.
+- **Shop permission, the biggest risk.** `check.py` follows each shop's `robots.txt`, but a shop's terms can still say no. The owner keeps a private list of what each shop's terms say and who has given permission. Before launch, settle that list, give the checker a contact address, and remove any shop that objects.
 - **Photos** load from the shops' own servers. Check that's allowed, or use the stand-in shapes.
 - **Email rules.** Australia's spam rules need consent, the sender's name and contact details, and a working unsubscribe honoured within 5 working days.
-- **Privacy policy and terms**, covering what is stored, where, and how to delete it.
+- **Privacy policy and terms** are drafted. They need the owner's name, a contact address and a check by someone qualified.
 - **Name.** "Poke" with Pokémon products could raise a trademark issue. Get advice before buying a domain.
 - **Analytics.** If added, use one without cookies and mention it in the privacy policy.

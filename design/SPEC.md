@@ -103,7 +103,7 @@ Screens: `browse-logged-out`, `browse-compare-open`, `browse-filters-open` (phon
 ## Phase 2 as built
 
 Accounts are in the code but switched off until `docs/config.js` is filled in. What differs from the sections below:
-- **Left for later:** Google login, two-step login and the list of devices (Settings has one button that logs out every other device), watcher counts and Most watched, and the weekly summary tick box, which comes with emails in phase 3. The terms and privacy links come before launch.
+- **Left for later:** Google login, two-step login and the list of devices (Settings has one button that logs out every other device), watcher counts and Most watched, and the weekly summary tick box, which comes with emails in phase 3. The terms and privacy links came with phase 4.
 - **No promises about emails** anywhere until phase 3. The bell and Alerts stay hidden.
 - **Target price** is set from the watchlist, the product page or the message after adding an item. "At my price" means in stock at the target or less.
 - **Changing email** needs both the old and new address to confirm.

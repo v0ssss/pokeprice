@@ -1,6 +1,9 @@
 // Where accounts are kept. While these are empty, accounts are off and nothing about them shows on the site.
-// Both values are meant to be public: the database's own rules decide who can read what.
-// Never put the secret key in this file.
+// All of these are meant to be public: the database's own rules decide who can read what.
+// Never put a secret key in this file.
 // Leave them empty here: cloudflare/build.mjs fills them in for the copy on Cloudflare.
 export const API = '';
 export const KEY = '';
+export const BOT_KEY = ''; // Cloudflare Turnstile's site key, for the bot check
+export const RUN_BY = '';  // who runs the site and where to write, for the privacy policy and terms
+export const CONTACT = '';

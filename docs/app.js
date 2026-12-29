@@ -4,6 +4,7 @@ import {h, put, svg, icon, cross, mark, lens, money, plural, day, ago, productLi
 import * as account from './account.js';
 import * as pages from './account-pages.js';
 import * as alerts from './alert-pages.js';
+import * as legal from './legal.js';
 
 const $ = id => document.getElementById(id);
 const main = $('main'), dialog = $('compare');
@@ -440,7 +441,8 @@ function chart(points) {
 const PRICES = {home, browse: params => { f = readFilters(params); browse(); }, product: params => product(params.get('id'))}; // these need the prices first
 const LISTS = {dashboard: pages.dashboard, watchlist: pages.watchlist, alerts: alerts.alerts}; // so do these, and a login
 const FORMS = {login: () => pages.login(), register: pages.register, reset: pages.reset, 'new-password': pages.newPassword, confirm: pages.confirm, unsubscribe: alerts.unsubscribe};
-const ALL = {...PRICES, ...(account.on ? {...LISTS, ...FORMS, settings: pages.settings} : {})};
+const READ = {privacy: legal.privacy, terms: legal.terms};
+const ALL = {...PRICES, ...(account.on ? {...LISTS, ...FORMS, ...READ, settings: pages.settings} : {})};
 let from = ''; // the product or search someone was on before they went to log in
 function route() {
   const hash = location.hash, old = hash && !hash.startsWith('#/') && hash.includes('=');
@@ -571,7 +573,7 @@ async function load() {
   mend();
   loadedOnce();
   // new prices while someone is reading: refresh the page they're on without moving them. Never while they're filling in a form.
-  if (Object.hasOwn(FORMS, view) || view === 'settings') return;
+  if (Object.hasOwn(FORMS, view) || Object.hasOwn(READ, view) || view === 'settings') return;
   if (first) show(); else if (updateBrowse) updateBrowse(); else { const y = scrollY; show(); scrollTo(0, y); }
 }
 const busy = () => dialog.open || asking.open || main.contains(document.activeElement) && document.activeElement !== main && document.activeElement.tagName !== 'H1';
