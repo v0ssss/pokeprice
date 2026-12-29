@@ -1,6 +1,7 @@
 // Email alerts: the "Email me when" choices, the Alerts and emails page, recent alerts and unsubscribing.
 // app.js keeps older copies of other files working for 10 minutes after an update, so take only long-standing names from them.
 import * as account from './account.js';
+import * as config from './config.js';
 import {h, put, money, day, productLink} from './ui.js';
 import {inStock} from './data.js';
 import {form, field, stop} from './forms.js';
@@ -8,6 +9,7 @@ import {form, field, stop} from './forms.js';
 let site; // the parts of the site these pages use: see the end of app.js
 export const use = parts => { site = parts; };
 const title = t => { document.title = `${t}, PokePrice`; };
+const sending = config.ALERTS === 'on'; // until then these pages say so, rather than promise an email that won't come
 const number = v => Number(String(v).replace(/[$,%\s]/g, ''));
 const dayOf = time => day(Math.floor((Date.parse(time) - new Date(time).getTimezoneOffset() * 60e3) / 864e5));
 
@@ -57,7 +59,7 @@ function choices(g, item, done) {
       await save(change);
       done();
       site.toast(`Alert saved: ${says(change).toLowerCase()}.`);
-    }, target.box, percent.box, say, note),
+    }, target.box, percent.box, say, note, !sending && h('p', {class: 'warn sm'}, 'Alert emails aren’t switched on yet. Save your alert now, and it starts when they are.')),
     w && (w.alert || w.target) && h('button', {class: 'b q full', type: 'button', onclick: async () => {
       try { await save({alert: null, target: null, percent: null}); } catch (e) { return site.toast(account.explain(e)); }
       done();
@@ -147,6 +149,7 @@ export function alerts() {
   }}, 'Send me a test email'), said = h('p', {class: 'mut sm', role: 'status'});
 
   put(site.main, head, h('div', {class: 'set'}, menu('alerts'), h('div', {class: 'col g24'},
+    !sending && h('p', {class: 'note bad'}, 'Alert emails aren’t switched on yet. Choose your settings now, and they’ll apply when emails start.'),
     h('section', {class: 'panel'}, h('div', {class: 'sw'}, h('div', null, h('h2', null, 'Email alerts'), h('p', {class: 'mut'}, `Sent to ${account.user.email}, confirmed`), paused), flip('email_on', 'All email alerts', pause))),
     h('section', {class: 'panel'}, h('h2', null, 'What to email you about'), h('p', {class: 'mut gap'}, 'These apply to every product you watch. An alert set on one item overrides them for that item. Watched searches don’t send emails.'),
       row('drops', 'Price drops', 'The lowest price goes down.'), row('rises', 'Price increases', 'The lowest price goes up.'), row('targets', 'Target price reached', 'The price hits the number you set on an item.'),
@@ -156,7 +159,7 @@ export function alerts() {
       h('section', {class: 'panel col'}, h('h2', {class: 'sub2'}, 'Watchlist summary'), h('div', null, h('div', {class: 'seg', role: 'group', 'aria-label': 'Summary emails'}, sums)), about),
       h('section', {class: 'panel col'}, h('h2', {class: 'sub2'}, 'How often'), h('label', {class: 'fld'}, 'Price and percentage alerts', often), h('p', {class: 'mut sm'}, 'Target price and stock emails always go straight away.'))),
     h('section', {class: 'panel'}, h('h2', {class: 'below'}, 'Alerts on single items'), list),
-    h('div', {class: 'col g8'}, h('div', null, test), said))));
+    sending && h('div', {class: 'col g8'}, h('div', null, test), said))));
 }
 
 // ---------- recent alerts, on the dashboard ----------

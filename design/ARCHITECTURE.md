@@ -80,7 +80,8 @@ Three sending addresses: `account@` for confirmations and resets, `alerts@` for 
 2. Apply the `alerts` migration to the real project, before publishing the new site to Cloudflare. The site asks for the new columns.
 3. Merge to `main`, because the price check runs from there.
 4. Add these secrets under Settings > Secrets and variables > Actions: `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `RESEND_API_KEY`, `ALERTS_FROM` (such as `PokePrice <alerts@example.com>`), `ALERTS_CONTACT` (an address people can write to), `ALERTS_RUN_BY` (the person or business that runs the site, named in every email) and `ALERTS_SITE` (the Cloudflare address).
-5. Add the variable `ALERTS` with the value `on`. Removing it stops every alert email.
+5. Add the variable `ALERTS` with the value `on` in the same place. Removing it stops every alert email.
+6. Once a real test email arrives, add `ALERTS` with the value `on` as a Cloudflare build variable too, and build again. Until then the alert pages say emails aren't switched on, and hide the test email button.
 
 Resend's free plan sends 100 emails a day. Past that, emails wait for the next day and are dropped after 23 hours.
 
