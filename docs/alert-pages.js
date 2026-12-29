@@ -1,0 +1,194 @@
+// Email alerts: the "Email me when" choices, the Alerts and emails page, recent alerts and unsubscribing.
+// app.js keeps older copies of other files working for 10 minutes after an update, so take only long-standing names from them.
+import * as account from './account.js';
+import {h, put, money, day, productLink} from './ui.js';
+import {inStock} from './data.js';
+import {form, field, stop} from './forms.js';
+
+let site; // the parts of the site these pages use: see the end of app.js
+export const use = parts => { site = parts; };
+const title = t => { document.title = `${t}, PokePrice`; };
+const number = v => Number(String(v).replace(/[$,%\s]/g, ''));
+const dayOf = time => day(Math.floor((Date.parse(time) - new Date(time).getTimezoneOffset() * 60e3) / 864e5));
+
+// ---------- one item's alert ----------
+const KINDS = {target: 'Price reaches', percent: 'Price moves by', stock: 'Back in stock', any: 'Any change'};
+export const says = w => ({target: `${money(Number(w.target))} or less`, percent: `Moves by ${Number(w.percent)}%`, stock: 'Back in stock', any: 'Any change'})[w.alert]
+  || (w.hit_at && w.target ? `${money(Number(w.target))} or less, sent ${dayOf(w.hit_at)}` : '');
+
+// The form for one item. `item` is what to save when it isn't on the watchlist yet, and `done` runs after saving.
+function choices(g, item, done) {
+  const w = account.find('product', item.term), now = g && inStock(g), s = account.settings;
+  let kind = w?.alert || 'target';
+  const target = field('Your price ($)', {name: 'target', inputmode: 'decimal', autocomplete: 'off', value: w?.target ? Number(w.target).toFixed(2) : null}, ' ');
+  const percent = field('Change of at least (%)', {name: 'percent', inputmode: 'decimal', autocomplete: 'off', value: w?.percent ? Number(w.percent) : 10}, ' ');
+  target.input.classList.add('num');
+  percent.input.classList.add('num');
+  const say = h('p', {class: 'mut sm'}), note = h('p', {class: 'sm warn'}), cheapest = now ? `The cheapest in stock now is ${money(now.price)} at ${now.store}.` : 'It isn’t in stock anywhere right now.';
+  const chips = Object.entries(KINDS).map(([k, label]) => h('button', {class: 'chip', type: 'button', onclick: () => { kind = k; draw(); }}, label));
+  function draw() {
+    chips.forEach((c, n) => c.setAttribute('aria-pressed', Object.keys(KINDS)[n] === kind));
+    for (const [k, f] of Object.entries({target, percent})) { f.box.hidden = k !== kind; f.input.required = k === kind; }
+    const t = number(target.input.value), p = number(percent.input.value);
+    target.box.querySelector('p').textContent = !(t > 0) ? `We email you once, when a shop has it in stock at your price or less. ${cheapest}`
+      : now && now.price <= t ? `It’s already ${money(now.price)} at ${now.store}, so we’d email you straight away.` : `We email you once, when a shop has it in stock at ${money(t)} or less. ${cheapest}`;
+    percent.box.querySelector('p').textContent = `We email you when the lowest price moves ${p > 0 ? p + '%' : 'that much'} or more, up or down, since your last alert.`;
+    say.hidden = kind !== 'stock' && kind !== 'any';
+    say.textContent = kind === 'stock' ? 'We email you when it can be bought again after selling out.' : 'We email you when the lowest price goes up or down, or it sells out, comes back or opens for pre-order.';
+    const off = !s || !account.user ? '' : !s.email_on ? 'Your email alerts are all off, so this won’t be sent. ' : kind === 'target' && !s.targets ? 'Target price emails are off in your settings, so this won’t be sent. ' : '';
+    note.hidden = !off;
+    put(note, off, off && h('a', {href: '#/alerts'}, 'Turn them on'));
+  }
+  target.input.addEventListener('input', draw);
+  percent.input.addEventListener('input', draw);
+  draw();
+  const save = async change => {
+    const row = account.find('product', item.term);
+    if (row) await account.edit(row, change); else await account.add({...item, ...change});
+  };
+  return [
+    h('div', {class: 'row g8', role: 'group', 'aria-label': 'Email me when'}, chips),
+    form('Save alert', async () => {
+      const t = Math.round(number(target.input.value) * 100) / 100, p = Math.round(number(percent.input.value) * 10) / 10;
+      if (kind === 'target' && !(t > 0 && t < 1e6)) throw stop('Type a price, such as 85 or 84.95.');
+      if (kind === 'percent' && !(p >= 1 && p <= 90)) throw stop('Type a percentage from 1 to 90.');
+      const change = {alert: kind, target: kind === 'target' ? t : null, percent: kind === 'percent' ? p : null};
+      if (!account.user) return site.watchPrompt({...item, ...change}, g);
+      await save(change);
+      done();
+      site.toast(`Alert saved: ${says(change).toLowerCase()}.`);
+    }, target.box, percent.box, say, note),
+    w && (w.alert || w.target) && h('button', {class: 'b q full', type: 'button', onclick: async () => {
+      try { await save({alert: null, target: null, percent: null}); } catch (e) { return site.toast(account.explain(e)); }
+      done();
+      site.toast('Alert removed. Your general settings apply to this item now.');
+    }}, 'Remove this alert')];
+}
+const state = w => !w ? null : w.alert ? `On now: ${says(w).toLowerCase()}.` : w.hit_at && w.target ? `We emailed you on ${dayOf(w.hit_at)}, when it reached ${money(Number(w.target))}, so this alert is off. Save it again to hear about the next time.`
+  : ['Watching with your ', h('a', {href: '#/alerts'}, 'general alert settings'), '. Choose something here to use that instead.'];
+
+// on the product page
+export function panel(g, item) {
+  const box = h('section', {class: 'panel col g20 w8 when'}), key = () => { const w = account.find('product', g.key); return JSON.stringify([account.user?.id, w?.id, w?.alert, w?.target, w?.percent, w?.hit_at, account.settings]); };
+  let drawn;
+  box.sync = again => {
+    if (!again && (drawn === key() || drawn && box.contains(document.activeElement))) return; // leave a half-filled form alone
+    drawn = key();
+    const w = account.find('product', g.key), now = state(w);
+    put(box, h('div', {class: 'col g8'}, h('h2', {class: 'sub2', tabindex: -1}, 'Email me when'), now && h('p', {class: 'mut sm'}, now)), ...choices(g, item, () => { box.sync(true); box.querySelector('h2').focus({preventScroll: true}); }));
+  };
+  box.sync();
+  return box;
+}
+// in a window, from the watchlist and the Alerts page
+export function edit(w) {
+  const g = site.groups.get(w.term), now = state(w);
+  site.ask('Email me when', h('p', {class: 'mut'}, w.label, now && h('span', {class: 'own'}, now)),
+    ...choices(g, w, () => { site.closeAsk(); document.querySelector(`[data-target="${w.id}"]`)?.focus({preventScroll: true}); }),
+    h('button', {class: 'b q full bare', type: 'button', onclick: () => site.closeAsk()}, 'Cancel'));
+}
+
+// ---------- the Alerts and emails page ----------
+export function menu(here) {
+  const nav = h('nav', {class: 'sn', 'aria-label': 'Settings'}, [['profile', 'Profile', '#/settings'], ['security', 'Security', '#/settings?go=security'], ['alerts', 'Alerts and emails', '#/alerts'], ['data', 'Your data', '#/settings?go=data']]
+    .map(([id, name, href]) => h('a', {href, 'aria-current': id === here ? 'page' : null}, name)));
+  queueMicrotask(() => { const a = nav.querySelector('[aria-current]'); nav.scrollLeft = a.offsetLeft - (nav.clientWidth - a.offsetWidth) / 2; }); // on phones it's a row that scrolls
+  return nav;
+}
+
+export function alerts() {
+  title('Alerts and emails');
+  const s = account.settings, head = h('h1', {tabindex: -1}, 'Alerts and emails');
+  if (!s || account.state !== 'ready') {
+    put(site.main, head, h('div', {class: 'set'}, menu('alerts'), account.state === 'failed' || account.state === 'ready'
+      ? h('div', {class: 'col'}, h('p', {class: 'mut', role: 'alert'}, 'We couldn’t load your alerts. Check your connection, then try again.'), h('div', null, h('button', {class: 'b', type: 'button', onclick: () => account.refresh()}, 'Try again')))
+      : h('p', {class: 'mut', role: 'status'}, 'Loading your alerts…')));
+    return;
+  }
+  const save = async (change, undo) => { try { await account.saveSettings(change); return true; } catch (e) { undo(); site.toast(account.explain(e)); return false; } };
+  const flip = (name, label, after = () => {}) => {
+    const b = h('button', {class: 'tg', type: 'button', role: 'switch', 'aria-label': label, 'aria-checked': String(account.settings[name]), onclick: () => {
+      const on = b.getAttribute('aria-checked') !== 'true', set = v => { b.setAttribute('aria-checked', String(v)); after(v); };
+      set(on);
+      save({[name]: on}, () => set(!on));
+    }});
+    return b;
+  };
+  const row = (name, label, about, extra) => h('div', {class: 'sw'}, h('div', null, h('h3', null, label), h('p', {class: 'mut sm'}, about), extra), flip(name, label));
+
+  const paused = h('p', {class: 'warn sm', role: 'status'}), pause = on => { paused.textContent = on ? '' : 'All alerts and summaries are off. Nothing below is sent until you turn this back on.'; paused.hidden = on; };
+  pause(s.email_on);
+  const amount = h('input', {class: 'in num', name: 'percent', inputmode: 'decimal', autocomplete: 'off', 'aria-label': 'Percentage', value: Number(s.percent), onchange: async () => {
+    const n = Math.round(number(amount.value) * 10) / 10, back = () => { amount.value = Number(account.settings.percent); };
+    if (!(n >= 1 && n <= 90)) { back(); return site.toast('Type a percentage from 1 to 90.'); }
+    amount.value = n;
+    if (await save({percent: n}, back)) site.toast(`Saved. We’ll email you about changes of ${n}% or more.`);
+  }});
+
+  const WHEN = {off: 'No summary emails.', daily: 'Every day at 7 am Sydney time, only if something changed.', weekly: 'Sundays at 7 am Sydney time, only if something changed.'};
+  const about = h('p', {class: 'mut sm', role: 'status'}), choose = v => { sums.forEach(b => b.setAttribute('aria-pressed', b.value === v)); about.textContent = WHEN[v]; };
+  const sums = [['off', 'Off'], ['daily', 'Daily'], ['weekly', 'Weekly']].map(([v, t]) => h('button', {type: 'button', value: v, onclick: () => { const was = account.settings.summary; choose(v); save({summary: v}, () => choose(was)); }}, t));
+  choose(s.summary);
+  const often = h('select', {class: 'in', autocomplete: 'off', onchange: () => { const was = account.settings.frequency; save({frequency: often.value}, () => { often.value = was; }); }}, h('option', {value: 'daily'}, 'At most one email a day'), h('option', {value: 'instant'}, 'As soon as it changes'));
+  often.value = s.frequency;
+
+  const own = account.watches.filter(w => says(w)), cell = (label, ...content) => h('td', {role: 'cell'}, h('span', {class: 'lab mut sm'}, label), ...content);
+  const list = !own.length ? h('p', {class: 'mut'}, 'None yet. Open a product and use “Email me when” to ask for something different there.')
+    : h('table', {class: 'wl al', role: 'table', 'aria-label': 'Alerts on single items'}, h('thead', {role: 'rowgroup'}, h('tr', {role: 'row'}, ['Item', 'Email me when', 'Now'].map(t => h('th', {scope: 'col', role: 'columnheader'}, t)), h('th', {scope: 'col', role: 'columnheader', class: 'r'}, 'Alert'))),
+      h('tbody', {role: 'rowgroup'}, own.map(w => {
+        const g = site.groups.get(w.term), now = g && inStock(g), hit = now && w.target && now.price <= Number(w.target);
+        return h('tr', {role: 'row'}, h('th', {scope: 'row', role: 'rowheader'}, g ? h('a', {class: 'nm', href: productLink(g)}, h('span', {class: 'ttl'}, g.name)) : h('span', {class: 'ttl'}, w.label)),
+          cell('Email me when', says(w)), cell('Now', now ? h('span', {class: hit ? 'dn' : 'num'}, money(now.price), hit && ', reached') : h('span', {class: 'mut'}, 'Not in stock')),
+          h('td', {role: 'cell', class: 'r'}, h('button', {class: 'b q', type: 'button', 'data-target': w.id, onclick: () => edit(w)}, 'Edit', h('span', {class: 'hide'}, ` the alert for ${w.label}`))));
+      })));
+  const test = h('button', {class: 'b q', type: 'button', onclick: async () => {
+    test.disabled = true;
+    try { await account.askForTest(); said.textContent = `Asked for. It goes to ${account.user.email} after the next price check, usually within 20 minutes.`; } catch (e) { said.textContent = e.code === 'PT429' ? 'You’ve had a test email in the last hour. Try again later.' : account.explain(e); test.disabled = false; }
+  }}, 'Send me a test email'), said = h('p', {class: 'mut sm', role: 'status'});
+
+  put(site.main, head, h('div', {class: 'set'}, menu('alerts'), h('div', {class: 'col g24'},
+    h('section', {class: 'panel'}, h('div', {class: 'sw'}, h('div', null, h('h2', null, 'Email alerts'), h('p', {class: 'mut'}, `Sent to ${account.user.email}, confirmed`), paused), flip('email_on', 'All email alerts', pause))),
+    h('section', {class: 'panel'}, h('h2', null, 'What to email you about'), h('p', {class: 'mut gap'}, 'These apply to every product you watch. An alert set on one item overrides them for that item. Watched searches don’t send emails.'),
+      row('drops', 'Price drops', 'The lowest price goes down.'), row('rises', 'Price increases', 'The lowest price goes up.'), row('targets', 'Target price reached', 'The price hits the number you set on an item.'),
+      row('percent_on', 'Percentage changes', 'A bigger move, up or down, since the last alert.', h('label', {class: 'row sm g8 pc'}, 'Change of at least', amount, '%')),
+      row('back_in_stock', 'Back in stock', 'A sold out item can be bought again.'), row('preorders', 'Pre-orders open', 'A shop starts taking pre-orders for something you watch.')),
+    h('div', {class: 'g2'},
+      h('section', {class: 'panel col'}, h('h2', {class: 'sub2'}, 'Watchlist summary'), h('div', null, h('div', {class: 'seg', role: 'group', 'aria-label': 'Summary emails'}, sums)), about),
+      h('section', {class: 'panel col'}, h('h2', {class: 'sub2'}, 'How often'), h('label', {class: 'fld'}, 'Price and percentage alerts', often), h('p', {class: 'mut sm'}, 'Target price and stock emails always go straight away.'))),
+    h('section', {class: 'panel'}, h('h2', {class: 'below'}, 'Alerts on single items'), list),
+    h('div', {class: 'col g8'}, h('div', null, test), said))));
+}
+
+// ---------- recent alerts, on the dashboard ----------
+const DID = {target: i => ['dn', '●', `reached ${money(i.price)}`, 'Target reached'], drop: i => ['dn', '▼', `down to ${money(i.price)}`, 'Price drop'], rise: i => ['up', '▲', `up to ${money(i.price)}`, 'Price increase'],
+  percent: i => [i.price < i.was ? 'dn' : 'up', i.price < i.was ? '▼' : '▲', `${i.price < i.was ? 'down' : 'up'} to ${money(i.price)}`, 'Percentage change'], stock: i => ['dn', '●', `in stock at ${i.store}`, 'Back in stock'],
+  listed: i => ['mut', '●', `listed again at ${i.store}`, 'Check stock with the shop'], pre: () => ['mut', '●', 'open for pre-order', 'Pre-orders open'], sold: i => ['mut', '●', i.status === 'sold' ? 'sold out' : 'not in stock', 'Stock change']};
+export function recent() {
+  const list = account.sent.flatMap(e => (e.detail?.items || []).filter(i => Object.hasOwn(DID, i.why)).map(i => ({...i, sent_at: e.sent_at}))).slice(0, 5);
+  return list.length > 0 && h('section', {class: 'panel recent'}, h('div', {class: 'row sp'}, h('h2', {class: 'sub2'}, 'Recent alerts'), h('a', {class: 'see', href: '#/alerts'}, 'Settings')), h('ul', {class: 'lines'}, list.map(i => {
+    const [cls, sign, text, why] = DID[i.why](i), when = dayOf(i.sent_at) === dayOf(new Date().toISOString()) ? `today, ${new Date(i.sent_at).toLocaleTimeString('en-AU', {hour: 'numeric', minute: '2-digit'})}` : dayOf(i.sent_at);
+    return h('li', null, h('span', {class: cls, 'aria-hidden': 'true'}, sign), h('div', {class: 'grow'}, h('a', {class: 'nm', href: productLink({key: i.key})}, h('span', {class: 'ttl'}, `${i.name} ${text}`)), h('p', {class: 'mut sm'}, `${why}, ${when}`)));
+  })));
+}
+
+// ---------- the link in every email ----------
+// It works as soon as it opens, without logging in, so one tap in the email is enough.
+export async function unsubscribe(params) {
+  title('Unsubscribe');
+  const head = h('h1', {class: 'mid', tabindex: -1}, 'One moment…'), box = h('div', {class: 'col g20', role: 'status'});
+  put(site.main, h('div', {class: 'auth one'}, h('div', {class: 'col g20'}, head, box)));
+  const code = params.get('token') || '', whole = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(code);
+  const go = async () => {
+    let worked;
+    try { worked = whole && await account.unsubscribe(code); } catch (e) {
+      head.textContent = 'That didn’t work';
+      put(box, h('p', {class: 'mut'}, account.explain(e)), h('div', null, h('button', {class: 'b', type: 'button', onclick: go}, 'Try again')));
+      return;
+    }
+    head.textContent = worked ? 'You’re unsubscribed' : 'This link doesn’t work';
+    put(box, worked ? h('p', null, 'We won’t email you any more alerts or summaries. Your watchlist is still saved.') : h('p', {class: 'mut'}, 'It may be incomplete, or the account may be gone. You can turn emails off after logging in.'),
+      h('p', null, worked && 'Changed your mind? ', h('a', {class: worked ? null : 'see', href: '#/alerts'}, worked ? 'Turn them back on' : 'Open Alerts and emails')));
+    if (worked && account.user) account.refresh();
+  };
+  await go();
+}

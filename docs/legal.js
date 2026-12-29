@@ -1,0 +1,65 @@
+// The privacy policy and terms. Who runs the site and where to write come from config.js, because this code is public.
+// Until both are filled in, the pages say they're a draft. If what the site keeps or who handles it changes, change these too.
+import * as config from './config.js';
+import {h, put} from './ui.js';
+
+const UPDATED = '29 December 2026';
+const main = document.getElementById('main');
+const draft = !config.CONTACT || !config.RUN_BY;
+const contact = () => config.CONTACT ? h('a', {href: 'mailto:' + config.CONTACT}, config.CONTACT) : '[contact address to come]';
+const away = (label, href) => h('a', {href, target: '_blank', rel: 'noopener'}, label, h('span', {class: 'hide'}, ' (opens in a new tab)'));
+const p = (...parts) => h('p', null, ...parts);
+const list = (...items) => h('ul', null, items.map(i => h('li', null, i)));
+const part = (heading, ...parts) => h('section', null, h('h2', null, heading), ...parts);
+
+function page(title, ...parts) {
+  document.title = `${title}, PokePrice`;
+  put(main, h('article', {class: 'read'}, h('div', null, h('h1', {tabindex: -1}, title), h('p', {class: 'mut'}, `Updated ${UPDATED}`)),
+    draft && h('p', {class: 'note bad'}, 'This is a draft. It isn’t in force yet.'), ...parts));
+}
+
+export function privacy() {
+  page('Privacy policy',
+    p('You can search, compare and open products without telling us who you are. If you make an account, we keep your email address, your watchlist and your alert settings, so the site can do its job. We don’t sell your details, and there are no ads, analytics or tracking cookies.'),
+    part('Who we are', p('PokePrice is run by ', config.RUN_BY || '[name to come]', '. For questions, requests and complaints about your details, write to ', contact(), '.')),
+    part('If you don’t have an account',
+      p('We don’t ask for your details. Other companies send parts of the site to your browser. As with any website, each one sees your IP address and which browser you use:'),
+      list('Cloudflare sends the site itself.', 'GitHub sends the prices.', 'Google sends the font.', 'The shops, and the companies that host their sites, send the product photos.'),
+      p('When you follow a link to a shop, that shop’s own privacy policy applies.')),
+    part('If you make an account',
+      p('We collect these from you as you use the site:'),
+      list('Your email address, the display name you choose, and a scrambled version of your password that nobody can read.', 'What you watch, your target prices, your alert settings and when you added each item.',
+        'The alert emails made for you in the last 90 days.', 'When you logged in, with the IP address and browser you used.'),
+      p('We use them to run your account, send the emails you’ve asked for and keep the site secure. Nothing else.'),
+      config.BOT_KEY && p('Forms that need your password or send you an email are protected by Cloudflare Turnstile, which looks at your IP address and technical details about your browser to tell people from bots. ', away('Read Cloudflare’s Turnstile notice', 'https://www.cloudflare.com/turnstile-privacy-policy/'), '.')),
+    part('Emails',
+      p('We email you to confirm your address, reset your password and tell you about changes to your account. We also send price and stock alerts, which are on when you make an account. Every alert has an unsubscribe link, and you can switch alerts off under Alerts and emails.')),
+    part('Who handles your details for us',
+      list('Supabase, a company in Singapore and the United States, stores accounts and watchlists in Sydney. Some of its support staff work in other countries.',
+        'Resend sends our emails and keeps copies in the United States for 30 days.', 'GitHub, in the United States, runs the program that works out who to email. Your email address and watchlist pass through it.', 'Cloudflare delivers the site from computers around the world.'),
+      p('We don’t give your details to shops or anyone else, unless the law makes us.')),
+    part('Kept in your browser',
+      p('Your browser remembers your login, whether you chose light or dark, and for up to a day the item you were about to watch before you logged in. We don’t set cookies.')),
+    part('Seeing, changing and deleting your details',
+      p('In Settings you can change your name, email and password, and download your watchlist. To see or correct anything else, write to us. We’ll answer within 30 days.'),
+      p('We keep your details until you delete your account. Delete account, in Settings, removes your login, watchlist, settings and alert history from our database straight away. Copies of emails already sent, and any security logs and backups kept by the companies above, are cleared on their own schedules.')),
+    part('Children', p('You need to be 16 or older to make an account.')),
+    part('Complaints', p('Write to us first and we’ll answer within 30 days. If you’re not happy with the answer, you can contact the ', away('Office of the Australian Information Commissioner', 'https://www.oaic.gov.au/privacy/privacy-complaints'), '.')),
+    part('Changes to this policy', p('The date at the top shows when it last changed. If we want to use your details in a new way, we’ll say so on the site before we start.')));
+}
+
+export function terms() {
+  page('Terms of use',
+    part('What PokePrice does', p('PokePrice lists prices and stock for sealed Pokémon TCG products from Australian shops, so you can compare them. We don’t sell anything. When you buy, you buy from the shop, and its terms, delivery and refunds apply.')),
+    part('Prices and stock can be wrong', p('A computer reads the shops’ websites, about every half hour at best. Prices and stock can change between checks, and products can be matched to the wrong listing. Prices don’t include postage. Check the shop’s own page before you pay.')),
+    part('Alerts', p('Alerts rely on those checks and on email. They can arrive late, or not at all, so don’t rely on them for something you can’t afford to miss.')),
+    part('Your account',
+      list('You need to be 16 or older.', 'Use an email address that belongs to you, and keep your password to yourself.', 'You can delete your account at any time in Settings.', 'We can limit or close an account that’s used to harm the site or other people. If we do, we’ll email you.')),
+    part('Fair use', p('Don’t try to break the site or get into someone else’s account, and don’t send so much automatic traffic that it slows down for others.')),
+    part('Shops, photos and names',
+      p('Shop names, product photos and trade marks belong to their owners. PokePrice isn’t affiliated with The Pokémon Company or any shop listed.'),
+      p('If you run a shop and want something fixed or your shop left out, write to ', contact(), '. We’ll take out any shop that asks.')),
+    part('If something goes wrong', p('PokePrice is free, and we can’t promise it will always be right or always be available. As far as the law allows, we aren’t responsible for losses from relying on a price, a stock level or an alert. Nothing here takes away your rights under the Australian Consumer Law.')),
+    part('Changes', p('The site and these terms can change. The date at the top shows when the terms last did. If you don’t agree with a change, you can delete your account. Australian law applies to these terms.')),
+    part('Your details', p('The ', h('a', {href: '#/privacy'}, 'privacy policy'), ' says what we keep and how to delete it.')));
+}

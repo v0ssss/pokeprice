@@ -6,13 +6,14 @@ import html, json, os, pathlib, re, time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from urllib.parse import urljoin, urlsplit
-from urllib.robotparser import RobotFileParser
 import requests
 from catalog import RELEASES, SETS, classify, norm
 
 ROOT = pathlib.Path(__file__).parent
 SITE = os.environ.get("SITE", "")
-HEADERS = {"User-Agent": "PokePrice personal checker"}
+CONTACT = os.environ.get("CHECKER_CONTACT", "").strip()  # where a shop can write to us
+HEADERS = {"User-Agent": f"PokePrice price checker (+{CONTACT})" if CONTACT else "PokePrice personal checker"}
+REFUSED = "asks not to be checked automatically"
 LABEL = {"in": "In stock", "listed": "Listed, check stock", "preorder": "Pre-order"}
 
 
@@ -27,6 +28,56 @@ def get(url, **kw):
         time.sleep(min(int(r.headers.get("Retry-After") or 30) if (r.headers.get("Retry-After") or "30").isdigit() else 30, 90))
         r = requests.get(url, headers=HEADERS, timeout=30, **kw)
     return r
+
+
+# ---------- what each shop asks of automatic visitors ----------
+
+def rules(text):
+    """The lines of a robots.txt meant for us, as (path, allowed), and how many seconds it asks for between pages."""
+    groups, names = {}, []
+    fresh = True  # the next User-agent line starts a new group
+    for line in text.splitlines():
+        field, _, value = (x.strip() for x in line.split("#")[0].partition(":"))
+        field = field.lower()
+        if field == "user-agent":
+            names = [value.lower()] if fresh else names + [value.lower()]
+            fresh = False
+        elif field in ("allow", "disallow", "crawl-delay"):
+            fresh = True
+            for name in names:
+                groups.setdefault(name, []).append((field, value))
+    ours = groups.get("pokeprice", groups.get("*", []))
+    waits = [float(v) for f, v in ours if f == "crawl-delay" and re.fullmatch(r"\d+(\.\d+)?", v)]
+    return [(v, f == "allow") for f, v in ours if f != "crawl-delay" and v], max(waits, default=0)
+
+
+def lets(lines, url):
+    """Whether those lines let us read this address. The longest matching path decides, and "allow" wins a tie."""
+    address = url.split("/", 3)[3] if url.count("/") > 2 else ""
+    fits = lambda path: re.match(".*".join(map(re.escape, path.removesuffix("$").split("*"))) + ("$" if path.endswith("$") else ""), "/" + address)
+    return max(((len(path), ok) for path, ok in lines if fits(path)), default=(0, True))[1]
+
+
+def asks(*urls):
+    """What a shop's robots.txt says about reading these addresses."""
+    r = get("{0.scheme}://{0.netloc}/robots.txt".format(urlsplit(urls[0])))
+    if r.status_code >= 500:
+        r.raise_for_status()  # it can't tell us right now, so don't guess
+    lines, wait = rules(r.text if r.ok else "")
+    # nothing on this site is worth holding up every other shop for, so a very long wait counts as a no
+    return {"ok": wait <= 60 and all(lets(lines, u) for u in urls), "wait": wait, "at": int(time.time())}
+
+
+def addresses(store):
+    """One of each kind of address we read at a shop."""
+    base = store["url"].rstrip("/")
+    origin = "{0.scheme}://{0.netloc}".format(urlsplit(base))
+    if "link" in store:
+        return [store["url"].replace("{page}", str(n)) for n in range(1, store.get("pages", 1) + 1)]
+    if store.get("woo"):
+        return [origin + "/wp-json/wc/store/v1/products?search=pokemon&per_page=100&page=1"]
+    return [origin + "/meta.json", base + "/products.json?limit=250&page=1", origin + "/collections.json?limit=250&page=1",
+            origin + "/collections/pokemon-sealed/products.json?limit=250&page=1"]
 
 
 # ---------- reading shops ----------
@@ -98,13 +149,14 @@ def fetch_shopify(store):
                     i = listing(store, url, title, float(v["price"]), v.get("available"), tags, image)
                     if i:
                         items[url] = i
-            time.sleep(1)
+            time.sleep(store["wait"])
         return True
 
     try:  # shops in other countries list prices in their own money
         currency = get(origin + "/meta.json").json().get("currency", "AUD")
     except (ValueError, AttributeError, requests.RequestException):
         currency = "AUD"
+    time.sleep(store["wait"])
     if currency != "AUD":
         raise ValueError(f"prices are in {currency}, not Australian dollars")
 
@@ -119,7 +171,7 @@ def fetch_shopify(store):
                       and not re.search(r"single|graded|slab|plush|bulk|reverse|holo|common", x["handle"]) and x.get("products_count", 1)]
             if len(batch) < 250:
                 break
-            time.sleep(1)
+            time.sleep(store["wait"])
         found.sort(key=lambda h: ("sealed" not in h, len(h)))
         for handle in found[:15]:
             scan(f"{origin}/collections/{handle}", True, 6)
@@ -152,7 +204,7 @@ def fetch_woo(store):
                 items[i["url"]] = i
         if len(products) < 100:
             break
-        time.sleep(1)
+        time.sleep(store["wait"])
     if not items:
         raise ValueError("no Pokémon products found")
     return items, page
@@ -170,17 +222,11 @@ def fetch(store):
         if code not in (None, 404):  # only a missing list means "maybe it's not a Shopify shop"
             raise
         try:
+            if not asks(*addresses({**store, "woo": True}))["ok"]:
+                raise ValueError(REFUSED)
             return fetch_woo(store)
         except (requests.HTTPError, ValueError, KeyError, TypeError):
             raise e
-
-
-def allowed(url):
-    """Whether the site's robots.txt lets automatic visitors read this page."""
-    r = get("{0.scheme}://{0.netloc}/robots.txt".format(urlsplit(url)))
-    robots = RobotFileParser()
-    robots.parse(r.text.splitlines() if r.ok else [])
-    return robots.can_fetch(HEADERS["User-Agent"], url)
 
 
 def fetch_category(store):
@@ -189,8 +235,6 @@ def fetch_category(store):
     These pages show what's listed and the price, but not whether it can be bought right now,
     so items are "listed" unless the page says pre-order or out of stock.
     """
-    if not allowed(store["url"].replace("{page}", "1")):
-        raise ValueError("asks not to be checked automatically")
     items, link = {}, re.compile(store["link"])
     for page in range(1, store.get("pages", 1) + 1):
         url = store["url"].replace("{page}", str(page))
@@ -222,7 +266,7 @@ def fetch_category(store):
                               "price": float(price[1].replace(",", "") + "." + (price[2] or "00")), **c}
         if not fresh:
             break
-        time.sleep(3)
+        time.sleep(max(3, store["wait"]))
     if not items:
         raise ValueError("its product list couldn't be read automatically")
     return items
@@ -376,10 +420,16 @@ def main():
         return force or "last_ok" not in h and "error" not in h or now - h.get("at", 0) > wait * 60
 
     def attempt(s):
+        said = health.get(s["name"], {}).get("asks")
         try:
-            return s, fetch(s), None
+            if force or not said or now - said["at"] > 86400:  # robots.txt rarely changes, so once a day is enough
+                said = asks(*addresses(s))
+                time.sleep(max(1, said["wait"]))
+            if not said["ok"]:
+                raise ValueError(REFUSED)
+            return s, fetch({**s, "wait": max(1, said["wait"])}), None, said
         except Exception as e:
-            return s, None, reason(e)
+            return s, None, reason(e), said
 
     items, alerts = {}, []
 
@@ -394,21 +444,22 @@ def main():
 
     todo = [s for s in shops if due(s)]
     with ThreadPoolExecutor(24) as pool:  # different shops at once, one gentle request at a time to each
-        for s, new, error in pool.map(attempt, todo):
+        for s, new, error, said in pool.map(attempt, todo):
             name, h = s["name"], health.get(s["name"], {})
             if error:
-                health[name] = {**h, "ok": False, "error": error, "at": now}
+                health[name] = {**h, "ok": False, "error": error, "at": now, "asks": said}
                 print("FAILED", name, "-", error)
             else:
                 # the first successful look at a shop sets a starting point, without alerts
                 new, pages = new
                 compare(new, "last_ok" not in h)
-                health[name] = {"ok": True, "at": now, "last_ok": now, "pages": pages}
+                health[name] = {"ok": True, "at": now, "last_ok": now, "pages": pages, "asks": said}
                 print("ok", name, len(new))
     names = {s["name"] for s in shops}
     done = {s["name"] for s in todo if health[s["name"]]["ok"]}
-    # shops that failed or weren't due keep their last known prices
-    items.update({u: i for u, i in before.items() if i["store"] in names - done and not i.get("page")})
+    refused = {n for n in names if health.get(n, {}).get("error") == REFUSED}
+    # shops that failed or weren't due keep their last known prices. Ones that ask to be left alone are taken off the site.
+    items.update({u: i for u, i in before.items() if i["store"] in names - done - refused and not i.get("page")})
 
     links, known = {}, {plain(u) for u in items}
     for w in watches:
@@ -420,6 +471,8 @@ def main():
             links[url] = f"{shop} blocks automatic checks"
             continue
         try:
+            if not asks(url)["ok"]:
+                raise ValueError(REFUSED)
             r = get(url)
             r.raise_for_status()
             title, price, status, image = read_page(r.text, url)

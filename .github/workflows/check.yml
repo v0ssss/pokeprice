@@ -53,6 +53,7 @@ jobs:
         env:
           HOOK: "${{ secrets.DISCORD_WEBHOOK }}"
           FULL: "${{ inputs.full }}"
+          CHECKER_CONTACT: "${{ vars.CHECKER_CONTACT }}"  # shown to every shop, so it's a variable, not a secret
           SITE: "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/"
       - name: Save the new prices
         # kept as a single commit on their own branch, so the repository doesn't grow with every check
@@ -60,9 +61,36 @@ jobs:
           mkdir "$RUNNER_TEMP/data"
           cp docs/data.json docs/history.json "$RUNNER_TEMP/data"
           cd "$RUNNER_TEMP/data"
+          gzip -9nk data.json  # the copy the website reads, about 1 MB instead of 9
           git init -q -b data
           git config user.name pokeprice
           git config user.email actions@users.noreply.github.com
           git add .
           git commit -qm "Latest prices"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" data
+  # Emails people about what they watch. It runs on its own after the prices are saved, so trouble here can't touch them.
+  # Off until the repository variable ALERTS is "on". Everything else it needs is a secret, because these logs are public.
+  alerts:
+    needs: check
+    if: vars.ALERTS == 'on'
+    concurrency: alerts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {contents: read}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: "24"}
+      - name: Load the new prices
+        run: |
+          git fetch --depth 1 origin data
+          git show FETCH_HEAD:data.json > "$RUNNER_TEMP/data.json"
+          git show FETCH_HEAD:history.json > "$RUNNER_TEMP/history.json"
+      - run: node alerts/send.mjs "$RUNNER_TEMP"
+        env:
+          SUPABASE_URL: "${{ secrets.SUPABASE_URL }}"
+          SUPABASE_SECRET_KEY: "${{ secrets.SUPABASE_SECRET_KEY }}"
+          RESEND_API_KEY: "${{ secrets.RESEND_API_KEY }}"
+          ALERTS_FROM: "${{ secrets.ALERTS_FROM }}"
+          ALERTS_CONTACT: "${{ secrets.ALERTS_CONTACT }}"
+          ALERTS_SITE: "${{ secrets.ALERTS_SITE }}"

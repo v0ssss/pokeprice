@@ -94,8 +94,8 @@ export const inStock = g => g.items.find(i => i.status === 'in');
 export const span = past => past.length ? today() - dayOf(past[0][0]) : 0;
 const priceOn = (past, day) => { let p = null; for (const [d, price] of past) if (dayOf(d) <= day) p = price; return p; };
 
-export function weekChange(g, past) {
-  const now = inStock(g), was = span(past) >= 7 ? priceOn(past, today() - 7) : null;
+export function weekChange(g, past, days = 7) {
+  const now = inStock(g), was = span(past) >= days ? priceOn(past, today() - days) : null;
   return now && was ? {was, now: now.price, percent: Math.round((now.price - was) / was * 100)} : null;
 }
 // the line for the last `days` days, as [day, price], starting from the price that applied back then

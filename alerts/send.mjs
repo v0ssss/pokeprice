@@ -1,0 +1,123 @@
+// Emails people about the products they watch. It runs after each price check, on its own, so it can't slow down or break the prices.
+//
+//     node alerts/send.mjs folder-with-data.json-and-history.json
+//
+// The settings come from the environment: see connect() below. Its output is public, so it only ever says how many, never who.
+import {readFileSync} from 'node:fs';
+import {randomUUID} from 'node:crypto';
+import {pathToFileURL} from 'node:url';
+import {group} from '../docs/data.js';
+import {finder, plan, describe, summary, summaryDue} from './plan.mjs';
+import {render} from './email.mjs';
+
+const sleep = ms => new Promise(done => setTimeout(done, ms));
+
+export async function run({data, past, db, mail, site, contact, now = Date.now(), hold = true, pause = 150}) {
+  if (now / 1000 - data.checked > 3 * 3600) throw new Error('The prices are too old to send alerts about');
+  const facts = {find: finder(group(data)), stores: data.stores, past, checked: data.checked}, count = {people: 0, sent: 0, later: 0, refused: 0, problems: 0};
+  let closed = false; // the email service won't take any more for now
+
+  async function deliver(person, token, email) {
+    if (closed) { count.later++; return; }
+    const result = await mail({to: person.email, id: email.id, ...render(email, {site, contact, token})});
+    if (result === 'stop') closed = true;
+    if (result === 'sent') await db.update(email.id, {sent_at: new Date().toISOString()});
+    if (result === 'refused') await db.update(email.id, {refused: true});
+    count[{sent: 'sent', refused: 'refused'}[result] || 'later']++;
+    await sleep(pause);
+  }
+  async function turn(person) {
+    // left over from a run that was cut short. Someone who has unsubscribed since then gets none of them.
+    const on = person.settings?.email_on ?? true;
+    for (const email of person.unsent) if (on || email.kind === 'test') await deliver(person, person.token, email);
+
+    const {items, hits, seen, prices} = plan(person, facts, now, {hold}), emails = [];
+    const add = (kind, detail) => emails.push({id: randomUUID(), kind, detail});
+    if (items.length) add('alert', {items});
+    const due = summaryDue(person, now);
+    if (due) {
+      const {detail, prices} = summary(person, facts, now);
+      if (detail) add('summary', detail);
+      for (const [id, last] of Object.entries(prices)) seen[id] = {...seen[id], last};
+    }
+    if (person.test_at) {
+      const g = person.watches.map(facts.find).find(Boolean), i = g?.items[0];
+      add('test', {items: g ? [describe(g, {why: 'now', from: i}, past[g.key], data.stores[i.store]?.last_ok || data.checked)] : []});
+    }
+    if (!emails.length && !due && same(seen, person.seen)) return;
+    const token = await db.record({p_user: person.id, p_turn: person.turn, p_seen: seen, p_emails: emails, p_hits: hits, p_tested: Boolean(person.test_at),
+      p_price_at: prices ? new Date(now).toISOString() : null, p_summary_at: due ? new Date(now).toISOString() : null});
+    if (token) for (const email of emails) await deliver(person, token, email); // no token: another run is already looking after this person
+  }
+
+  for (let after, page; (page = await db.work(after)).length; after = page.at(-1).id) for (const person of page) {
+    count.people++;
+    try { await turn(person); } catch (e) { count.problems++; console.error('Skipped one person:', e.said || e.name); }
+  }
+  await db.tidy(new Date(now - 90 * 864e5).toISOString()).catch(() => { count.problems++; });
+  return {...count, closed};
+}
+const order = v => v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map(k => [k, order(v[k])])) : v;
+const same = (a, b) => JSON.stringify(order(a)) === JSON.stringify(order(b)); // the database gives the parts back in its own order
+
+// ---------- the database ----------
+export function database(url, key, get = fetch) {
+  async function call(method, path, body) {
+    const said = words => Object.assign(new Error(words), {said: words}); // the real message could name someone
+    const r = await get(`${url}/rest/v1/${path}`, {method, signal: AbortSignal.timeout(30e3), headers: {apikey: key, 'Content-Type': 'application/json', Prefer: 'return=minimal'}, ...(body ? {body: JSON.stringify(body)} : {})})
+      .catch(() => { throw said('the database didn’t answer'); });
+    if (!r.ok) throw said(`the database answered ${r.status}`);
+    const text = await r.text();
+    return text ? JSON.parse(text) : null;
+  }
+  return {
+    work: after => call('POST', 'rpc/alert_work', after ? {p_after: after} : {}),
+    record: args => call('POST', 'rpc/record_alerts', args),
+    update: (id, change) => call('PATCH', `emails?id=eq.${id}`, change),
+    tidy: before => call('DELETE', `emails?made_at=lt.${before}`),
+  };
+}
+
+// ---------- the email service. Each answers sent, refused (never will be), later (try again next time) or stop (no more for now) ----------
+export function resend(key, from, contact, get = fetch) {
+  return async ({to, id, subject, html, text, headers}) => {
+    for (let tries = 0; tries < 3; tries++) {
+      let r;
+      try {
+        r = await get('https://api.resend.com/emails', {method: 'POST', signal: AbortSignal.timeout(20e3),
+          headers: {Authorization: `Bearer ${key}`, 'Content-Type': 'application/json', 'Idempotency-Key': id}, // with the same key, a second try can't send twice
+          body: JSON.stringify({from, to: [to], reply_to: contact, subject, html, text, headers})});
+      } catch { await sleep(1000); continue; }
+      if (r.ok) return 'sent';
+      const why = (await r.json().catch(() => ({}))).name || '';
+      if (r.status === 409) return why === 'concurrent_idempotent_requests' ? 'later' : 'sent'; // already accepted under this key
+      if (/quota/.test(why)) { console.error('The email service’s limit is used up for now'); return 'stop'; }
+      if (r.status === 401 || r.status === 403) { console.error('The email service turned us away:', r.status); process.exitCode = 1; return 'stop'; }
+      if (r.status === 429 || r.status >= 500) { await sleep(Math.min(Number(r.headers.get('retry-after')) || 1, 10) * 1000); continue; }
+      return 'refused';
+    }
+    return 'later';
+  };
+}
+// the test mailbox that preview.py shows at /_mail
+export const mailbox = url => async ({to, subject, html, text, headers}) => {
+  const r = await fetch(url + '/api/v1/send', {method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({From: {Email: 'alerts@example.com', Name: 'PokePrice'}, To: [{Email: to}], Subject: subject, HTML: html, Text: text, Headers: headers})});
+  return r.ok ? 'sent' : 'later';
+};
+
+export function connect(env) {
+  const need = name => env[name]?.trim() || (console.error(`${name} isn’t set`), process.exit(1));
+  const site = need('ALERTS_SITE').replace(/\/*$/, '/'), test = env.TEST_MAILBOX;
+  const contact = test ? 'support@example.com' : need('ALERTS_CONTACT'); // Australian law: say who sent it and how to reach them
+  return {site, contact, db: database(need('SUPABASE_URL').replace(/\/+$/, ''), need('SUPABASE_SECRET_KEY')), mail: test ? mailbox(test) : resend(need('RESEND_API_KEY'), need('ALERTS_FROM'), contact)};
+}
+export const prices = folder => { const read = name => JSON.parse(readFileSync(`${folder}/${name}.json`, 'utf8')); return {data: read('data'), past: read('history')}; };
+export function report({people, sent, later, refused, problems}) {
+  console.log(`${people} people checked, ${sent} emails sent, ${later} waiting, ${refused} refused, ${problems} problems`);
+  if (problems) process.exitCode = 1;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try { report(await run({...prices(process.argv[2]), ...connect(process.env)})); } catch (e) { console.error('Stopped:', e.message); process.exitCode = 1; }
+}

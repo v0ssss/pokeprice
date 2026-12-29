@@ -3,6 +3,8 @@ import {STOCK, LANGS, TYPES, ACCESSORIES, group, shops, search, newFilters, noFi
 import {h, put, svg, icon, cross, mark, lens, money, plural, day, ago, productLink, status, picture, shopLink} from './ui.js';
 import * as account from './account.js';
 import * as pages from './account-pages.js';
+import * as alerts from './alert-pages.js';
+import * as legal from './legal.js';
 
 const $ = id => document.getElementById(id);
 const main = $('main'), dialog = $('compare');
@@ -84,7 +86,7 @@ async function toggleWatch(item, g) {
   if (!account.user) return watchPrompt(item, g);
   try {
     const added = await account.add(item);
-    toast('Added to your watchlist.', added && item.kind === 'product' && {label: 'Set a target price', run: () => pages.setTarget(added)});
+    toast('Added to your watchlist.', added && item.kind === 'product' && {label: 'Set an alert', run: () => alerts.edit(added)});
   } catch (e) { toast(account.explain(e)); }
 }
 async function unwatch(row) {
@@ -94,9 +96,9 @@ async function unwatch(row) {
 }
 function watchPrompt(item, g) {
   const wait = () => account.waiting.set({...item, path: location.hash || '#/'});
-  ask('Log in to watch this',
-    h('div', {class: 'row item-wait'}, g && picture(g, 's'), h('div', {class: 'grow'}, h('strong', null, g ? item.label : `Search: ${item.label}`), h('p', {class: 'mut sm'}, 'Ready to add to your watchlist'))),
-    h('p', {class: 'mut'}, 'A free account keeps your watchlist on every device and shows when something reaches your price.'),
+  ask(item.alert ? 'Log in to save this alert' : 'Log in to watch this',
+    h('div', {class: 'row item-wait'}, g && picture(g, 's'), h('div', {class: 'grow'}, h('strong', null, g ? item.label : `Search: ${item.label}`), h('p', {class: 'mut sm'}, item.alert ? `Email me when: ${alerts.says(item).toLowerCase()}` : 'Ready to add to your watchlist'))),
+    h('p', {class: 'mut'}, 'A free account keeps your watchlist on every device and emails you about price drops and restocks.'),
     h('div', {class: 'col'}, h('a', {class: 'b full', href: '#/register', onclick: wait}, 'Create free account'), h('a', {class: 'b q full', href: '#/login', onclick: wait}, 'I have an account, log in'),
       h('button', {class: 'b q full bare', type: 'button', onclick: () => asking.close()}, 'Not now, keep browsing')));
 }
@@ -231,7 +233,7 @@ function home() {
         h('span', null, h('span', {class: 'ttl'}, g.name), h('span', {class: 'sub mut sm'}, `${g.lang === 'English' ? '' : g.lang + ', '}${i.store}, ${ago(i.changed)}`)),
         h('strong', {class: 'num'}, money(i.price))))))),
     account.on && !account.user && h('section', {class: 'panel row sp pitch'},
-      h('div', {class: 'col g8'}, h('h2', null, 'Keep an eye on the ones you want'), h('p', {class: 'mut'}, 'A free account saves your watchlist and target prices on every device.')),
+      h('div', {class: 'col g8'}, h('h2', null, 'Keep an eye on the ones you want'), h('p', {class: 'mut'}, 'A free account saves your watchlist and emails you when a price drops or something is back in stock.')),
       h('div', {class: 'row'}, h('a', {class: 'b', href: '#/register'}, 'Create free account'), h('a', {class: 'b q', href: '#/login'}, 'Log in'))),
   );
   document.title = 'PokePrice: compare Pokémon TCG prices in Australia';
@@ -373,7 +375,7 @@ function product(key) {
             h('div', {class: 'mut sm'}, change.percent ? `since last week, was ${money(change.was)}` : 'About the same as last week'))),
         good && goodBar(good),
         account.on ? h('div', {class: 'two'}, shopLink(best, true), watchButton(asItem(g), g, true)) : shopLink(best, true),
-        account.on && targetLine(g)),
+        account.on && alerts.panel(g, asItem(g))),
       h('div', {class: 'panel det'}, h('h2', null, 'Details'), h('dl', null, fact('Set', g.set), fact('Type', g.type), fact('Language', g.lang), fact('Sold by', plural(g.total, 'shop'))))),
     historyPanel(g, hist),
     h('section', {class: 'panel'}, h('div', {class: 'row sp'}, h('h2', null, 'Compare shops'), h('p', {class: 'mut sm'}, checked('Prices '))),
@@ -389,17 +391,6 @@ function product(key) {
   );
 }
 
-// under the Watch button, once it's on the list
-function targetLine(g) {
-  const p = h('p', {class: 'w8 mut'});
-  p.sync = () => {
-    const w = account.find('product', g.key);
-    p.hidden = !w;
-    put(p, w && [w.target ? `Your target is ${money(Number(w.target))}. ` : '', h('button', {class: 'link', type: 'button', 'data-target': w.id, onclick: () => pages.setTarget(w)}, w.target ? 'Change it' : 'Set a target price')]);
-  };
-  p.sync();
-  return p;
-}
 function goodBar({days, low, high, now}) {
   const dot = h('span'), at = (now - low) / (high - low);
   dot.style.left = at * 100 + '%';
@@ -448,9 +439,10 @@ function chart(points) {
 
 // ---------- pages and addresses: #/, #/browse?q=etb, #/product?id=... ----------
 const PRICES = {home, browse: params => { f = readFilters(params); browse(); }, product: params => product(params.get('id'))}; // these need the prices first
-const LISTS = {dashboard: pages.dashboard, watchlist: pages.watchlist}; // so do these, and a login
-const FORMS = {login: () => pages.login(), register: pages.register, reset: pages.reset, 'new-password': pages.newPassword, confirm: pages.confirm};
-const ALL = {...PRICES, ...(account.on ? {...LISTS, ...FORMS, settings: pages.settings} : {})};
+const LISTS = {dashboard: pages.dashboard, watchlist: pages.watchlist, alerts: alerts.alerts}; // so do these, and a login
+const FORMS = {login: () => pages.login(), register: pages.register, reset: pages.reset, 'new-password': pages.newPassword, confirm: pages.confirm, unsubscribe: alerts.unsubscribe};
+const READ = {privacy: legal.privacy, terms: legal.terms};
+const ALL = {...PRICES, ...(account.on ? {...LISTS, ...FORMS, ...READ, settings: pages.settings} : {})};
 let from = ''; // the product or search someone was on before they went to log in
 function route() {
   const hash = location.hash, old = hash && !hash.startsWith('#/') && hash.includes('=');
@@ -487,6 +479,8 @@ function show(moved) {
     (link || main.querySelector('h1') || main).focus({preventScroll: true});
   }
   scrollTo(0, state.y || 0);
+  const part = page === 'settings' && !state.y && document.getElementById(params.get('go')); // one section of the settings
+  if (part) { part.scrollIntoView(); part.querySelector('h2')?.focus({preventScroll: true}); }
 }
 function waiting() {
   main.replaceChildren(failed ? h('div', {class: 'col'}, h('h1', {class: 'mid', tabindex: -1}, 'Prices didn’t load'), h('p', {class: 'mut', role: 'alert'}, 'Check your connection, then try again.'),
@@ -520,12 +514,13 @@ async function arrive() {
   if (!w) return;
   try {
     const row = await account.add({...w, links: (w.links || []).filter(u => typeof u === 'string').slice(0, 5)});
-    toast(`Added ${w.label} to your watchlist.`, row && w.kind === 'product' && {label: 'Set a target price', run: () => pages.setTarget(row)});
+    if (w.alert && row && !row.alert) await account.edit(row, {alert: w.alert, target: w.target, percent: w.percent}); // it was on the list already
+    toast(`Added ${w.label} to your watchlist.${w.alert ? ' Your alert is on.' : ''}`, row && w.kind === 'product' && !w.alert && {label: 'Set an alert', run: () => alerts.edit(row)});
   } catch (e) { toast(account.explain(e)); }
 }
 account.when('user', () => {
   header();
-  if (['confirm', 'new-password'].includes(view)) return; // these pages finish their own work first
+  if (['confirm', 'new-password', 'unsubscribe'].includes(view)) return; // these pages finish their own work first
   if (account.user && Object.hasOwn(FORMS, view)) { arrive(); return; }
   if (!account.user && (LISTS[view] || view === 'settings')) { location.replace('#/'); return; }
   const y = scrollY;
@@ -562,12 +557,22 @@ themes();
 // GitHub Actions saves them to the "data" branch. A copy of the site on another account reads that account's prices.
 const onGitHub = location.hostname.endsWith('.github.io');
 const source = `https://raw.githubusercontent.com/${onGitHub ? location.hostname.split('.')[0] : 'v0ssss'}/${onGitHub && location.pathname.split('/')[1] || 'pokeprice'}/data/`;
+const read = async url => { const r = await fetch(url, {cache: 'no-cache'}); if (!r.ok) throw new Error(r.status); return r.json(); };
+// GitHub sends the price file as it is, nearly 9 MB, so read the squashed copy, about 1 MB. If that fails for any reason, read the full one.
+async function readPrices() {
+  if (window.DecompressionStream) {
+    try {
+      const r = await fetch(source + 'data.json.gz', {cache: 'no-cache'});
+      if (r.ok) return await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();
+    } catch { /* the full one is next */ }
+  }
+  return read(source + 'data.json');
+}
 let loadedOnce;
 const loaded = new Promise(done => { loadedOnce = done; });
 async function load() {
   loadedAt = Date.now();
-  const read = async url => { const r = await fetch(url, {cache: 'no-cache'}); if (!r.ok) throw new Error(r.status); return r.json(); };
-  const [d, old] = await Promise.allSettled([read(source + 'data.json'), read(source + 'history.json')]);
+  const [d, old] = await Promise.allSettled([readPrices(), read(source + 'history.json')]);
   if (old.status === 'fulfilled') past = old.value;
   if (d.status === 'rejected') { if (!data) { failed = true; waiting(); } return; }
   if (data && data.checked === d.value.checked) return;
@@ -578,7 +583,7 @@ async function load() {
   mend();
   loadedOnce();
   // new prices while someone is reading: refresh the page they're on without moving them. Never while they're filling in a form.
-  if (Object.hasOwn(FORMS, view) || view === 'settings') return;
+  if (Object.hasOwn(FORMS, view) || Object.hasOwn(READ, view) || view === 'settings') return;
   if (first) show(); else if (updateBrowse) updateBrowse(); else { const y = scrollY; show(); scrollTo(0, y); }
 }
 const busy = () => dialog.open || asking.open || main.contains(document.activeElement) && document.activeElement !== main && document.activeElement.tagName !== 'H1';
@@ -588,9 +593,11 @@ setInterval(() => {
   document.querySelectorAll('.ago').forEach(e => { e.textContent = `${e.dataset.before}checked ${ago(data.checked)}`; });
   if (Date.now() - loadedAt > 10 * 60e3 && !document.hidden && !busy()) load();
 }, 60e3);
-pages.use({main, header, loaded, arrive, ask, closeAsk: () => asking.close(), toast, unwatch, compare, checked, lens,
+const shared = {main, header, loaded, arrive, ask, watchPrompt, closeAsk: () => asking.close(), toast, unwatch, compare, checked, lens,
   get data() { return data; }, get groups() { return groups; }, get past() { return past; },
-  suggestions: () => search(groups, {...newFilters(), stock: ['in']}, data.sets).filter(x => x.g.image).slice(0, 4).map(({g, best}) => tile(g, best, {level: 'h3'}))});
+  suggestions: () => search(groups, {...newFilters(), stock: ['in']}, data.sets).filter(x => x.g.image).slice(0, 4).map(({g, best}) => tile(g, best, {level: 'h3'}))};
+pages.use(shared);
+alerts.use(shared);
 account.start();
 header();
 show();

@@ -4,16 +4,17 @@
     python3 preview.py
 
 Needs Docker and Node, both already in this codespace. It says which port to open from the Ports tab.
-Emails aren't really sent: read them at /_mail on the same address.
+Emails aren't really sent: read them at /_mail on the same address, where you can also pretend prices changed.
 Stop the preview with Ctrl+C, and the database with: npx supabase@3.8.0 stop
 """
-import html, json, socket, subprocess, sys, time, urllib.error, urllib.request
+import html, json, os, socket, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 HERE = Path(__file__).parent
 CLI = ["npx", "--yes", "supabase@3.8.0"]
+PRETEND = {"real": "Check today's real prices", "fell": "Prices fell 15%", "rose": "Prices rose 15%", "sold": "Everything sold out", "back": "Everything is back in stock", "summary": "It's Sunday, 7 am"}
 PASS_ON = {"authorization", "apikey", "content-type", "accept", "prefer", "x-client-info", "x-supabase-api-version", "content-profile", "accept-profile", "range"}
 
 
@@ -27,6 +28,7 @@ def database():
         found = ask()
     if found.returncode:
         sys.exit(found.stderr)
+    subprocess.run([*CLI, "migration", "up"], cwd=HERE, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # adds any new tables, and keeps what's there
     return json.loads(found.stdout[found.stdout.index("{"):])
 
 
@@ -68,7 +70,22 @@ class Preview(SimpleHTTPRequestHandler):
         if chosen.isalnum() and chosen:
             return self.answer(get("message/" + chosen)["HTML"].encode())
         rows = "".join(f'<li><a href="/_mail/{m["ID"]}">{html.escape(m["Subject"])}</a> to {html.escape(m["To"][0]["Address"])}, {m["Created"][11:16]} UTC</li>' for m in get("messages?limit=50")["messages"])
-        self.answer(f'<!doctype html><meta name="viewport" content="width=device-width"><title>Test emails</title><body style="font:18px/2 system-ui;margin:24px"><h1>Test emails</h1><p>Newest first. Refresh to see new ones.</p><ul>{rows or "<li>None yet</li>"}</ul>'.encode())
+        buttons = "".join(f'<button name="what" value="{k}" style="font:inherit;min-height:44px;padding:0 16px;margin:0 8px 8px 0">{v}</button>' for k, v in PRETEND.items())
+        self.answer(f"""<!doctype html><meta name="viewport" content="width=device-width"><title>Test emails</title><body style="font:18px/1.6 system-ui;margin:24px;max-width:44em">
+<h1>Test emails</h1><p>Newest first. Refresh to see new ones. <a href="/">Back to the site</a></p><ul style="line-height:2.4">{rows or "<li>None yet</li>"}</ul>
+<h2>Pretend something changed</h2><p>Runs the alert emails on the test database with made-up prices. Watch something first, then press "Check today's real prices" once so there's something to compare with. The site itself keeps showing real prices.</p>
+<form method="post" action="/_mail/pretend"><input type="hidden" name="site">{buttons}</form><p id="wait" hidden>One moment...</p>
+<script>const f = document.forms[0]; f.site.value = location.origin + "/"; f.onsubmit = () => {{ document.getElementById("wait").hidden = false; }};</script>""".encode())
+
+    def pretend(self):
+        form = urllib.parse.parse_qs(self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode())
+        what, site = form.get("what", [""])[0], form.get("site", [""])[0]
+        if what not in PRETEND:
+            return self.answer(b"", status=400)
+        done = subprocess.run(["node", "alerts/pretend.mjs", what], cwd=HERE, capture_output=True, text=True, timeout=120, env={
+            **os.environ, "SUPABASE_URL": self.db["API_URL"], "SUPABASE_SECRET_KEY": self.db["SECRET_KEY"], "TEST_MAILBOX": self.db["MAILPIT_URL"], "ALERTS_SITE": site})
+        self.answer(f"""<!doctype html><meta name="viewport" content="width=device-width"><title>Done</title><body style="font:18px/1.6 system-ui;margin:24px"><h1>{PRETEND[what]}</h1>
+<pre style="white-space:pre-wrap">{html.escape(done.stdout + done.stderr)}</pre><p><a href="/_mail">See the emails</a></p>""".encode())
 
     def do_GET(self):
         if self.path.startswith("/_api/"):
@@ -80,6 +97,8 @@ class Preview(SimpleHTTPRequestHandler):
         super().do_GET()
 
     def do_POST(self):
+        if self.path == "/_mail/pretend":
+            return self.pretend()
         self.pass_on() if self.path.startswith("/_api/") else self.answer(b"", status=404)
 
     do_PATCH = do_PUT = do_DELETE = do_POST

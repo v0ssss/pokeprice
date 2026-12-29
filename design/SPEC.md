@@ -103,7 +103,7 @@ Screens: `browse-logged-out`, `browse-compare-open`, `browse-filters-open` (phon
 ## Phase 2 as built
 
 Accounts are in the code but switched off until `docs/config.js` is filled in. What differs from the sections below:
-- **Left for later:** Google login, two-step login and the list of devices (Settings has one button that logs out every other device), watcher counts and Most watched, and the weekly summary tick box, which comes with emails in phase 3. The terms and privacy links come before launch.
+- **Left for later:** Google login, two-step login and the list of devices (Settings has one button that logs out every other device), watcher counts and Most watched, and the weekly summary tick box, which comes with emails in phase 3. The terms and privacy links came with phase 4.
 - **No promises about emails** anywhere until phase 3. The bell and Alerts stay hidden.
 - **Target price** is set from the watchlist, the product page or the message after adding an item. "At my price" means in stock at the target or less.
 - **Changing email** needs both the old and new address to confirm.
@@ -111,6 +111,21 @@ Accounts are in the code but switched off until `docs/config.js` is filled in. W
 - **Log in, Create account and Reset** keep the site's header, so the theme switch stays on every page.
 - **Phones:** the Dashboard opens after logging in and from a link on Home.
 - **Watched searches** show how many products match now.
+
+## Phase 3 as built
+
+Built on the `redesign` branch and not switched on. What differs from the sections below, or wasn't decided there:
+- **Email me when** has one choice per item. It's on the product page, and opens in a window from the watchlist and the Alerts page. Choosing something other than a price clears the target.
+- **After a target email** that alert is off and the general settings apply to the item again. The "Target price reached" switch turns off all target emails.
+- **Products only.** Watched searches don't send emails, and the page says so.
+- **Every product counts once.** Alerts are about the lowest in-stock price and whether any shop has it, not about each shop.
+- **One email a day** covers prices. It holds everything that changed since the last one, and an item that was just in a target or stock email waits its own day.
+- **Shops that flick in and out of stock** cause at most one of each stock email per item every 3 hours. Prices from a shop that hasn't answered for 6 hours cause none.
+- **Back in stock** also covers an item going from pre-order to in stock, and a sold out item a big retailer lists again, worded "check stock".
+- **Summaries** go out at 7 am Sydney time. The weekly one needs a week of price history.
+- **Send me a test email** goes out after the next price check, at most one an hour. "See what the emails look like" is left out, because a sample would need made-up prices.
+- **The Alerts page** has its own heading instead of "Settings", and shares the settings menu.
+- **Unsubscribe** in an email works as soon as it opens. Turning emails back on needs a login.
 
 ## Watch prompt (phase 2)
 

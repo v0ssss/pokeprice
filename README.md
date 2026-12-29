@@ -34,10 +34,10 @@ flowchart LR
   C --> F[Discord alerts]
 ```
 
-1. GitHub Actions runs a check about every 15 minutes. Most shops are read about every 30 minutes, and very large ones about every 90.
+1. GitHub Actions runs a check about every 15 minutes. Most shops are read about every 30 minutes, and very large ones about every 90. The checker follows each shop's `robots.txt`, reads it again once a day, and leaves out any shop that asks not to be read.
 2. `catalog.py` works out each listing's set, product type and language from its title.
 3. Prices and history are saved to the `data` branch.
-4. The website loads that data in the browser. There is no server to run.
+4. The website loads a compressed copy of that data in the browser. There is no server to run.
 
 Built with Python, plain HTML, CSS and JavaScript, GitHub Actions and GitHub Pages.
 
@@ -54,16 +54,19 @@ Built with Python, plain HTML, CSS and JavaScript, GitHub Actions and GitHub Pag
 |---|---|
 | `check.py` | Reads the shops, saves prices and sends alerts |
 | `catalog.py` | Works out set, type and language, and matches products |
+| `test_check.py` | Tests how the checker treats shops, without contacting any |
 | `stores.json` | The shops to check |
 | `watches.json` | The watch list |
 | `docs/index.html` | The website's page |
 | `docs/app.js` | Home, Browse, Compare and the product pages |
 | `docs/data.js` | Matching, search, filters and price history |
 | `docs/ui.js` | Small parts the pages share, such as buttons and pictures |
-| `docs/account.js`, `docs/account-pages.js` | Accounts and watchlists. Built and being tested, not switched on yet |
-| `docs/config.js` | Where accounts are kept. It stays empty here, which keeps accounts off |
+| `docs/account.js`, `docs/account-pages.js`, `docs/alert-pages.js`, `docs/forms.js` | Accounts, watchlists and alert settings. Built and being tested, not switched on yet |
+| `docs/guard.js`, `docs/legal.js` | The bot check on account forms, and the draft privacy policy and terms. Not switched on yet |
+| `alerts/` | Decides who to email, writes the emails and sends them. Not switched on yet |
+| `docs/config.js` | Settings for accounts. It stays empty here, which keeps accounts off |
 | `docs/vendor/supabase.js` | [Supabase's](https://github.com/supabase/supabase-js) login library, only loaded when someone uses an account |
-| `supabase/` | The accounts database: its table, access rules, tests and email wording |
+| `supabase/` | The accounts database: its tables, access rules, tests and email wording |
 | `preview.py` | Previews the site with accounts on |
 | `wrangler.jsonc`, `cloudflare/` | Publishes a test copy to Cloudflare, where accounts are being tried out |
 | `docs/theme.js`, `docs/style.css` | Light and dark themes, and the look |
@@ -88,7 +91,15 @@ Then open <http://localhost:8000>.
 python3 preview.py
 ```
 
-It prints the address to open. Emails aren't really sent: read them at `/_mail` on the same address. To test the database's access rules, run `npx supabase@3.8.0 test db`.
+It prints the address to open. Emails aren't really sent: read them at `/_mail` on the same address. That page also has buttons that pretend prices or stock changed, to see the alert emails.
+
+**Run the tests.** The first checks how the price checker treats shops, and needs `pip install -r requirements.txt`. The second checks the rules for alert emails. The third checks the database's access rules, and needs the preview's database running.
+
+```bash
+python3 test_check.py
+node --test alerts/test.mjs
+npx supabase@3.8.0 test db
+```
 
 **Run a price check.** This contacts the real shops, so don't run it repeatedly.
 
@@ -160,7 +171,7 @@ Each check starts the next one, and GitHub's schedule is a backup.
 ## What's next
 
 - [ ] Accounts with a personal watch list (built, being tested)
-- [ ] Email alerts for price drops, target prices and restocks
+- [ ] Email alerts for price drops, target prices and restocks (built, being tested)
 
 Searching and comparing will stay free to use without an account.
 

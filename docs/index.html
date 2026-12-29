@@ -25,18 +25,21 @@
   </form>
   <div class="seg" id="themes" role="group" aria-label="Colour theme"><button type="button" data-mode="auto">Auto</button><button type="button" data-mode="light">Light</button><button type="button" data-mode="dark">Dark</button></div>
   <div class="who-out" data-who="out" hidden><a class="b q" href="#/login">Log in</a><a class="b" href="#/register">Create account</a></div>
+  <a class="b q ic bell" href="#/alerts" aria-label="Alerts and emails" data-nav="alerts" data-who="in" hidden><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20h4"/></svg></a>
   <a class="av" id="avatar" href="#/settings" aria-label="Your account" data-nav="settings" data-who="in" hidden></a>
 </div></header>
 <main class="w" id="main" tabindex="-1"><p class="mut" role="status">Loading prices…</p><noscript><p>PokePrice needs JavaScript to load prices.</p></noscript></main>
 <footer class="ft"><div>
   <p>Prices don't include postage. Confirm the price and stock on the shop's own page before you pay.</p>
   <p>Not affiliated with The Pokémon Company or any shop listed.</p>
+  <p class="legal" data-who="any" hidden><a href="#/privacy">Privacy policy</a><a href="#/terms">Terms of use</a></p>
   <details><summary>Shops we check</summary><p id="health"></p><ul id="shops"></ul></details>
 </div></footer>
 <nav class="tabs" aria-label="Main, phone">
   <a href="#/" data-nav="home"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/></svg>Home</a>
   <a href="#/browse" data-nav="browse"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><circle r="7" cy="11" cx="11"/><path d="m20 20-4-4"/></svg>Browse</a>
   <a href="#/watchlist" data-nav="watchlist" data-who="any" hidden><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 4h12v16l-6-4-6 4z"/></svg>Watchlist</a>
+  <a href="#/alerts" data-nav="alerts" data-who="in" hidden><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20h4"/></svg>Alerts</a>
   <a href="#/settings" data-nav="settings" data-who="in" hidden><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><circle r="4" cy="8" cx="12"/><path d="M4 20c1-4 4-6 8-6s7 2 8 6"/></svg>Account</a>
   <a href="#/login" data-nav="login" data-who="out" hidden><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><circle r="4" cy="8" cx="12"/><path d="M4 20c1-4 4-6 8-6s7 2 8 6"/></svg>Log in</a>
 </nav>
