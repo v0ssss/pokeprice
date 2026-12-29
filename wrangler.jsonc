@@ -6,7 +6,7 @@
   "build": {"command": "node cloudflare/build.mjs"},
   "main": "cloudflare/worker.mjs",  // only runs for addresses that aren't a file
   "assets": {"directory": "./.site", "binding": "ASSETS"},
-  "routes": [{"pattern": "pokeprice.org", "custom_domain": true}],  // Cloudflare makes its DNS record and certificate
+  "routes": [{"pattern": "pokeprice.org", "custom_domain": true}, {"pattern": "www.pokeprice.org", "custom_domain": true}],  // Cloudflare makes their DNS records and certificates
   "workers_dev": true,   // the site's own .workers.dev address
   "preview_urls": false  // no extra public addresses for other branches
 }
