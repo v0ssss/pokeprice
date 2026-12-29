@@ -36,3 +36,22 @@ jobs:
           ALERTS_RUN_BY: "${{ secrets.ALERTS_RUN_BY != '' }}"
           ALERTS_SITE: "${{ startsWith(secrets.ALERTS_SITE, 'https://pokeprice.org') }}"
         run: env | grep -E '^(ALERTS|RESEND|SUPABASE)' | sort
+  # Only when a commit message says [try email]. It emails nobody: see alerts/try.mjs.
+  email:
+    if: contains(github.event.head_commit.message, '[try email]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with: {node-version: "24"}
+      - run: node alerts/try.mjs
+        env:
+          SUPABASE_URL: "${{ secrets.SUPABASE_URL }}"
+          SUPABASE_SECRET_KEY: "${{ secrets.SUPABASE_SECRET_KEY }}"
+          RESEND_API_KEY: "${{ secrets.RESEND_API_KEY }}"
+          ALERTS_FROM: "${{ secrets.ALERTS_FROM }}"
+          ALERTS_CONTACT: "${{ secrets.ALERTS_CONTACT }}"
+          ALERTS_RUN_BY: "${{ secrets.ALERTS_RUN_BY }}"
+          ALERTS_SITE: "${{ secrets.ALERTS_SITE }}"
