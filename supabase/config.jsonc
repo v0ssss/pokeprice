@@ -1,0 +1,42 @@
+{
+  "$schema": "https://supabase.com/schemas/config/v1.json",
+  // The test database that preview.py starts. The real project is set up in Supabase's own dashboard,
+  // so never push this file there: it trusts addresses that only make sense while testing.
+  "project_id": "pokeprice",
+  "api": {"port": 54321, "schemas": ["public"], "max_rows": 1000},
+  "db": {"port": 54322, "major_version": 17, "seed": {"enabled": false}},
+  "local_smtp": {"enabled": true, "port": 54324},
+  "auth": {
+    // links in emails go back to the address someone signed up from, if it is on this list
+    "site_url": "http://localhost:8000",
+    "additional_redirect_urls": ["http://localhost:8000/**", "http://127.0.0.1:8000/**", "https://*.app.github.dev/**"],
+    "jwt_expiry": 3600,
+    "enable_refresh_token_rotation": true,
+    "refresh_token_reuse_interval": 10,
+    "enable_signup": true,
+    "enable_anonymous_sign_ins": false,
+    "minimum_password_length": 12,
+    "rate_limit": {
+      "token_refresh": 150,
+      "sign_in_sign_ups": 30,     // tries per 5 minutes from one address. The test database ignores this, so check it on the real one
+      "token_verifications": 30
+    },
+    "email": {
+      "enabled": true,
+      "enable_confirmations": true,
+      "double_confirm_changes": true,    // a new email address has to be confirmed from the old one too
+      "secure_password_change": false,   // the next line is stricter
+      "require_current_password": true,
+      "max_frequency": "60s",
+      "otp_expiry": 1800,
+      "template": {
+        "confirmation": {"subject": "Confirm your PokePrice account", "content_path": "./supabase/templates/confirm.html"},
+        "recovery": {"subject": "Reset your PokePrice password", "content_path": "./supabase/templates/reset.html"},
+        "email_change": {"subject": "Confirm your new email for PokePrice", "content_path": "./supabase/templates/email-change.html"}
+      },
+      "notification": {
+        "password_changed": {"enabled": true, "subject": "Your PokePrice password was changed", "content_path": "./supabase/templates/password-changed.html"}
+      }
+    }
+  }
+}

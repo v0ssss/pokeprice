@@ -53,7 +53,23 @@ Prices and limits were checked on 29 December 2026. Check them again before sign
 
 Three sending addresses: `account@` for confirmations and resets, `alerts@` for alerts, `support@` forwarded to the owner.
 
-### Draft database (review before using)
+### Phase 2 as built
+
+- `supabase/migrations/` is the real database. It has one table, `watches`, with a `target` price. The display name is kept with the login, so there's no `profiles` table. `alert_settings` and `sent_alerts` wait for phase 3.
+- **Product keys that change:** each watch keeps up to five of the product's shop links. If its key is gone, the site finds the product through those links and saves the new key.
+- **Limits:** 300 watches per person, enforced in the database.
+- **Deleting an account** calls `delete_my_account()`, which only works within 5 minutes of typing the password.
+- **Changing a password** asks for the current one. Supabase skips its own check for people who came in through an emailed link, so the site logs in with the current password first.
+- `supabase/config.jsonc` is for the test database only. Set the same options by hand in Supabase's dashboard: 12-character passwords, confirm email, confirm email changes from both addresses, require the current password, links that last 30 minutes, the four email templates, and the site's address as the only allowed redirect.
+
+- **Supabase's standard emails:** since June 2026, new free projects can't change the email wording until they have their own email service. Their standard links check themselves, then open the site with a finished login, a message or an error in the address. `openLink()` in `docs/account.js` reads it, clears the address, and shows whose account it is. Nobody is logged in until they press the button. Our own templates still work, and are better once there's an email service, because an email app that opens links by itself can't use them up. Until then, Supabase sends 2 emails an hour, only to the project's own team.
+- **Cloudflare:** `wrangler.jsonc` and `cloudflare/build.mjs` copy `docs/` to `.site/` and publish that. The build variables `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` switch accounts on there and narrow `connect-src` to that one project. The build refuses any other kind of key. `docs/config.js` stays empty, so merging to `main` doesn't switch accounts on at GitHub Pages. In Cloudflare, build only the one branch: the `data` branch changes every few minutes, and building it each time would use up the free build allowance.
+
+**Check on the private preview, because the test database can't show it:** real emails arrive and their links work. Login limits are checked: on 29 December 2026 the real project started refusing wrong passwords after about 30 in a row.
+
+**Before others sign up:** a bot check on the forms, a proper email service, and the privacy policy and terms.
+
+### Draft database (from the design. Phase 3 can start from its last two tables)
 
 ```sql
 create table profiles (

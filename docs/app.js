@@ -1,71 +1,22 @@
 import {STOCK, LANGS, TYPES, ACCESSORIES, group, shops, search, newFilters, noFilters, readFilters, writeFilters, maxPrice,
   dayOf, today, inStock, span, weekChange, line, goodPrice} from './data.js';
+import {h, put, svg, icon, cross, mark, lens, money, plural, day, ago, productLink, status, picture, shopLink} from './ui.js';
+import * as account from './account.js';
+import * as pages from './account-pages.js';
 
 const $ = id => document.getElementById(id);
 const main = $('main'), dialog = $('compare');
+// Made here, not in index.html: for 10 minutes after an update a browser can pair this file with the page it kept from before.
+const asking = h('dialog', {id: 'ask', tabindex: -1, 'aria-labelledby': 'ask-title'}), toastBox = h('div', {id: 'toast', role: 'status'});
+document.body.append(asking, toastBox);
 const PAGE = 48;
 let data = null, groups = new Map(), past = {}, failed = false, loadedAt = 0;
 let view = '', f = newFilters(), shown = PAGE, typing, updateBrowse;
 const SLIDE_SECONDS = 5; // how long each popular product shows on the homepage
 let rotating, slide = 0, paused = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-// ---------- building blocks. Shop titles only ever go in as text, never as HTML ----------
-function h(tag, props, ...children) {
-  const e = document.createElement(tag);
-  for (const [k, v] of Object.entries(props || {})) {
-    if (v === undefined || v === null || v === false) continue;
-    if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
-    else e.setAttribute(k, v === true ? '' : v);
-  }
-  put(e, ...children);
-  return e;
-}
-// replaces what's inside, skipping parts that were left out
-const put = (e, ...children) => e.replaceChildren(...children.flat().filter(c => c !== null && c !== undefined && c !== false));
-function svg(attrs, ...paths) {
-  const make = (tag, a) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in a) e.setAttribute(k, a[k]); return e; };
-  const e = make('svg', attrs);
-  e.append(...paths.map(p => make(p.r ? 'circle' : 'path', p)));
-  return e;
-}
-const icon = (...paths) => svg({viewBox: '0 0 24 24', class: 'ico', 'aria-hidden': 'true'}, ...paths);
-const cross = () => icon({d: 'M6 6l12 12M18 6 6 18'});
-const lens = () => icon({r: 7, cx: 11, cy: 11}, {d: 'm20 20-4-4'});
-
-const money = n => '$' + n.toLocaleString('en-AU', {minimumFractionDigits: 2, maximumFractionDigits: 2});
-const plural = (n, w) => `${n.toLocaleString('en-AU')} ${w}${n === 1 ? '' : 's'}`;
-const day = (d, year) => new Date(d * 864e5).toLocaleDateString('en-AU', {day: 'numeric', month: 'long', timeZone: 'UTC', ...(year ? {year: 'numeric'} : {})});
-function ago(seconds) {
-  const m = Math.max(0, Math.round((Date.now() / 1000 - seconds) / 60));
-  return m < 1 ? 'just now' : m < 60 ? plural(m, 'minute') + ' ago' : m < 1440 ? plural(Math.floor(m / 60), 'hour') + ' ago' : plural(Math.floor(m / 1440), 'day') + ' ago';
-}
+// ---------- small parts ----------
 const checked = (before = '') => h('span', {class: 'ago', 'data-before': before}, `${before}checked ${ago(data.checked)}`);
-const productLink = g => '#/product?' + new URLSearchParams({id: g.key});
-const status = s => h('span', {class: 'st s-' + s}, STOCK[s]);
-
-const SHAPE = {'Elite Trainer Box': 'etb', 'Pokémon Center ETB': 'etb', 'Booster Pack': 'pack', 'Sleeved Pack': 'pack', 'Booster Bundle': 'pack', 'Blister': 'pack', 'Tin': 'tin', 'Mini Tin': 'tin'};
-function picture(g, size = '') {
-  const colour = [...(g.set || g.name)].reduce((n, c) => n + c.charCodeAt(0), 0) % 6 + 1;
-  const box = h('div', {class: `th ${SHAPE[g.type] || 'box'} c${colour} ${size}`});
-  const shape = () => { box.classList.remove('photo'); box.replaceChildren(h('i')); };
-  let u;
-  try { u = new URL(g.image); } catch { /* no photo */ }
-  if (!u || !/^https?:$/.test(u.protocol)) { shape(); return box; }
-  if (u.pathname.includes('/cdn/shop/') || u.hostname === 'cdn.shopify.com') u.searchParams.set('width', {l: '800', s: '200'}[size] || '400');
-  box.classList.add('photo');
-  const img = h('img', {alt: '', loading: size === 'l' ? null : 'lazy', decoding: 'async'});
-  img.onerror = shape;
-  img.src = u.href;
-  box.append(img);
-  return box;
-}
-
-const ACT = {in: 'Buy', listed: 'Check stock', preorder: 'Pre-order', sold: 'View'};
-function shopLink(i, long) {
-  if (!/^https?:\/\//.test(i.url)) return null;
-  return h('a', {class: i.status === 'in' ? 'b' : 'b q', href: i.url, target: '_blank', rel: 'noopener'},
-    long ? `${ACT[i.status]} at ${i.store}` : ACT[i.status], h('span', {class: 'hide'}, long ? ' (opens in a new tab)' : ` at ${i.store} (opens in a new tab)`));
-}
 const outOfDate = i => i.stale || (data.stores[i.store] || {ok: true}).ok === false;
 const lateNote = () => h('span', {class: 'own warn'}, 'We couldn’t check this shop last time, so its price may be out of date.');
 
@@ -93,16 +44,93 @@ function compare(g) {
       shopLink(i))))))),
     h('div', {class: 'cmp-foot'}, h('p', {class: 'mut sm'}, 'Prices don’t include postage.'),
       h('a', {class: 'b q full', href: productLink(g)}, 'View product page and price history')));
-  document.documentElement.style.setProperty('--bar', innerWidth - document.documentElement.clientWidth + 'px'); // the page behind must not jump sideways
-  dialog.showModal();
-  dialog.focus(); // not the first link: phones would draw a ring around it
+  open(dialog);
   dialog.querySelector('.cmp-list').scrollTop = 0;
+}
+function open(d) {
+  document.documentElement.style.setProperty('--bar', innerWidth - document.documentElement.clientWidth + 'px'); // the page behind must not jump sideways
+  d.showModal();
+  d.focus(); // not the first link: phones would draw a ring around it
 }
 dialog.addEventListener('click', e => { if (e.target === dialog) dialog.close(); });
 
+// ---------- small windows and messages ----------
+function ask(title, ...parts) {
+  put(asking, h('div', {class: 'col g20'}, h('h2', {id: 'ask-title'}, title), ...parts));
+  open(asking);
+}
+asking.addEventListener('click', e => { if (e.target === asking) asking.close(); });
+asking.addEventListener('close', () => { if (!asking.open) asking.replaceChildren(); }); // a typed password must not stay in the page
+let toastEnds;
+function toast(text, action) {
+  clearTimeout(toastEnds);
+  const end = () => {
+    if (toastBox.matches(':hover') || toastBox.querySelector(':focus-visible')) { toastEnds = setTimeout(end, 2000); return; } // still being used
+    const lost = toastBox.contains(document.activeElement);
+    toastBox.replaceChildren();
+    if (lost) (main.querySelector('h1') || main).focus({preventScroll: true});
+  };
+  put(toastBox, h('span', null, text), action && h('button', {class: 'link', type: 'button', onclick: () => { toastBox.replaceChildren(); action.run(); }}, action.label));
+  toastEnds = setTimeout(end, action ? 10e3 : 5e3);
+}
+
+// ---------- watching ----------
+// the item to save. Its shop pages go with it, so it can be found again if its key ever changes.
+const linksOf = g => [...new Map(g.items.map(i => [i.store, i.url])).values()].filter(u => u.length <= 500).slice(0, 5);
+const asItem = g => ({kind: 'product', term: g.key, label: g.name, links: linksOf(g)});
+async function toggleWatch(item, g) {
+  const row = account.find(item.kind, item.term);
+  if (row) return unwatch(row);
+  if (!account.user) return watchPrompt(item, g);
+  try {
+    const added = await account.add(item);
+    toast('Added to your watchlist.', added && item.kind === 'product' && {label: 'Set a target price', run: () => pages.setTarget(added)});
+  } catch (e) { toast(account.explain(e)); }
+}
+async function unwatch(row) {
+  try { await account.remove(row); } catch (e) { return toast(account.explain(e)); }
+  toast(`Removed ${row.label}.`, {label: 'Undo', run: () => account.add(row).catch(e => toast(account.explain(e)))});
+  if (view === 'watchlist') toastBox.querySelector('button')?.focus({preventScroll: true}); // the button they pressed has gone
+}
+function watchPrompt(item, g) {
+  const wait = () => account.waiting.set({...item, path: location.hash || '#/'});
+  ask('Log in to watch this',
+    h('div', {class: 'row item-wait'}, g && picture(g, 's'), h('div', {class: 'grow'}, h('strong', null, g ? item.label : `Search: ${item.label}`), h('p', {class: 'mut sm'}, 'Ready to add to your watchlist'))),
+    h('p', {class: 'mut'}, 'A free account keeps your watchlist on every device and shows when something reaches your price.'),
+    h('div', {class: 'col'}, h('a', {class: 'b full', href: '#/register', onclick: wait}, 'Create free account'), h('a', {class: 'b q full', href: '#/login', onclick: wait}, 'I have an account, log in'),
+      h('button', {class: 'b q full bare', type: 'button', onclick: () => asking.close()}, 'Not now, keep browsing')));
+}
+// a button that shows whether the item is on the list, and flips it
+function watchButton(item, g, big) {
+  let busy = false;
+  const b = h('button', {class: big ? 'b q w8' : 'w8 corner', type: 'button', onclick: async () => { if (busy) return; busy = true; await toggleWatch(item, g); busy = false; }});
+  b.sync = () => {
+    const is = Boolean(account.find(item.kind, item.term)), what = item.kind === 'search' ? 'this search' : `${item.label}, ${g.lang}`;
+    b.setAttribute('aria-pressed', is);
+    if (big) put(b, mark(), h('span', null, is ? 'Watching' : 'Watch', item.kind === 'search' ? ' this search' : h('span', {class: 'hide'}, ` ${what}`))); else { put(b, mark()); b.setAttribute('aria-label', `Watch ${what}`); }
+  };
+  b.sync();
+  return b;
+}
+// If better title matching changed a product's key, find it again through the shop pages saved with it.
+function mend() {
+  if (!data || account.state !== 'ready') return;
+  let byLink;
+  for (const w of account.watches.filter(w => w.kind === 'product')) {
+    let g = groups.get(w.term);
+    if (!g) {
+      byLink ??= new Map([...groups.values()].flatMap(x => x.items.map(i => [i.url, x])));
+      g = w.links.map(u => byLink.get(u)).find(Boolean);
+      if (!g) continue;
+      const {term, label, links} = asItem(g);
+      (account.find('product', term) ? account.remove(w) : account.edit(w, {term, label, links})).catch(() => { /* tried again next visit */ });
+    } else if (!w.links.some(u => g.items.some(i => i.url === u))) account.edit(w, {links: linksOf(g)}).catch(() => { /* as above */ });
+  }
+}
+
 // ---------- product tiles ----------
 function tile(g, best, {level = 'h2', from, extra} = {}) {
-  return h('article', {class: 'tile'}, picture(g),
+  return h('article', {class: 'tile'}, picture(g), account.on && watchButton(asItem(g), g),
     h('a', {class: 'nm', href: productLink(g)}, h(level, null, g.name), h('span', {class: 'mut sm'}, g.lang)),
     h('div', {class: 'end'}, h('div', {class: 'mut sm'}, from || (g.total > 1 ? 'Best price, ' : 'At ') + best.store),
       h('div', {class: 'pr'}, money(best.price)), extra || status(best.status)),
@@ -185,6 +213,7 @@ function home() {
       h('div', {class: 'col g24'},
         h('h1', {tabindex: -1}, 'Compare Pokémon TCG prices across Australian shops'),
         h('p', {class: 'lead mut'}, 'See who has it in stock and what it costs today.'),
+        account.user && h('p', {class: 'only'}, h('a', {class: 'see', href: '#/dashboard'}, 'Open your dashboard')),
         oldNotice(),
         h('form', {class: 'find', role: 'search', onsubmit: go}, h('div', {class: 'srch'}, lens(), q), h('button', {class: 'b', type: 'submit'}, 'Search')),
         h('div', {class: 'row g8'}, shortcut('Booster boxes', 'Booster Box'), shortcut('Elite Trainer Boxes', 'Elite Trainer Box'), shortcut('Tins', 'Tin'), shortcut('Booster bundles', 'Booster Bundle'))),
@@ -201,6 +230,9 @@ function home() {
       h('ul', {class: 'news'}, fresh.map(({g, i}) => h('li', null, h('a', {href: productLink(g)}, picture(g, 's'),
         h('span', null, h('span', {class: 'ttl'}, g.name), h('span', {class: 'sub mut sm'}, `${g.lang === 'English' ? '' : g.lang + ', '}${i.store}, ${ago(i.changed)}`)),
         h('strong', {class: 'num'}, money(i.price))))))),
+    account.on && !account.user && h('section', {class: 'panel row sp pitch'},
+      h('div', {class: 'col g8'}, h('h2', null, 'Keep an eye on the ones you want'), h('p', {class: 'mut'}, 'A free account saves your watchlist and target prices on every device.')),
+      h('div', {class: 'row'}, h('a', {class: 'b', href: '#/register'}, 'Create free account'), h('a', {class: 'b q', href: '#/login'}, 'Log in'))),
   );
   document.title = 'PokePrice: compare Pokémon TCG prices in Australia';
 }
@@ -252,7 +284,7 @@ function browse() {
     [['shops', 'Most shops first'], ['new', 'Just restocked'], ['low', 'Cheapest first'], ['high', 'Dearest first']].map(([v, t]) => h('option', {value: v}, t)));
   const count = h('strong', {role: 'status'}), pills = h('div', {class: 'row g8'}), list = h('div', {class: 'tiles', id: 'results'}), empty = h('div', {class: 'panel col'});
   const more = h('button', {class: 'b q', type: 'button', onclick: () => { const n = shown; shown += PAGE; update(); list.children[n]?.querySelector('a').focus({preventScroll: true}); }}, 'Show more');
-  const links = h('div');
+  const links = h('div', {class: 'col'});
 
   const active = () => [
     ...f.stock.map(s => ({k: 'stock', label: STOCK[s], off: () => flip('stock', s)})),
@@ -295,7 +327,10 @@ function browse() {
     more.hidden = found.length <= shown;
     empty.hidden = found.length > 0;
     if (!found.length) nothing();
-    links.replaceChildren(secondHand('Check second-hand listings too.',
+    // sorting and the usual availability aren't part of what's being watched
+    const saved = writeFilters({...f, sort: 'shops'}), asked = saved && saved.length <= 500 && {kind: 'search', term: saved, label: [f.q.trim() && `“${f.q.trim()}”`, ...on.filter(a => a.k !== 'stock').map(a => a.label),
+      ...(saved.includes('stock=') ? [f.stock.length ? new Intl.ListFormat('en-AU', {type: 'disjunction'}).format(f.stock.map(s => STOCK[s])) : 'Any availability'] : [])].filter(Boolean).join(', ').slice(0, 200)};
+    put(links, account.on && asked && h('div', {class: 'panel row sp'}, h('div', {class: 'grow'}, h('h3', null, 'Come back to this search'), h('p', {class: 'mut sm'}, 'Save it to your watchlist to see what matches later.')), watchButton(asked, null, true)), secondHand('Check second-hand listings too.',
       ['pokemon', f.lang.length === 1 && f.lang[0] !== 'English' && f.lang[0], f.q.trim(), f.set, TYPES[f.type]].filter(Boolean).join(' ')));
     const p = writeFilters(f), url = '#/browse' + (p ? '?' + p : '');
     if (location.hash !== url) history.replaceState(history.state, '', url);
@@ -337,7 +372,8 @@ function product(key) {
           change && h('div', {class: 'chg'}, change.percent ? h('div', {class: change.percent < 0 ? 'dn' : 'up'}, `${change.percent < 0 ? '▼' : '▲'} ${Math.abs(change.percent)}%`) : null,
             h('div', {class: 'mut sm'}, change.percent ? `since last week, was ${money(change.was)}` : 'About the same as last week'))),
         good && goodBar(good),
-        shopLink(best, true)),
+        account.on ? h('div', {class: 'two'}, shopLink(best, true), watchButton(asItem(g), g, true)) : shopLink(best, true),
+        account.on && targetLine(g)),
       h('div', {class: 'panel det'}, h('h2', null, 'Details'), h('dl', null, fact('Set', g.set), fact('Type', g.type), fact('Language', g.lang), fact('Sold by', plural(g.total, 'shop'))))),
     historyPanel(g, hist),
     h('section', {class: 'panel'}, h('div', {class: 'row sp'}, h('h2', null, 'Compare shops'), h('p', {class: 'mut sm'}, checked('Prices '))),
@@ -353,6 +389,17 @@ function product(key) {
   );
 }
 
+// under the Watch button, once it's on the list
+function targetLine(g) {
+  const p = h('p', {class: 'w8 mut'});
+  p.sync = () => {
+    const w = account.find('product', g.key);
+    p.hidden = !w;
+    put(p, w && [w.target ? `Your target is ${money(Number(w.target))}. ` : '', h('button', {class: 'link', type: 'button', 'data-target': w.id, onclick: () => pages.setTarget(w)}, w.target ? 'Change it' : 'Set a target price')]);
+  };
+  p.sync();
+  return p;
+}
 function goodBar({days, low, high, now}) {
   const dot = h('span'), at = (now - low) / (high - low);
   dot.style.left = at * 100 + '%';
@@ -400,28 +447,40 @@ function chart(points) {
 }
 
 // ---------- pages and addresses: #/, #/browse?q=etb, #/product?id=... ----------
+const PRICES = {home, browse: params => { f = readFilters(params); browse(); }, product: params => product(params.get('id'))}; // these need the prices first
+const LISTS = {dashboard: pages.dashboard, watchlist: pages.watchlist}; // so do these, and a login
+const FORMS = {login: () => pages.login(), register: pages.register, reset: pages.reset, 'new-password': pages.newPassword, confirm: pages.confirm};
+const ALL = {...PRICES, ...(account.on ? {...LISTS, ...FORMS, settings: pages.settings} : {})};
+let from = ''; // the product or search someone was on before they went to log in
 function route() {
-  const hash = location.hash;
-  if (hash && !hash.startsWith('#/') && hash.includes('=')) { // links shared from the old site: #q=etb&set=...
+  const hash = location.hash, old = hash && !hash.startsWith('#/') && hash.includes('=');
+  const emailed = old && account.on && account.openLink(hash);
+  if (emailed) { history.replaceState(null, '', emailed); return route(); } // takes the login out of the address bar straight away
+  if (old) { // links shared from the old site: #q=etb&set=...
     history.replaceState(null, '', '#/browse?' + writeFilters(readFilters(new URLSearchParams(hash.slice(1)))));
     return route();
   }
   const [path, query] = hash.slice(2).split(/\?(.*)/s);
-  return {page: path === 'browse' || path === 'product' ? path : 'home', params: new URLSearchParams(query || '')};
+  return {page: Object.hasOwn(ALL, path) ? path : 'home', params: new URLSearchParams(query || '')};
 }
 function show(moved) {
   clearTimeout(typing);
   clearInterval(rotating);
   if (dialog.open) dialog.close();
+  if (asking.open) asking.close();
   const {page, params} = route(), state = history.state || {};
+  if (['login', 'register', 'reset'].includes(page) && account.user) { location.replace('#/dashboard'); return; }
   view = page;
   updateBrowse = null;
+  if (PRICES[page]) from = page === 'home' ? '' : location.hash;
   document.querySelectorAll('[data-nav]').forEach(a => a.dataset.nav === (page === 'product' ? 'browse' : page) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
-  $('head-search').hidden = page !== 'product';
+  $('head-search').hidden = page === 'home' || page === 'browse' || Object.hasOwn(FORMS, page);
   $('head-search').querySelector('input').value = '';
-  if (!data) { waiting(); return; }
+  const needsLogin = !account.user && (LISTS[page] || page === 'settings');
+  if (!data && !needsLogin && (PRICES[page] || LISTS[page])) { waiting(); return; }
   shown = state.shown || PAGE;
-  if (page === 'browse') { f = readFilters(params); browse(); } else if (page === 'product') product(params.get('id')); else home();
+  if (needsLogin) pages.login({asked: page}); else ALL[page](params);
+  if (LISTS[page] && account.state === 'ready') account.refresh(); // it may have changed in another tab
   if (moved) {
     // back to a list: return to the same product. Anywhere else: start at the top.
     const link = state.link && [...main.querySelectorAll('a')].find(a => a.getAttribute('href') === state.link);
@@ -443,10 +502,42 @@ document.addEventListener('click', e => {
   const href = a.getAttribute('href');
   if (href === '#main') { e.preventDefault(); main.focus(); return; }
   clearTimeout(scrolling);
-  if (href === location.hash) { e.preventDefault(); dialog.close(); scrollTo(0, 0); return; }
+  if (href === location.hash) { e.preventDefault(); dialog.close(); asking.close(); scrollTo(0, 0); return; }
   remember(href);
 });
 addEventListener('hashchange', () => { clearTimeout(scrolling); show(true); });
+
+// ---------- logging in and out ----------
+function header() {
+  document.querySelectorAll('[data-who]').forEach(e => { e.hidden = !account.on || !{in: account.user, out: !account.user, any: true}[e.dataset.who]; });
+  if ($('avatar')) $('avatar').textContent = [...account.displayName()][0]?.toUpperCase() || '';
+}
+// after logging in: save the item they were waiting to watch, then go back to where they were
+async function arrive() {
+  const w = account.waiting.get();
+  account.waiting.clear();
+  location.replace(w ? w.path : from || '#/dashboard');
+  if (!w) return;
+  try {
+    const row = await account.add({...w, links: (w.links || []).filter(u => typeof u === 'string').slice(0, 5)});
+    toast(`Added ${w.label} to your watchlist.`, row && w.kind === 'product' && {label: 'Set a target price', run: () => pages.setTarget(row)});
+  } catch (e) { toast(account.explain(e)); }
+}
+account.when('user', () => {
+  header();
+  if (['confirm', 'new-password'].includes(view)) return; // these pages finish their own work first
+  if (account.user && Object.hasOwn(FORMS, view)) { arrive(); return; }
+  if (!account.user && (LISTS[view] || view === 'settings')) { location.replace('#/'); return; }
+  const y = scrollY;
+  show();
+  scrollTo(0, y);
+});
+account.when('watches', () => {
+  mend();
+  document.querySelectorAll('.w8').forEach(e => e.sync?.());
+  if (LISTS[view] && data && account.user) { const y = scrollY; LISTS[view](); scrollTo(0, y); }
+});
+addEventListener('visibilitychange', () => { if (!document.hidden && account.user && !busy()) account.refresh(); }); // changes made on another device
 
 // ---------- header, footer ----------
 $('head-search').addEventListener('submit', e => {
@@ -469,8 +560,10 @@ themes();
 
 // ---------- prices ----------
 // GitHub Actions saves them to the "data" branch. A copy of the site on another account reads that account's prices.
-const pages = location.hostname.endsWith('.github.io');
-const source = `https://raw.githubusercontent.com/${pages ? location.hostname.split('.')[0] : 'v0ssss'}/${pages && location.pathname.split('/')[1] || 'pokeprice'}/data/`;
+const onGitHub = location.hostname.endsWith('.github.io');
+const source = `https://raw.githubusercontent.com/${onGitHub ? location.hostname.split('.')[0] : 'v0ssss'}/${onGitHub && location.pathname.split('/')[1] || 'pokeprice'}/data/`;
+let loadedOnce;
+const loaded = new Promise(done => { loadedOnce = done; });
 async function load() {
   loadedAt = Date.now();
   const read = async url => { const r = await fetch(url, {cache: 'no-cache'}); if (!r.ok) throw new Error(r.status); return r.json(); };
@@ -482,15 +575,23 @@ async function load() {
   data = d.value;
   groups = group(data);
   footer();
-  // new prices while someone is reading: refresh the page they're on without moving them
+  mend();
+  loadedOnce();
+  // new prices while someone is reading: refresh the page they're on without moving them. Never while they're filling in a form.
+  if (Object.hasOwn(FORMS, view) || view === 'settings') return;
   if (first) show(); else if (updateBrowse) updateBrowse(); else { const y = scrollY; show(); scrollTo(0, y); }
 }
-const busy = () => dialog.open || main.contains(document.activeElement) && document.activeElement !== main && document.activeElement.tagName !== 'H1';
+const busy = () => dialog.open || asking.open || main.contains(document.activeElement) && document.activeElement !== main && document.activeElement.tagName !== 'H1';
 setInterval(() => {
   window.ppTheme.apply(chosen);
   if (!data) return;
   document.querySelectorAll('.ago').forEach(e => { e.textContent = `${e.dataset.before}checked ${ago(data.checked)}`; });
   if (Date.now() - loadedAt > 10 * 60e3 && !document.hidden && !busy()) load();
 }, 60e3);
+pages.use({main, header, loaded, arrive, ask, closeAsk: () => asking.close(), toast, unwatch, compare, checked, lens,
+  get data() { return data; }, get groups() { return groups; }, get past() { return past; },
+  suggestions: () => search(groups, {...newFilters(), stock: ['in']}, data.sets).filter(x => x.g.image).slice(0, 4).map(({g, best}) => tile(g, best, {level: 'h3'}))});
+account.start();
+header();
 show();
 load();

@@ -1,0 +1,194 @@
+// Logging in, and the watchlist saved to someone's account. No page code in here.
+import {API, KEY} from './config.js';
+
+export const on = Boolean(API && KEY); // are accounts switched on?
+export const MIN_PASSWORD = 12;
+
+// ---------- where the login is remembered ----------
+// "Stay logged in" keeps it in this browser. Without it, it goes when the tab closes.
+const SAVED = 'pp-session';
+const usable = name => { try { const s = window[name]; s.setItem('pp-test', '1'); s.removeItem('pp-test'); return s; } catch { return null; } };
+function pretend() { const m = {}; return {getItem: k => m[k] ?? null, setItem: (k, v) => { m[k] = v; }, removeItem: k => { delete m[k]; }}; } // storage is blocked: lasts until the page closes
+const long = usable('localStorage') || pretend(), short = usable('sessionStorage') || pretend();
+let stay = !short.getItem(SAVED);
+const storage = {
+  getItem: k => short.getItem(k) ?? long.getItem(k),
+  setItem: (k, v) => { (stay ? short : long).removeItem(k); (stay ? long : short).setItem(k, v); },
+  removeItem: k => { short.removeItem(k); long.removeItem(k); },
+};
+
+// ---------- who is logged in ----------
+export let user = null;
+export let watches = [];     // newest first
+export let state = 'none';   // the watchlist: none, loading, ready or failed
+const tell = {user() {}, watches() {}};
+export const when = (what, fn) => { tell[what] = fn; };
+export const displayName = () => String(user?.user_metadata?.display_name || user?.email || '').trim();
+
+let client;
+function connect() {
+  return client ??= new Promise((done, fail) => {
+    const s = document.createElement('script');
+    s.src = new URL('vendor/supabase.js', import.meta.url);
+    s.onload = done;
+    s.onerror = () => { s.remove(); client = null; fail(Object.assign(new Error('The login code didn’t load'), {name: 'offline'})); };
+    document.head.append(s);
+  }).then(() => {
+    const c = window.supabase.createClient(API, KEY, {auth: {storage, storageKey: SAVED, flowType: 'implicit', detectSessionInUrl: false}});
+    c.auth.onAuthStateChange((event, session) => {
+      // couldn't check a saved login, probably because we're offline: that isn't the same as logged out
+      if (event === 'INITIAL_SESSION' && !session && storage.getItem(SAVED)) { state = 'failed'; tell.watches(); return; }
+      setTimeout(async () => { // the library must finish before we call it again
+        // Another tab may have logged in. Firefox says so before the saved login can be read here, so wait for it.
+        // If it never comes, that tab was told not to stay logged in, and this one stays as it is.
+        const here = () => !session || storage.getItem(SAVED)?.includes(session.access_token);
+        for (let n = 0; n < 40 && !here(); n++) await new Promise(r => setTimeout(r, 50));
+        if (here()) changed(session?.user || null);
+      });
+    });
+    return c;
+  });
+}
+function changed(next) {
+  const before = user?.id;
+  user = next;
+  if (before === next?.id) { if (next && state !== 'ready' && state !== 'loading') refresh(); return; }
+  watches = [];
+  state = 'none';
+  if (next) refresh();
+  tell.user();
+}
+// Reads the saved login straight away, so the page doesn't flash "Log in" first. Visitors without one never download the login code.
+export function start() {
+  if (!on) return;
+  try { user = JSON.parse(storage.getItem(SAVED))?.user || null; } catch { /* nobody is logged in */ }
+  if (user) { state = 'loading'; connect().then(() => refresh(), () => { state = 'failed'; tell.watches(); }); }
+}
+
+// every call gives its result or throws, so pages only have to catch
+async function ask(call) {
+  const {data, error} = await call(await connect());
+  if (error) throw error;
+  return data;
+}
+const home = () => location.origin + location.pathname;
+
+export function logIn(email, password, keep) {
+  stay = keep;
+  return ask(c => c.auth.signInWithPassword({email, password}));
+}
+export function register(name, email, password) {
+  stay = true;
+  return ask(c => c.auth.signUp({email, password, options: {data: {display_name: name}, emailRedirectTo: home()}}));
+}
+export const sendConfirmation = email => ask(c => c.auth.resend({type: 'signup', email, options: {emailRedirectTo: home()}}));
+export const sendReset = email => ask(c => c.auth.resetPasswordForEmail(email, {redirectTo: home()}));
+// Links in our own emails carry a code (token_hash). Supabase's standard emails, used until we have an email service, check the link
+// first and then open the site with a finished login, a message or an error in the address. openLink reads that and says which page to show.
+let finished = null; // that login. Nobody is logged in with it until they press the button
+export function openLink(hash) {
+  const p = new URLSearchParams(hash.slice(1)), access_token = p.get('access_token'), refresh_token = p.get('refresh_token');
+  if (access_token && refresh_token) {
+    const type = ['recovery', 'email_change'].includes(p.get('type')) ? p.get('type') : 'email';
+    let email = '';
+    try { email = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(access_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)))).email; } catch { /* the button will say it doesn't work */ }
+    finished = {type, email: String(email || ''), access_token, refresh_token};
+    return type === 'recovery' ? '#/new-password' : `#/confirm?type=${type}`;
+  }
+  if (p.has('error') || p.has('error_code')) return '#/confirm?type=expired';
+  return p.has('message') ? '#/confirm?type=half' : null; // a new email address, confirmed from one of the two so far
+}
+export const finishedLink = type => finished?.type === type ? finished : null;
+export async function useLink(type, token_hash) {
+  stay = true;
+  if (token_hash) return ask(c => c.auth.verifyOtp({type, token_hash}));
+  const {access_token, refresh_token} = finished;
+  let done;
+  try { done = await ask(c => c.auth.setSession({access_token, refresh_token})); } catch (e) { throw offline(e) ? e : Object.assign(new Error('The link is no good'), {code: 'otp_expired'}); }
+  finished = null;
+  return done;
+}
+export const setPassword = password => ask(c => c.auth.updateUser({password})); // straight after a reset link
+export async function changePassword(password, current_password) {
+  // The database doesn't check the current password of someone who came in through an emailed link, so log in with it first.
+  await ask(c => c.auth.signInWithPassword({email: user.email, password: current_password}));
+  await ask(c => c.auth.updateUser({password, current_password}));
+}
+const saved = data => { user = data.user; };
+export const setName = display_name => ask(c => c.auth.updateUser({data: {display_name}})).then(saved);
+export const setEmail = email => ask(c => c.auth.updateUser({email}, {emailRedirectTo: home()})).then(saved);
+export const logOut = () => ask(c => c.auth.signOut({scope: 'local'}));
+export const logOutOthers = () => ask(c => c.auth.signOut({scope: 'others'}));
+export async function deleteAccount(password) {
+  await ask(c => c.auth.signInWithPassword({email: user.email, password})); // the database checks that this just happened
+  await ask(c => c.rpc('delete_my_account'));
+  await logOut().catch(() => changed(null)); // the login is already gone, so only this browser needs clearing
+}
+
+// ---------- the watchlist ----------
+const FIELDS = 'id,kind,term,label,links,target,created_at';
+export async function refresh() {
+  const who = user?.id;
+  if (!who) return;
+  if (state !== 'ready') state = 'loading';
+  let list = null;
+  try { list = await ask(c => c.from('watches').select(FIELDS).order('created_at', {ascending: false})); } catch { /* handled below */ }
+  if (user?.id !== who) return; // someone logged out or switched account meanwhile
+  if (list && state === 'ready' && JSON.stringify(list) === JSON.stringify(watches)) return; // nothing new, so don't redraw
+  if (list) watches = list;
+  state = list || state === 'ready' ? 'ready' : 'failed';
+  tell.watches();
+}
+export const find = (kind, term) => watches.find(w => w.kind === kind && w.term === term);
+
+export async function add({kind, term, label, links = [], target, created_at}) {
+  const row = {kind, term, label: label.slice(0, 200), links, ...(target ? {target} : {}), ...(created_at ? {created_at} : {})};
+  await ask(c => c.from('watches').upsert(row, {onConflict: 'user_id,kind,term', ignoreDuplicates: true}));
+  await refresh();
+  return find(kind, term);
+}
+export async function remove(row) {
+  await ask(c => c.from('watches').delete().eq('id', row.id));
+  watches = watches.filter(w => w.id !== row.id);
+  tell.watches();
+}
+export async function edit(row, change) {
+  await ask(c => c.from('watches').update(change).eq('id', row.id));
+  Object.assign(row, change);
+  tell.watches();
+}
+
+// ---------- the item someone wanted to watch before logging in ----------
+// Kept for a day, because the link in the confirmation email opens a new tab. Only a product or search and a page of this site.
+const WAIT = 'pp-wait';
+export const waiting = {
+  set: item => long.setItem(WAIT, JSON.stringify({...item, at: Date.now()})),
+  clear: () => long.removeItem(WAIT),
+  get() {
+    try {
+      const w = JSON.parse(long.getItem(WAIT));
+      const good = w && Date.now() - w.at < 864e5 && ['product', 'search'].includes(w.kind) && [w.term, w.label, w.path].every(v => typeof v === 'string') && w.path.startsWith('#/');
+      if (good) return w;
+    } catch { /* not ours */ }
+    return null;
+  },
+};
+
+// ---------- plain words for what went wrong ----------
+const WORDS = {
+  invalid_credentials: 'That email and password don’t match. Check both, or reset your password.',
+  weak_password: `Choose a longer password, at least ${MIN_PASSWORD} characters.`,
+  same_password: 'That’s already your password. Choose a different one.',
+  otp_expired: 'That link has expired or was already used.',
+  email_exists: 'That email can’t be used. Try a different one.',
+  email_address_invalid: 'That email address doesn’t look right.',
+  user_already_exists: 'That email can’t be used. Try a different one.',
+  23505: 'That’s already on your watchlist.',
+  PT409: 'Your watchlist is full at 300 items. Remove something first.',
+};
+const offline = e => e.name === 'offline' || e.name === 'AuthRetryableFetchError' || /failed to fetch|networkerror|load failed/i.test(e.message);
+export function explain(e) {
+  if (offline(e)) return 'We couldn’t reach your account. Check your connection, then try again.';
+  if (e.status === 429 || /rate_limit/.test(e.code)) return 'Too many tries. Wait a few minutes, then try again.';
+  return WORDS[e.code] || 'Something went wrong. Try again in a minute.';
+}
