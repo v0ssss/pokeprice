@@ -61,6 +61,7 @@ jobs:
           mkdir "$RUNNER_TEMP/data"
           cp docs/data.json docs/history.json "$RUNNER_TEMP/data"
           cd "$RUNNER_TEMP/data"
+          gzip -9nk data.json  # the copy the website reads, about 1 MB instead of 9
           git init -q -b data
           git config user.name pokeprice
           git config user.email actions@users.noreply.github.com

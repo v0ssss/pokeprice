@@ -37,7 +37,7 @@ flowchart LR
 1. GitHub Actions runs a check about every 15 minutes. Most shops are read about every 30 minutes, and very large ones about every 90. The checker follows each shop's `robots.txt`, reads it again once a day, and leaves out any shop that asks not to be read.
 2. `catalog.py` works out each listing's set, product type and language from its title.
 3. Prices and history are saved to the `data` branch.
-4. The website loads that data in the browser. There is no server to run.
+4. The website loads a compressed copy of that data in the browser. There is no server to run.
 
 Built with Python, plain HTML, CSS and JavaScript, GitHub Actions and GitHub Pages.
 

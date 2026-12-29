@@ -557,12 +557,22 @@ themes();
 // GitHub Actions saves them to the "data" branch. A copy of the site on another account reads that account's prices.
 const onGitHub = location.hostname.endsWith('.github.io');
 const source = `https://raw.githubusercontent.com/${onGitHub ? location.hostname.split('.')[0] : 'v0ssss'}/${onGitHub && location.pathname.split('/')[1] || 'pokeprice'}/data/`;
+const read = async url => { const r = await fetch(url, {cache: 'no-cache'}); if (!r.ok) throw new Error(r.status); return r.json(); };
+// GitHub sends the price file as it is, nearly 9 MB, so read the squashed copy, about 1 MB. If that fails for any reason, read the full one.
+async function readPrices() {
+  if (window.DecompressionStream) {
+    try {
+      const r = await fetch(source + 'data.json.gz', {cache: 'no-cache'});
+      if (r.ok) return await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();
+    } catch { /* the full one is next */ }
+  }
+  return read(source + 'data.json');
+}
 let loadedOnce;
 const loaded = new Promise(done => { loadedOnce = done; });
 async function load() {
   loadedAt = Date.now();
-  const read = async url => { const r = await fetch(url, {cache: 'no-cache'}); if (!r.ok) throw new Error(r.status); return r.json(); };
-  const [d, old] = await Promise.allSettled([read(source + 'data.json'), read(source + 'history.json')]);
+  const [d, old] = await Promise.allSettled([readPrices(), read(source + 'history.json')]);
   if (old.status === 'fulfilled') past = old.value;
   if (d.status === 'rejected') { if (!data) { failed = true; waiting(); } return; }
   if (data && data.checked === d.value.checked) return;

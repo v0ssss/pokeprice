@@ -38,7 +38,7 @@ One listing in `data.json`:
 - `history.json` held one day of prices, so charts and drops will be empty at first.
 - History has no gaps for out-of-stock periods, and nothing per shop. The 90-entry cap is changes, not days, so a year's chart may need it raised.
 - Matching works on titles, so mistakes happen. Showing each shop's title in Compare lets people spot them.
-- `data.json` is 8.8 MB (about 1 MB compressed). Measure it on a phone. Before launch, consider a small product index plus details on demand.
+- `data.json` is 8.8 MB, and GitHub sends it uncompressed. The price check saves a 1 MB `data.json.gz` beside it, which the site reads first. `data.json` stays for older browsers, the alert emails and the next check.
 
 ## Target
 
