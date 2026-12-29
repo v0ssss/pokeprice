@@ -65,7 +65,7 @@ Three sending addresses: `account@` for confirmations and resets, `alerts@` for 
 - **Supabase's standard emails:** since June 2026, new free projects can't change the email wording until they have their own email service. Their standard links check themselves, then open the site with a finished login, a message or an error in the address. `openLink()` in `docs/account.js` reads it, clears the address, and shows whose account it is. Nobody is logged in until they press the button. Our own templates still work, and are better once there's an email service, because an email app that opens links by itself can't use them up. Until then, Supabase sends 2 emails an hour, only to the project's own team.
 - **Cloudflare:** `wrangler.jsonc` and `cloudflare/build.mjs` copy `docs/` to `.site/` and publish that. The build variables `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` switch accounts on there and narrow `connect-src` to that one project. The build refuses any other kind of key. `docs/config.js` stays empty, so merging to `main` doesn't switch accounts on at GitHub Pages. In Cloudflare, build only the one branch: the `data` branch changes every few minutes, and building it each time would use up the free build allowance.
 
-**Check on the private preview, because the test database can't show it:** login limits really block repeated tries, and real emails arrive and their links work.
+**Check on the private preview, because the test database can't show it:** real emails arrive and their links work. Login limits are checked: on 29 December 2026 the real project started refusing wrong passwords after about 30 in a row.
 
 **Before others sign up:** a bot check on the forms, a proper email service, and the privacy policy and terms.
 

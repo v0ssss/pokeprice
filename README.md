@@ -65,7 +65,7 @@ Built with Python, plain HTML, CSS and JavaScript, GitHub Actions and GitHub Pag
 | `docs/vendor/supabase.js` | [Supabase's](https://github.com/supabase/supabase-js) login library, only loaded when someone uses an account |
 | `supabase/` | The accounts database: its table, access rules, tests and email wording |
 | `preview.py` | Previews the site with accounts on |
-| `wrangler.jsonc`, `cloudflare/` | Publishes a private test copy to Cloudflare. Not in use yet |
+| `wrangler.jsonc`, `cloudflare/` | Publishes a test copy to Cloudflare, where accounts are being tried out |
 | `docs/theme.js`, `docs/style.css` | Light and dark themes, and the look |
 | `design/` | The design the website is built from |
 | `.github/workflows/check.yml` | Runs the checks |
