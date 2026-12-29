@@ -5,7 +5,10 @@ import * as account from './account.js';
 import * as pages from './account-pages.js';
 
 const $ = id => document.getElementById(id);
-const main = $('main'), dialog = $('compare'), asking = $('ask');
+const main = $('main'), dialog = $('compare');
+// Made here, not in index.html: for 10 minutes after an update a browser can pair this file with the page it kept from before.
+const asking = h('dialog', {id: 'ask', tabindex: -1, 'aria-labelledby': 'ask-title'}), toastBox = h('div', {id: 'toast', role: 'status'});
+document.body.append(asking, toastBox);
 const PAGE = 48;
 let data = null, groups = new Map(), past = {}, failed = false, loadedAt = 0;
 let view = '', f = newFilters(), shown = PAGE, typing, updateBrowse;
@@ -58,7 +61,6 @@ function ask(title, ...parts) {
 }
 asking.addEventListener('click', e => { if (e.target === asking) asking.close(); });
 asking.addEventListener('close', () => { if (!asking.open) asking.replaceChildren(); }); // a typed password must not stay in the page
-const toastBox = $('toast');
 let toastEnds;
 function toast(text, action) {
   clearTimeout(toastEnds);
@@ -508,7 +510,7 @@ addEventListener('hashchange', () => { clearTimeout(scrolling); show(true); });
 // ---------- logging in and out ----------
 function header() {
   document.querySelectorAll('[data-who]').forEach(e => { e.hidden = !account.on || !{in: account.user, out: !account.user, any: true}[e.dataset.who]; });
-  $('avatar').textContent = [...account.displayName()][0]?.toUpperCase() || '';
+  if ($('avatar')) $('avatar').textContent = [...account.displayName()][0]?.toUpperCase() || '';
 }
 // after logging in: save the item they were waiting to watch, then go back to where they were
 async function arrive() {
