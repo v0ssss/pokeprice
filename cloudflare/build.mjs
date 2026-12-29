@@ -26,6 +26,8 @@ if (url) {
   if (bot) swap("script-src 'self'", "script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com");
   writeFileSync(out + 'index.html', page);
 }
-// Other sites can't show this one inside theirs, which could trick someone into pressing a button.
-writeFileSync(out + '_headers', "/*\n  Content-Security-Policy: frame-ancestors 'none'\n  X-Content-Type-Options: nosniff\n");
+// Told to every browser: other sites can't show this one inside theirs, which could trick someone into pressing a button. Always use
+// https here. Tell other sites which site someone came from, never which page. Nothing here needs a camera, microphone or location.
+writeFileSync(out + '_headers', ['/*', "Content-Security-Policy: frame-ancestors 'none'", 'X-Content-Type-Options: nosniff', 'Strict-Transport-Security: max-age=31536000',
+  'Referrer-Policy: strict-origin-when-cross-origin', 'Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()'].join('\n  ') + '\n');
 console.log(`Site ready in .site/, accounts ${url ? 'on' : 'off'}, bot check ${url && bot ? 'on' : 'off'}.`);

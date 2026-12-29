@@ -2,7 +2,7 @@
 
 It only reads public product lists and pages. It never logs in, adds to a cart or buys.
 """
-import html, json, os, pathlib, re, time
+import html, json, os, pathlib, re, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from urllib.parse import urljoin, urlsplit
@@ -15,6 +15,8 @@ CONTACT = os.environ.get("CHECKER_CONTACT", "").strip()  # where a shop can writ
 HEADERS = {"User-Agent": f"PokePrice price checker (+{CONTACT})" if CONTACT else "PokePrice personal checker"}
 REFUSED = "asks not to be checked automatically"
 LABEL = {"in": "In stock", "listed": "Listed, check stock", "preorder": "Pre-order"}
+# limits for one shop. The biggest needs about 6 minutes and 0.5 MB of listings
+LONGEST, MEMORY, MOST = 15 * 60, 2 ** 30, 5_000_000
 
 
 def read(name, default):
@@ -30,17 +32,30 @@ def get(url, **kw):
     return r
 
 
+def alone(job, *args):
+    """Runs job(*args) in a process of its own, which is stopped if it goes over the limits. Anything a shop sends could hang it or use up
+    the memory, and this way only that shop misses out. Answers (what the job said, None) or (None, what went wrong)."""
+    env = {k: v for k, v in os.environ.items() if k != "HOOK"}  # reading a shop never needs the Discord address
+    try:
+        p = subprocess.run([sys.executable, __file__, job.__name__], input=json.dumps(args), capture_output=True, text=True, env=env, timeout=LONGEST)
+    except subprocess.TimeoutExpired:
+        return None, "took too long to read"
+    if p.returncode or len(p.stdout) > MOST:
+        return None, "sent something that can't be read"
+    return json.loads(p.stdout), None
+
+
 # ---------- what each shop asks of automatic visitors ----------
 
 def rules(text):
     """The lines of a robots.txt meant for us, as (path, allowed), and how many seconds it asks for between pages."""
-    groups, names = {}, []
+    groups, names = {}, set()
     fresh = True  # the next User-agent line starts a new group
     for line in text.splitlines():
         field, _, value = (x.strip() for x in line.split("#")[0].partition(":"))
         field = field.lower()
         if field == "user-agent":
-            names = [value.lower()] if fresh else names + [value.lower()]
+            names = (set() if fresh else names) | {value.lower()} & {"pokeprice", "*"}
             fresh = False
         elif field in ("allow", "disallow", "crawl-delay"):
             fresh = True
@@ -48,13 +63,25 @@ def rules(text):
                 groups.setdefault(name, []).append((field, value))
     ours = groups.get("pokeprice", groups.get("*", []))
     waits = [float(v) for f, v in ours if f == "crawl-delay" and re.fullmatch(r"\d+(\.\d+)?", v)]
-    return [(v, f == "allow") for f, v in ours if f != "crawl-delay" and v], max(waits, default=0)
+    return [(v, f == "allow") for f, v in ours if f != "crawl-delay" and v], min(max(waits, default=0), 86400)
 
 
 def lets(lines, url):
     """Whether those lines let us read this address. The longest matching path decides, and "allow" wins a tie."""
-    address = url.split("/", 3)[3] if url.count("/") > 2 else ""
-    fits = lambda path: re.match(".*".join(map(re.escape, path.removesuffix("$").split("*"))) + ("$" if path.endswith("$") else ""), "/" + address)
+    address = "/" + (url.split("/", 3)[3] if url.count("/") > 2 else "")
+
+    def fits(path):  # * stands for anything, and a $ at the end means the address has to stop there
+        first, *rest = path.removesuffix("$").split("*")
+        if not address.startswith(first):
+            return False
+        at = len(first)
+        for part in rest:  # taking each part at the first place it appears is always right, and quick
+            found = address.find(part, at)
+            if found < 0:
+                return False
+            at = found + len(part)
+        return not path.endswith("$") or at == len(address) or bool(rest) and address.endswith(rest[-1])
+
     return max(((len(path), ok) for path, ok in lines if fits(path)), default=(0, True))[1]
 
 
@@ -102,16 +129,20 @@ def reason(e):
         return "has no public product list"
     if isinstance(e, requests.RequestException):
         return "couldn't be reached"
-    return str(e) if isinstance(e, ValueError) else type(e).__name__
+    if isinstance(e, MemoryError):
+        return "sent too much to read"
+    return " ".join(str(e).split())[:200] if isinstance(e, ValueError) else type(e).__name__  # one short line, as a shop's own words can be in it
 
 
 def listing(store, url, title, price, available, tags, image):
     """One tidy listing, or None for single cards, services and other things to leave out."""
-    title = html.unescape(title)
-    c = classify(title) if price > 0 else None
+    if not isinstance(url, str) or not 0 < price < 1e6:  # also catches "infinity", which would break the website's price file
+        return None
+    title = html.unescape(title)[:300]
+    c = classify(title)
     if not c or c["kind"] == "accessory" and not available:
         return None
-    return {"url": url, "store": store["name"], "title": title, "price": price, "image": image or "",
+    return {"url": url, "store": store["name"], "title": title, "price": price, "image": image if isinstance(image, str) else "",
             "status": status_of(available, title, tags, c["set"]), **c}
 
 
@@ -325,6 +356,34 @@ def read_page(text, url):
     raise ValueError("the page doesn't say whether it's in stock")
 
 
+def look(url):
+    """[title, price, status, image] from one product page, or a short reason why not."""
+    try:
+        if not asks(url)["ok"]:
+            raise ValueError(REFUSED)
+        r = get(url)
+        r.raise_for_status()
+        title, price, status, image = read_page(r.text, url)
+        if not 0 < price < 1e6:
+            raise ValueError("the page doesn't show a real price")
+        return [title[:300], price, status, image if isinstance(image, str) else ""]
+    except Exception as e:
+        return reason(e)
+
+
+def attempt(store, said):
+    """One try at a whole shop: [[listings, pages] or None, what went wrong, what its robots.txt says]."""
+    try:
+        if not said:
+            said = asks(*addresses(store))
+            time.sleep(max(1, said["wait"]) if said["ok"] else 0)
+        if not said["ok"]:
+            raise ValueError(REFUSED)
+        return fetch({**store, "wait": max(1, said["wait"])}), None, said
+    except Exception as e:
+        return None, reason(e), said
+
+
 # ---------- watch list and alerts ----------
 
 def plain(url):
@@ -365,7 +424,8 @@ def change(old, new):
 def send(hook, text, embeds=()):
     for _ in range(4):
         try:
-            r = requests.post(hook, json={"content": text[:1900], "embeds": list(embeds)}, timeout=15)
+            r = requests.post(hook, timeout=15, json={"content": text[:1900], "embeds": list(embeds),
+                              "allowed_mentions": {"parse": []}})  # an @everyone in a shop's title pings nobody
         except requests.RequestException as e:
             print("Discord:", type(e).__name__)  # never print the address itself
             return False
@@ -419,17 +479,11 @@ def main():
         wait = max(s.get("every", 25), 85 if h.get("pages", 0) > 60 else 0) if h.get("ok") else 25 if h.get("last_ok") else 170
         return force or "last_ok" not in h and "error" not in h or now - h.get("at", 0) > wait * 60
 
-    def attempt(s):
+    def visit(s):
         said = health.get(s["name"], {}).get("asks")
-        try:
-            if force or not said or now - said["at"] > 86400:  # robots.txt rarely changes, so once a day is enough
-                said = asks(*addresses(s))
-                time.sleep(max(1, said["wait"]))
-            if not said["ok"]:
-                raise ValueError(REFUSED)
-            return s, fetch({**s, "wait": max(1, said["wait"])}), None, said
-        except Exception as e:
-            return s, None, reason(e), said
+        fresh = said and not force and now - said["at"] <= 86400  # robots.txt rarely changes, so once a day is enough
+        answer, trouble = alone(attempt, s, said if fresh else None)
+        return s, *(answer or (None, trouble, said))
 
     items, alerts = {}, []
 
@@ -444,7 +498,7 @@ def main():
 
     todo = [s for s in shops if due(s)]
     with ThreadPoolExecutor(24) as pool:  # different shops at once, one gentle request at a time to each
-        for s, new, error, said in pool.map(attempt, todo):
+        for s, new, error, said in pool.map(visit, todo):
             name, h = s["name"], health.get(s["name"], {})
             if error:
                 health[name] = {**h, "ok": False, "error": error, "at": now, "asks": said}
@@ -470,19 +524,16 @@ def main():
         if shop in BLOCKED:
             links[url] = f"{shop} blocks automatic checks"
             continue
-        try:
-            if not asks(url)["ok"]:
-                raise ValueError(REFUSED)
-            r = get(url)
-            r.raise_for_status()
-            title, price, status, image = read_page(r.text, url)
+        page, trouble = alone(look, url)
+        if isinstance(page, list):
+            title, price, status, image = page
             c = classify(title) or dict(kind="sealed", type="Other", set="", lang="English", key="", name="")
             if status == "in":
                 status = status_of(True, title, "", c["set"])
             compare({url: {"url": url, "store": shop, "title": title, "price": price, "image": image, "status": status, "page": True, **c}}, False)
             links[url] = "ok"
-        except Exception as e:
-            links[url] = reason(e)
+        else:
+            links[url] = page or trouble
             if url in before:
                 items[url] = {**before[url], "stale": True}
         time.sleep(5)
@@ -523,10 +574,16 @@ def main():
 
     out = {"checked": now, "discord": discord, "told": told, "links": links, "sets": list(SETS), "stores": {k: v for k, v in health.items() if k in names}}
     body = ",\n".join(json.dumps(i, ensure_ascii=False, separators=(",", ":")) for i in sorted(items.values(), key=lambda i: i["url"]))
-    (ROOT / "docs/data.json").write_text(json.dumps(out, ensure_ascii=False)[:-1] + ', "items": [\n' + body + "\n]}\n", encoding="utf8")
-    (ROOT / "docs/history.json").write_text("{" + ",\n".join(f"{json.dumps(k, ensure_ascii=False)}:{json.dumps(v)}" for k, v in sorted(history.items())) + "}\n", encoding="utf8")
+    (ROOT / "docs/data.json").write_text(json.dumps(out, ensure_ascii=False)[:-1] + ', "items": [\n' + body + "\n]}\n", encoding="utf8", errors="replace")
+    (ROOT / "docs/history.json").write_text("{" + ",\n".join(f"{json.dumps(k, ensure_ascii=False)}:{json.dumps(v)}" for k, v in sorted(history.items())) + "}\n", encoding="utf8", errors="replace")
     print(len(items), "listings,", len(alerts), "alerts, Discord", discord)
 
 
 if __name__ == "__main__":
-    main()
+    if len(sys.argv) > 1:  # started by alone(), to do one job and print the answer
+        if sys.platform == "linux":  # where GitHub runs this. Other systems don't all have this limit
+            import resource
+            resource.setrlimit(resource.RLIMIT_AS, (MEMORY, MEMORY))
+        print(json.dumps({"attempt": attempt, "look": look}[sys.argv[1]](*json.load(sys.stdin)), allow_nan=False))
+    else:
+        main()

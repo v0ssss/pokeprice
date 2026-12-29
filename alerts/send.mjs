@@ -12,14 +12,14 @@ import {render} from './email.mjs';
 
 const sleep = ms => new Promise(done => setTimeout(done, ms));
 
-export async function run({data, past, db, mail, site, contact, now = Date.now(), hold = true, pause = 150}) {
+export async function run({data, past, db, mail, site, contact, runBy, now = Date.now(), hold = true, pause = 150}) {
   if (now / 1000 - data.checked > 3 * 3600) throw new Error('The prices are too old to send alerts about');
   const facts = {find: finder(group(data)), stores: data.stores, past, checked: data.checked}, count = {people: 0, sent: 0, later: 0, refused: 0, problems: 0};
   let closed = false; // the email service won't take any more for now
 
   async function deliver(person, token, email) {
     if (closed) { count.later++; return; }
-    const result = await mail({to: person.email, id: email.id, ...render(email, {site, contact, token})});
+    const result = await mail({to: person.email, id: email.id, ...render(email, {site, contact, runBy, token})});
     if (result === 'stop') closed = true;
     if (result === 'sent') await db.update(email.id, {sent_at: new Date().toISOString()});
     if (result === 'refused') await db.update(email.id, {refused: true});
@@ -109,8 +109,8 @@ export const mailbox = url => async ({to, subject, html, text, headers}) => {
 export function connect(env) {
   const need = name => env[name]?.trim() || (console.error(`${name} isn’t set`), process.exit(1));
   const site = need('ALERTS_SITE').replace(/\/*$/, '/'), test = env.TEST_MAILBOX;
-  const contact = test ? 'support@example.com' : need('ALERTS_CONTACT'); // Australian law: say who sent it and how to reach them
-  return {site, contact, db: database(need('SUPABASE_URL').replace(/\/+$/, ''), need('SUPABASE_SECRET_KEY')), mail: test ? mailbox(test) : resend(need('RESEND_API_KEY'), need('ALERTS_FROM'), contact)};
+  const contact = test ? 'support@example.com' : need('ALERTS_CONTACT'), runBy = test ? 'Test Person' : need('ALERTS_RUN_BY'); // Australian law: say who sent it and how to reach them
+  return {site, contact, runBy, db: database(need('SUPABASE_URL').replace(/\/+$/, ''), need('SUPABASE_SECRET_KEY')), mail: test ? mailbox(test) : resend(need('RESEND_API_KEY'), need('ALERTS_FROM'), contact)};
 }
 export const prices = folder => { const read = name => JSON.parse(readFileSync(`${folder}/${name}.json`, 'utf8')); return {data: read('data'), past: read('history')}; };
 export function report({people, sent, later, refused, problems}) {

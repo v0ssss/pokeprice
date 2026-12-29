@@ -1,0 +1,52 @@
+name: Read and save prices
+# The main part of check.yml, in two jobs. The one that reads other people's websites can't change anything here.
+# Outside actions are named by their exact commit, because a version number can be moved to different code.
+on:
+  workflow_call:
+    inputs: {full: {type: string, default: ""}}
+    secrets: {DISCORD_WEBHOOK: {required: false}}
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions: {contents: read}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with: {python-version: "3.12"}
+      - run: pip install -r requirements.txt
+      - name: Load the last prices
+        run: |
+          if git fetch --depth 1 origin data; then
+            git show FETCH_HEAD:data.json > docs/data.json
+            git show FETCH_HEAD:history.json > docs/history.json
+          fi
+      - run: python check.py
+        env:
+          HOOK: "${{ secrets.DISCORD_WEBHOOK }}"
+          FULL: "${{ inputs.full }}"
+          CHECKER_CONTACT: "${{ vars.CHECKER_CONTACT }}"  # shown to every shop, so it's a variable, not a secret
+          SITE: "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/"
+      - name: Hand over the new prices
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with: {name: prices, path: "docs/data.json\ndocs/history.json", if-no-files-found: error, retention-days: 1, overwrite: true}
+  save:
+    needs: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {contents: write}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with: {name: prices, path: prices}
+      - name: Save the new prices
+        # kept as a single commit on their own branch, so the repository doesn't grow with every check
+        working-directory: prices
+        run: |
+          gzip -9nk data.json  # the copy the website reads, about 1 MB instead of 9
+          git init -q -b data
+          git config user.name pokeprice
+          git config user.email actions@users.noreply.github.com
+          git add data.json data.json.gz history.json
+          git commit -qm "Latest prices"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" data

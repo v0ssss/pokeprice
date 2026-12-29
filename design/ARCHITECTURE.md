@@ -5,7 +5,7 @@
 - `stores.json`: 122 shops. Shopify, WooCommerce, and some big retailers' category pages.
 - `catalog.py`: works out set, type, language and a product `key` from each title, so shops can be matched. `norm()` is copied in `docs/index.html`; keep the two the same.
 - `check.py`: reads shops that are due, compares with the last result, sends Discord alerts, writes `data.json` and `history.json`.
-- `.github/workflows/check.yml`: each run starts the next about 15 minutes later. Each shop is read about every 30 minutes, very large ones about every 90. It runs on `main`.
+- `.github/workflows/check.yml`: each run starts the next about 15 minutes later. It calls `prices.yml`, where one job reads the shops with no right to change this repository, and another saves the prices. Each shop is read about every 30 minutes, very large ones about every 90. It runs on `main`.
 - `docs/index.html`: the whole site. It reads both files from the `data` branch through `raw.githubusercontent.com`, so a local preview shows live prices.
 - `docs/data.json` on `main` is an old copy, used only as a fallback.
 
@@ -79,7 +79,7 @@ Three sending addresses: `account@` for confirmations and resets, `alerts@` for 
 1. Get a domain, verify it in Resend, and connect Resend to Supabase as custom SMTP.
 2. Apply the `alerts` migration to the real project, before publishing the new site to Cloudflare. The site asks for the new columns.
 3. Merge to `main`, because the price check runs from there.
-4. Add these secrets under Settings > Secrets and variables > Actions: `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `RESEND_API_KEY`, `ALERTS_FROM` (such as `PokePrice <alerts@example.com>`), `ALERTS_CONTACT` (an address people can write to) and `ALERTS_SITE` (the Cloudflare address).
+4. Add these secrets under Settings > Secrets and variables > Actions: `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `RESEND_API_KEY`, `ALERTS_FROM` (such as `PokePrice <alerts@example.com>`), `ALERTS_CONTACT` (an address people can write to), `ALERTS_RUN_BY` (the person or business that runs the site, named in every email) and `ALERTS_SITE` (the Cloudflare address).
 5. Add the variable `ALERTS` with the value `on`. Removing it stops every alert email.
 
 Resend's free plan sends 100 emails a day. Past that, emails wait for the next day and are dropped after 23 hours.
@@ -93,6 +93,8 @@ Resend's free plan sends 100 emails a day. Past that, emails wait for the next d
 Built before there was a domain. Nothing here shows on the live site while accounts are off, except the change to the price checker.
 
 - **The price checker follows every shop's `robots.txt`,** not only the category pages'. It reads the file once a day, waits as long between pages as the shop asks, and keeps the answer in that shop's `asks` in `data.json`. A shop that says no is not read, and its listings come off the site. `asks()` and `addresses()` in `check.py` do this: a new kind of address to read belongs in `addresses()` too. `test_check.py` tests it without contacting anyone.
+- **One shop can't hold up the rest.** `alone()` in `check.py` reads each shop, and each pasted product link, in a process of its own with limits on time, memory and how much it may hand back. Whatever a shop sends is only trusted after `listing()` or `look()` has tidied it, because the main program and the website read it next. Code that reads a shop belongs inside `attempt()` or `look()`, never in `main()`.
+- **Fixed versions:** `requirements.txt` holds exact versions with fingerprints, and the workflows name outside actions by commit. They don't update themselves, so check them for security fixes now and then. `test.yml` tries them on `redesign` before they reach `main`.
 - **A contact address for shops:** set the repository variable `CHECKER_CONTACT` to an email or web address, and the checker gives it to every shop it reads. Until then it keeps its old name.
 - **Bot check:** Cloudflare Turnstile, in `docs/guard.js`. It covers creating an account, logging in, resetting, sending an email again, changing the password and deleting the account, because Supabase asks for it wherever a password is typed or an email goes to someone who isn't logged in. Most people never see it. It loads only on those pages, and Cloudflare doesn't allow keeping a copy of its script, so the build adds `challenges.cloudflare.com` to the page's security policy when the key is set.
 - **Privacy policy and terms:** `docs/legal.js`, linked in the footer and when creating an account, wherever accounts are on. They say "draft" until `RUN_BY` and `CONTACT_EMAIL` are set. They describe what the code does today, so change them with it: what is stored, who handles it, and how long it's kept. Get them checked by someone qualified before launch.
@@ -188,6 +190,6 @@ After each check, a separate step reads the changes, finds matching watches, and
 - **Shop permission, the biggest risk.** `check.py` follows each shop's `robots.txt`, but a shop's terms can still say no. The owner keeps a private list of what each shop's terms say and who has given permission. Before launch, settle that list, give the checker a contact address, and remove any shop that objects.
 - **Photos** load from the shops' own servers. Check that's allowed, or use the stand-in shapes.
 - **Email rules.** Australia's spam rules need consent, the sender's name and contact details, and a working unsubscribe honoured within 5 working days.
-- **Privacy policy and terms** are drafted. They need the owner's name, a contact address and a check by someone qualified.
-- **Name.** "Poke" with Pokémon products could raise a trademark issue. Get advice before buying a domain.
+- **Privacy policy and terms** are written, and the owner's details come from Cloudflare's build variables. They still need a check by someone qualified.
+- **`main` needs a rule** in GitHub that only lets it change through a pull request. It must not cover `data`, which every price check replaces.
 - **Analytics.** If added, use one without cookies and mention it in the privacy policy.

@@ -140,13 +140,15 @@ test('a summary only goes out when something changed', () => {
 });
 
 const item = (more = {}) => ({why: 'target', key: 'English|Tin|X & Y', name: 'X & Y Tin', lang: 'English', image: 'https://cdn.shopify.com/a.jpg?v=1', price: 79, store: 'Shop A', status: 'in', shops: 5, at: NOW / 1000, target: 85, ...more});
-const mail = (items, more) => render({kind: 'alert', detail: {items}}, {site: 'https://s.example/', token: 'abc', contact: 'help@s.example', ...more});
+const mail = (items, more) => render({kind: 'alert', detail: {items}}, {site: 'https://s.example/', token: 'abc', contact: 'help@s.example', runBy: 'Pat <Example>', ...more});
 test('the target email', () => {
   const e = mail([item({lowest: 90})]);
   equal(e.subject, 'X & Y Tin is $79.00 at Shop A');
   for (const words of ['It hit your price', 'X &#38; Y Tin', 'In stock at Shop A when we checked at 1:00 pm, 13 January (Sydney time). Your target was $85.00, and this is the lowest price in 90 days.', 'See all 5 shops', 'This alert is now off', 'https://s.example/#/product?id=English%7CTin%7CX+%26+Y', 'https://s.example/#/unsubscribe?token=abc', 'https://s.example/#/alerts', 'help@s.example', 'width=220']) ok(e.html.includes(words), words);
   equal(e.headers['List-Unsubscribe'], '<https://s.example/unsubscribe?token=abc>');
   match(e.text, /Unsubscribe: https:\/\/s\.example\/#\/unsubscribe\?token=abc/);
+  match(e.html, /Sent by PokePrice, run by Pat &#60;Example&#62;\. Questions\? <a href="mailto:help@s\.example"/);
+  match(e.text, /Sent by PokePrice, run by Pat <Example>\. Questions\? help@s\.example/);
 });
 test('shop wording can’t break out of an email', () => {
   const bad = '<img src=x onerror=alert(1)>"\'&\r\nBcc: x', e = mail([item({name: bad, store: bad, image: 'javascript:alert(1)'})]), many = mail([item({name: bad, store: bad}), item({why: 'drop', name: bad, was: 90})]);
