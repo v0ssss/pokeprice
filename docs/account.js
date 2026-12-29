@@ -205,6 +205,7 @@ export const waiting = {
 // ---------- plain words for what went wrong ----------
 const WORDS = {
   invalid_credentials: 'That email and password don’t match. Check both, or reset your password.',
+  signup_disabled: 'New accounts aren’t open yet. You can still search and compare prices without one.',
   weak_password: `Choose a longer password, at least ${MIN_PASSWORD} characters.`,
   same_password: 'That’s already your password. Choose a different one.',
   otp_expired: 'That link has expired or was already used.',
