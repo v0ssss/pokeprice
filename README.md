@@ -59,6 +59,12 @@ Built with Python, plain HTML, CSS and JavaScript, GitHub Actions and GitHub Pag
 | `docs/index.html` | The website's page |
 | `docs/app.js` | Home, Browse, Compare and the product pages |
 | `docs/data.js` | Matching, search, filters and price history |
+| `docs/ui.js` | Small parts the pages share, such as buttons and pictures |
+| `docs/account.js`, `docs/account-pages.js` | Accounts and watchlists. Built and being tested, not switched on yet |
+| `docs/config.js` | Where accounts are kept. Accounts stay off while it's empty |
+| `docs/vendor/supabase.js` | [Supabase's](https://github.com/supabase/supabase-js) login library, only loaded when someone uses an account |
+| `supabase/` | The accounts database: its table, access rules, tests and email wording |
+| `preview.py` | Previews the site with accounts on |
 | `docs/theme.js`, `docs/style.css` | Light and dark themes, and the look |
 | `design/` | The design the website is built from |
 | `.github/workflows/check.yml` | Runs the checks |
@@ -74,6 +80,14 @@ python3 -m http.server 8000 -d docs
 ```
 
 Then open <http://localhost:8000>.
+
+**Preview it with accounts on.** This needs Docker and Node, and uses a test database on your own computer.
+
+```bash
+python3 preview.py
+```
+
+It prints the address to open. Emails aren't really sent: read them at `/_mail` on the same address. To test the database's access rules, run `npx supabase@3.8.0 test db`.
 
 **Run a price check.** This contacts the real shops, so don't run it repeatedly.
 
@@ -144,7 +158,7 @@ Each check starts the next one, and GitHub's schedule is a backup.
 
 ## What's next
 
-- [ ] Accounts with a personal watch list
+- [ ] Accounts with a personal watch list (built, being tested)
 - [ ] Email alerts for price drops, target prices and restocks
 
 Searching and comparing will stay free to use without an account.
