@@ -30,6 +30,14 @@ if (url) {
 }
 // Told to every browser: other sites can't show this one inside theirs, which could trick someone into pressing a button. Always use
 // https here. Tell other sites which site someone came from, never which page. Nothing here needs a camera, microphone or location.
-writeFileSync(out + '_headers', ['/*', "Content-Security-Policy: frame-ancestors 'none'", 'X-Content-Type-Options: nosniff', 'Strict-Transport-Security: max-age=31536000',
-  'Referrer-Policy: strict-origin-when-cross-origin', 'Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()'].join('\n  ') + '\n');
+// On the page itself, no-transform stops Cloudflare adding its visitor counting script, because the privacy policy says there isn't one.
+writeFileSync(out + '_headers', `/*
+  Content-Security-Policy: frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  Strict-Transport-Security: max-age=31536000
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+/
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+`);
 console.log(`Site ready in .site/, accounts ${url ? 'on' : 'off'}, bot check ${url && bot ? 'on' : 'off'}, alert emails ${url && alerts ? 'on' : 'off'}.`);
