@@ -63,7 +63,7 @@ Three sending addresses: `account@` for confirmations and resets, `alerts@` for 
 - `supabase/config.jsonc` is for the test database only. Set the same options by hand in Supabase's dashboard: 12-character passwords, confirm email, confirm email changes from both addresses, require the current password, links that last 30 minutes, the four email templates, and the site's address as the only allowed redirect.
 
 - **Supabase's standard emails:** since June 2026, new free projects can't change the email wording until they have their own email service. Their standard links check themselves, then open the site with a finished login, a message or an error in the address. `openLink()` in `docs/account.js` reads it, clears the address, and shows whose account it is. Nobody is logged in until they press the button. Our own templates still work, and are better once there's an email service, because an email app that opens links by itself can't use them up. Until then, Supabase sends 2 emails an hour, only to the project's own team.
-- **Cloudflare:** `wrangler.jsonc` and `cloudflare/build.mjs` copy `docs/` to `.site/` and publish that. The build variables `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` switch accounts on there and narrow `connect-src` to that one project. The build refuses any other kind of key. `docs/config.js` stays empty, so merging to `main` doesn't switch accounts on at GitHub Pages. In Cloudflare, build only the one branch: the `data` branch changes every few minutes, and building it each time would use up the free build allowance.
+- **Cloudflare:** `wrangler.jsonc` and `cloudflare/build.mjs` copy `docs/` to `.site/` and publish that. The build variables `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` switch accounts on there and narrow `connect-src` to that one project. The build refuses any other kind of key. `docs/config.js` stays empty, so merging to `main` doesn't switch accounts on at GitHub Pages. The live site is https://pokeprice.org/, which Cloudflare builds from `main`. GitHub Pages still publishes `docs/`, but only so that old links work: `docs/theme.js` sends them to the same page on `pokeprice.org`. In Cloudflare, build only the one branch: the `data` branch changes every few minutes, and building it each time would use up the free build allowance.
 
 ### Phase 3 as built
 
@@ -81,7 +81,7 @@ Three sending addresses: `account@` for confirmations and resets, `alerts@` for 
 3. Merge to `main`, because the price check runs from there.
 4. Add these secrets under Settings > Secrets and variables > Actions: `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `RESEND_API_KEY`, `ALERTS_FROM` (`PokePrice <alerts@mail.pokeprice.org>`), `ALERTS_CONTACT` (an address people can write to), `ALERTS_RUN_BY` (the person or business that runs the site, named in every email) and `ALERTS_SITE` (`https://pokeprice.org/`).
 5. Add the variable `ALERTS` with the value `on` in the same place. Removing it stops every alert email.
-6. Once a real test email arrives, add `ALERTS` with the value `on` as a Cloudflare build variable too, and build again. Until then the alert pages say emails aren't switched on, and hide the test email button.
+6. Once a real test email arrives, put `ALERTS=on` in front of the build command in `wrangler.jsonc`. Without it the alert pages say emails aren't switched on, and hide the test email button. If you ever switch alerts off in step 5, take it out again.
 
 Resend's free plan sends 100 emails a day. Past that, emails wait for the next day and are dropped after 23 hours.
 
