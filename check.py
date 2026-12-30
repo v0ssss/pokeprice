@@ -1,4 +1,4 @@
-"""Reads every shop in stores.json, saves prices for the website and sends Discord alerts.
+"""Reads every shop in stores.json and saves the prices for the website.
 
 It only reads public product lists and pages. It never logs in, adds to a cart or buys.
 """
@@ -10,7 +10,6 @@ import requests
 from catalog import RELEASES, SETS, classify, norm
 
 ROOT = pathlib.Path(__file__).parent
-SITE = os.environ.get("SITE", "")
 CONTACT = os.environ.get("CHECKER_CONTACT", "").strip()  # where a shop can write to us
 HEADERS = {"User-Agent": f"PokePrice price checker (+{CONTACT})" if CONTACT else "PokePrice personal checker"}
 REFUSED = "asks not to be checked automatically"
@@ -18,7 +17,6 @@ REFUSED = "asks not to be checked automatically"
 # the owner sets PERMITTED_ONLY to on. The evidence and contacts are kept privately, never here.
 PERMISSIONS = ("authorised", "permitted", "asked", "prohibited", "unknown")
 PERMITTED_ONLY = os.environ.get("PERMITTED_ONLY", "").strip() == "on"
-LABEL = {"in": "In stock", "listed": "Listed, check stock", "preorder": "Pre-order"}
 # limits for one shop. The biggest needs about 6 minutes and 0.5 MB of listings
 LONGEST, MEMORY, MOST = 15 * 60, 2 ** 30, 5_000_000
 
@@ -39,7 +37,7 @@ def get(url, **kw):
 def alone(job, *args):
     """Runs job(*args) in a process of its own, which is stopped if it goes over the limits. Anything a shop sends could hang it or use up
     the memory, and this way only that shop misses out. Answers (what the job said, None) or (None, what went wrong)."""
-    env = {k: v for k, v in os.environ.items() if k not in ("HOOK", "FEEDS")}  # reading a shop never needs these. Its own feed's address comes in args
+    env = {k: v for k, v in os.environ.items() if k != "FEEDS"}  # one shop never needs the others' feed addresses. Its own comes in args
     try:
         p = subprocess.run([sys.executable, __file__, job.__name__], input=json.dumps(args), capture_output=True, text=True, env=env, timeout=LONGEST)
     except subprocess.TimeoutExpired:
@@ -353,79 +351,13 @@ def fetch_category(store):
     return items
 
 
-# Other retailers' products are checked one pasted link at a time. If the shop is in stores.json too, its permission comes from there
-PAGES = {"ebgames.com.au": {"id": "eb-games", "name": "EB Games"}, "bigw.com.au": {"id": "big-w", "name": "Big W"},
-         "kmart.com.au": {"id": "kmart", "name": "Kmart"}, "woolworths.com.au": {"id": "woolworths", "name": "Woolworths"},
-         "davidjones.com": {"id": "david-jones", "name": "David Jones"}, "officeworks.com.au": {"id": "officeworks", "name": "Officeworks"},
-         "toymate.com.au": {"id": "toymate", "name": "Toymate"}, "jbhifi.com.au": {"id": "jb-hi-fi", "name": "JB Hi-Fi"}}
-BLOCKED = {"David Jones"}  # these turn automatic visitors away, so they are left alone
+# what a product feed can say about stock
 STATES = {"instock": "in", "limitedavailability": "in", "onlineonly": "in", "available": "in", "preorder": "preorder",
           "presale": "preorder", "outofstock": "sold", "soldout": "sold", "oos": "sold", "discontinued": "sold", "backorder": "sold"}
 
 
-def page_shop(url, shops):
-    """The shop a pasted link belongs to, or None if we don't check it."""
-    page = PAGES.get(urlsplit(url).netloc.removeprefix("www.")) if url.startswith("https://") else None
-    return page and next((s for s in shops if s.get("id") == page["id"]), page)
-
-
 def state(value):
     return STATES.get(re.sub(r"[^a-z]", "", str(value or "").rsplit("/", 1)[-1].lower()))
-
-
-def walk(node):
-    if isinstance(node, list):
-        for n in node:
-            yield from walk(n)
-    elif isinstance(node, dict):
-        if "Product" in str(node.get("@type")):
-            yield node
-        for n in node.values():
-            yield from walk(n)
-
-
-def read_page(text, url):
-    """(title, price, status, image) from the product details a shop publishes for search engines."""
-    for block in re.findall(r"<script[^>]*application/ld\+json[^>]*>(.*?)</script>", text, re.S):
-        try:
-            found = list(walk(json.loads(block, strict=False)))
-        except ValueError:
-            continue
-        for p in found:
-            offers = p.get("offers") or []
-            for o in offers if isinstance(offers, list) else [offers]:
-                spec = o.get("priceSpecification") or {}
-                spec = spec[0] if isinstance(spec, list) and spec else spec
-                price = o.get("price") or o.get("lowPrice") or (spec.get("price") if isinstance(spec, dict) else None)
-                if price and state(o.get("availability")):
-                    image = p.get("image") or ""
-                    image = image[0] if isinstance(image, list) and image else image
-                    image = image.get("url", "") if isinstance(image, dict) else image
-                    return html.unescape(p.get("name") or url), float(str(price).replace(",", "")), state(o["availability"]), image or ""
-    meta = {}
-    for tag in re.findall(r"<meta\b[^>]*>", text):
-        a = dict(re.findall(r'([\w:-]+)\s*=\s*"([^"]*)"', tag))
-        meta.setdefault((a.get("property") or a.get("name") or a.get("itemprop") or "").lower(), a.get("content", ""))
-    price = meta.get("product:price:amount") or meta.get("og:price:amount") or meta.get("price")
-    status = state(meta.get("product:availability") or meta.get("og:availability") or meta.get("availability"))
-    if price and status:
-        return html.unescape(meta.get("og:title") or url), float(price.replace(",", "")), status, meta.get("og:image", "")
-    raise ValueError("the page doesn't say whether it's in stock")
-
-
-def look(url):
-    """[title, price, status, image] from one product page, or a short reason why not."""
-    try:
-        if not asks(url)["ok"]:
-            raise ValueError(REFUSED)
-        r = get(url)
-        r.raise_for_status()
-        title, price, status, image = read_page(r.text, url)
-        if not 0 < price < 1e6:
-            raise ValueError("the page doesn't show a real price")
-        return [title[:300], price, status, image if isinstance(image, str) else ""]
-    except Exception as e:
-        return reason(e)
 
 
 def attempt(store, said):
@@ -443,93 +375,17 @@ def attempt(store, said):
         return None, reason(e), said
 
 
-# ---------- watch list and alerts ----------
-
-def plain(url):
-    return url.split("?")[0].rstrip("/").replace("://www.", "://")
-
-
-def matches(w, i):
-    term = w["term"]
-    if term.startswith("http"):
-        return term == i["url"] or "variant=" not in term and plain(term) == plain(i["url"])
-    if term.startswith("product:"):
-        return bool(i.get("key")) and i["key"] == term[8:]
-    title = norm(i["title"] + " " + (i.get("name") or ""))
-    return i["kind"] == "sealed" and all(re.search(r"\b" + t, title) for t in re.findall(r"[a-z0-9]+", norm(term)))
-
-
-def watching(watches, i):
-    return any(matches(w, i) and (not w.get("max") or i["price"] <= w["max"]) for w in watches)
-
-
-def change(old, new):
-    """What to tell people about this listing, or None."""
-    if new["status"] == "sold":
-        return None
-    if new["status"] == "listed" and (old is None or old["status"] == "sold"):
-        return "Now listed, check stock"
-    if old is None:
-        return "New listing" if new["status"] == "in" else "New pre-order"
-    if old["status"] != new["status"] and new["status"] != "listed":
-        return "Back in stock" if new["status"] == "in" else "Pre-orders open"
-    if new["price"] < old["price"]:
-        return f"Price drop, was ${old['price']:.2f}"
-    if new["price"] > old["price"]:
-        return f"Price up, was ${old['price']:.2f}"
-    return None
-
-
-def send(hook, text, embeds=()):
-    for _ in range(4):
-        try:
-            r = requests.post(hook, timeout=15, json={"content": text[:1900], "embeds": list(embeds),
-                              "allowed_mentions": {"parse": []}})  # an @everyone in a shop's title pings nobody
-        except requests.RequestException as e:
-            print("Discord:", type(e).__name__)  # never print the address itself
-            return False
-        if r.status_code == 429:
-            time.sleep(float(r.headers.get("Retry-After") or 2) + 0.5)
-            continue
-        if not r.ok:
-            print("Discord said", r.status_code)
-        return r.ok
-    return False
-
-
-def send_alerts(hook, alerts):
-    first = {"Back in stock": 0, "New listing": 1, "Now listed, check stock": 2, "Pre-orders open": 3, "New pre-order": 3}
-    alerts.sort(key=lambda a: (first.get(a[0], 4), a[1]["price"]))
-    ok = True
-    for n in range(0, min(len(alerts), 30), 10):
-        batch = alerts[n:n + 10]
-        embeds = [{"title": i["title"][:250], "url": i["url"], "description": f"**{what}**\n${i['price']:.2f} at {i['store']}",
-                   "color": 0x127A48 if i["status"] == "in" else 0xE0A100,
-                   **({"thumbnail": {"url": i["image"]}} if str(i.get("image")).startswith("https://") else {})} for what, i in batch]
-        # the first line is what shows in the phone notification
-        what, i = batch[0]
-        text = f"**{what}**: {i['name'] or i['title']}, ${i['price']:.2f} at {i['store']}" + (f" (+{len(batch) - 1} more)" if len(batch) > 1 else "")
-        ok = send(hook, text, embeds) and ok
-        time.sleep(1)
-    if len(alerts) > 30:
-        send(hook, f"…and {len(alerts) - 30} more changes. See {SITE or 'the site'}")
-    return ok
-
-
 # ---------- one full check ----------
 
 def main():
-    hook = os.environ.get("HOOK", "").strip()
     force = os.environ.get("FULL") == "yes"  # "Run workflow" checks everything
     data = read("docs/data.json", {"items": [], "stores": {}})
-    history, watches, shops = read("docs/history.json", {}), read("watches.json", []), read("stores.json", [])
+    history, shops = read("docs/history.json", {}), read("stores.json", [])
     health, now = data.get("stores", {}), int(time.time())
     feeds = dict(line.split(None, 1) for line in os.environ.get("FEEDS", "").splitlines() if len(line.split(None, 1)) == 2)
 
-    # the shops we read, and the ones behind pasted links. The log is public, so it only says how many
-    pasted = [page_shop(w["term"], shops) for w in watches]
-    everyone = {s["name"]: s for s in [*pasted, *shops] if s and s["name"] not in BLOCKED}.values()
-    print(sum(not allowed(s) for s in everyone), "of", len(everyone), "shops", "are" if PERMITTED_ONLY else "would be", "left out, because no permission is recorded")
+    # the log is public, so it only says how many
+    print(sum(not allowed(s) for s in shops), "of", len(shops), "shops", "are" if PERMITTED_ONLY else "would be", "left out, because no permission is recorded")
     if PERMITTED_ONLY:
         shops = [s for s in shops if allowed(s)]
         if not shops:
@@ -537,8 +393,6 @@ def main():
     before = {}
     for i in data["items"]:
         c = classify(i["title"])  # again each time, so better matching rules reach every shop straight away
-        if c is None and i.get("page"):
-            c = {}
         if c is not None:
             before[i["url"]] = {**i, **c}
 
@@ -554,17 +408,7 @@ def main():
         answer, trouble = alone(attempt, {**s, "feed": feeds.get(s.get("id"), "").strip()} if "feed" in s else s, said if fresh else None)
         return s, *(answer or (None, trouble, said))
 
-    items, alerts = {}, []
-
-    def compare(new, baseline):
-        for url, i in new.items():
-            o = before.get(url)
-            i["since"] = o["since"] if o and o.get("since") and o["status"] == i["status"] else (now if not baseline else 0)
-            what = None if baseline else change(o, i)
-            if what and watching(watches, i):
-                alerts.append((what, i))
-        items.update(new)
-
+    items = {}
     todo = [s for s in shops if due(s)]
     with ThreadPoolExecutor(24) as pool:  # different shops at once, one gentle request at a time to each
         for s, new, error, said in pool.map(visit, todo):
@@ -573,43 +417,18 @@ def main():
                 health[name] = {**h, "ok": False, "error": error, "at": now, "asks": said}
                 print("FAILED", name, "-", error)
             else:
-                # the first successful look at a shop sets a starting point, without alerts
                 new, pages = new
-                compare(new, "last_ok" not in h)
+                for url, i in new.items():  # when its status last changed. The first look at a shop is only a starting point
+                    o = before.get(url)
+                    i["since"] = o["since"] if o and o.get("since") and o["status"] == i["status"] else now if "last_ok" in h else 0
+                items.update(new)
                 health[name] = {"ok": True, "at": now, "last_ok": now, "pages": pages, "asks": said}
                 print("ok", name, len(new))
     names = {s["name"]: s.get("id", "") for s in shops}
     done = {s["name"] for s in todo if health[s["name"]]["ok"]}
     refused = {n for n in names if health.get(n, {}).get("error") == REFUSED}
     # shops that failed or weren't due keep their last known prices. Ones that ask to be left alone are taken off the site.
-    items.update({u: i for u, i in before.items() if i["store"] in names.keys() - done - refused and not i.get("page")})
-
-    links, known = {}, {plain(u) for u in items}
-    for w in watches:
-        url = w["term"]
-        shop = page_shop(url, shops)
-        if not shop or plain(url) in known:
-            continue
-        if PERMITTED_ONLY and not allowed(shop):
-            links[url] = f"{shop['name']} isn't checked at the moment"
-            continue
-        shop = shop["name"]
-        if shop in BLOCKED:
-            links[url] = f"{shop} blocks automatic checks"
-            continue
-        page, trouble = alone(look, url)
-        if isinstance(page, list):
-            title, price, status, image = page
-            c = classify(title) or dict(kind="sealed", type="Other", set="", lang="English", key="", name="")
-            if status == "in":
-                status = status_of(True, title, "", c["set"])
-            compare({url: {"url": url, "store": shop, "title": title, "price": price, "image": image, "status": status, "page": True, **c}}, False)
-            links[url] = "ok"
-        else:
-            links[url] = page or trouble
-            if url in before:
-                items[url] = {**before[url], "stale": True}
-        time.sleep(5)
+    items.update({u: i for u, i in before.items() if i["store"] in names.keys() - done - refused})
 
     # cheapest price each product has been in stock for, kept only when it changes
     best = {}
@@ -625,31 +444,11 @@ def main():
             h.append([today, price])
         del h[:-90]
 
-    # tell people a new watch is working, and what's already available
-    told = data.get("told", [])
-    discord = data.get("discord", "")
-    if not hook:
-        discord = "missing"
-    else:
-        lines = []
-        for w in watches:
-            if w["term"] in told:
-                continue
-            have = sorted((i for i in items.values() if i["status"] != "sold" and watching([w], i)), key=lambda i: i["price"])
-            lines.append(f"👀 **{w['label']}**: " + (f"{LABEL[have[0]['status']].lower()} from ${have[0]['price']:.2f} at {have[0]['store']} <{have[0]['url']}>" if have else "nothing available yet" if links.get(w["term"], "ok") == "ok" else f"can't be tracked, {links[w['term']]}"))
-        results = [send(hook, "**Now watching**\n" + "\n".join(lines[n:n + 8])) for n in range(0, len(lines), 8)]
-        if all(results):
-            told = [w["term"] for w in watches]
-        if alerts:
-            results.append(send_alerts(hook, alerts))
-        if results:
-            discord = "ok" if all(results) else "failed"
-
-    out = {"checked": now, "discord": discord, "told": told, "links": links, "sets": list(SETS), "stores": {k: {**v, "id": names[k]} for k, v in health.items() if k in names}}
+    out = {"checked": now, "sets": list(SETS), "stores": {k: {**v, "id": names[k]} for k, v in health.items() if k in names}}
     body = ",\n".join(json.dumps(i, ensure_ascii=False, separators=(",", ":")) for i in sorted(items.values(), key=lambda i: i["url"]))
     (ROOT / "docs/data.json").write_text(json.dumps(out, ensure_ascii=False)[:-1] + ', "items": [\n' + body + "\n]}\n", encoding="utf8", errors="replace")
     (ROOT / "docs/history.json").write_text("{" + ",\n".join(f"{json.dumps(k, ensure_ascii=False)}:{json.dumps(v)}" for k, v in sorted(history.items())) + "}\n", encoding="utf8", errors="replace")
-    print(len(items), "listings,", len(alerts), "alerts, Discord", discord)
+    print(len(items), "listings")
 
 
 if __name__ == "__main__":
@@ -657,6 +456,6 @@ if __name__ == "__main__":
         if sys.platform == "linux":  # where GitHub runs this. Other systems don't all have this limit
             import resource
             resource.setrlimit(resource.RLIMIT_AS, (MEMORY, MEMORY))
-        print(json.dumps({"attempt": attempt, "look": look}[sys.argv[1]](*json.load(sys.stdin)), allow_nan=False))
+        print(json.dumps({"attempt": attempt}[sys.argv[1]](*json.load(sys.stdin)), allow_nan=False))
     else:
         main()

@@ -20,7 +20,6 @@ The same booster box can be sold by dozens of shops, each with its own price, st
 - **Accounts.** Optional, and only needed to keep a watchlist. Searching and comparing never need one.
 - **Email alerts.** For price drops, target prices, restocks and pre-orders on what you watch, with a daily or weekly summary if you want one.
 - **Second-hand links.** The same search on eBay and Facebook Marketplace.
-- **Discord alerts.** The site's owner keeps one shared watch list, and Discord gets a message when a product on it is restocked, opens for pre-order or changes price.
 - **Light and dark themes.** Auto is light from 7 am to 7 pm. The switch is at the top of every page.
 
 It covers sealed products such as booster boxes, Elite Trainer Boxes, tins and collection boxes, plus accessories. It doesn't cover single cards.
@@ -33,7 +32,6 @@ flowchart LR
   B --> C[catalog.py matches the same product]
   C --> D[(data branch)]
   D --> E[Website]
-  C --> F[Discord alerts]
 ```
 
 1. GitHub Actions runs a check about every 15 minutes. Most shops are read about every 30 minutes, and very large ones about every 90. The checker follows each shop's `robots.txt`, reads it again once a day, and leaves out any shop that asks not to be read.
@@ -54,12 +52,11 @@ Built with Python, plain HTML, CSS and JavaScript, GitHub Actions and Cloudflare
 
 | File | What it does |
 |---|---|
-| `check.py` | Reads the shops, saves prices and sends alerts |
+| `check.py` | Reads the shops and saves the prices |
 | `catalog.py` | Works out set, type and language, and matches products |
 | `test_check.py` | Tests that the checker follows each shop's rules and copes with shops that misbehave, without contacting any |
 | `requirements.txt` | The exact versions of what the checker needs |
 | `stores.json` | The shops to check, with an id and a permission for each |
-| `watches.json` | The watch list |
 | `docs/index.html` | The website's page |
 | `docs/app.js` | Home, Browse, Compare and the product pages |
 | `docs/data.js` | Matching, search, filters and price history |
@@ -112,7 +109,7 @@ pip install -r requirements.txt
 python3 check.py
 ```
 
-It updates the files in `docs/`. No Discord messages are sent unless you set a webhook.
+It writes `data.json` and `history.json` in `docs/`. Don't commit them.
 
 ## Looking after it
 
@@ -146,7 +143,7 @@ This file is public. Keep the evidence, contacts and anything a shop wrote to yo
 <details>
 <summary><b>Read only shops that have given permission</b></summary>
 
-Every check prints how many shops would be left out. To leave them out, add a repository variable named `PERMITTED_ONLY` with the value `on`, under **Settings > Secrets and variables > Actions > Variables**. From the next check, only shops marked `authorised` or `permitted` are read, and the others' listings come off the site. That includes product links in the watch list. If no shop is marked, the check stops instead of emptying the site.
+Every check prints how many shops would be left out. To leave them out, add a repository variable named `PERMITTED_ONLY` with the value `on`, under **Settings > Secrets and variables > Actions > Variables**. From the next check, only shops marked `authorised` or `permitted` are read, and the others' listings come off the site. If no shop is marked, the check stops instead of emptying the site.
 
 </details>
 
@@ -154,26 +151,6 @@ Every check prints how many shops would be left out. To leave them out, add a re
 <summary><b>Add a set</b></summary>
 
 Add new sets and their release dates to `catalog.py`.
-
-</details>
-
-<details>
-<summary><b>Change the watch list</b></summary>
-
-Edit `watches.json`. The `term` can be a product link or search words, and `max` is an optional price limit:
-
-```json
-{"term": "chaos rising booster bundle", "label": "Chaos Rising Booster Bundle", "max": 45}
-```
-
-This file is public, like the rest of the repository.
-
-</details>
-
-<details>
-<summary><b>Turn on Discord alerts</b></summary>
-
-Add your webhook address as a repository secret named `DISCORD_WEBHOOK`, under **Settings > Secrets and variables > Actions**. Never commit the address itself.
 
 </details>
 

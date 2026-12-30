@@ -22,7 +22,7 @@ export function finder(groups) {
 export function plan(person, {find, stores, past, checked}, now, {hold = true} = {}) {
   const s = settingsOf(person), items = [], hits = [], seen = {};
   const checkedAt = i => stores[i.store]?.last_ok || checked;
-  const recent = i => !i.stale && now / 1000 - checkedAt(i) < 6 * 3600; // a shop that hasn't answered for hours isn't news
+  const recent = i => now / 1000 - checkedAt(i) < 6 * 3600; // a shop that hasn't answered for hours isn't news
   // "At most one email a day" about prices. Until then prices aren't looked at, so the next email covers the whole day.
   const daily = hold && s.frequency === 'daily', today = ms => ms && now - ms < 24 * HOUR;
   let prices = false;

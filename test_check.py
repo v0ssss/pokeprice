@@ -45,20 +45,14 @@ class ShopList(unittest.TestCase):
         for part in ("id", "name"):
             self.assertEqual(len({s[part] for s in self.shops}), len(self.shops), part)
 
-    def test_pasted_links_use_the_same_ids(self):
-        names = {s["id"]: s["name"] for s in self.shops}
-        for page in check.PAGES.values():
-            self.assertEqual(names.get(page["id"], page["name"]), page["name"])
-            self.assertEqual(page["id"] in names, page["name"] in names.values())
-
     def test_permissions_are_spelt_right(self):
-        for s in [*self.shops, *check.PAGES.values()]:
+        for s in self.shops:
             self.assertIn(s.get("permission", "unknown"), check.PERMISSIONS, s["name"])
         self.assertEqual([p for p in (*check.PERMISSIONS, None, "Permitted ") if check.allowed({"permission": p})], ["authorised", "permitted"])
         self.assertFalse(check.allowed({}))
 
     def test_shops_the_owner_took_out_stay_out(self):
-        read = {urlsplit(s["url"]).netloc.removeprefix("www.") for s in self.shops} | set(check.PAGES)
+        read = {urlsplit(s["url"]).netloc.removeprefix("www.") for s in self.shops}
         self.assertFalse(read & {"kollecter.com.au", "toysrus.com.au", "target.com.au"})
 
 
@@ -106,18 +100,11 @@ Pokemon 151 Blister
             with mock.patch.object(check, "get", side_effect=trouble):
                 self.assertNotIn("private", check.attempt(self.store, None)[1])
         self.assertNotIn("private", self.read("", 403)[1])
-        with mock.patch.dict(os.environ, {"FEEDS": "toy-shop " + self.store["feed"], "HOOK": "x"}), mock.patch.object(check.subprocess, "run") as run:
+        with mock.patch.dict(os.environ, {"FEEDS": "toy-shop " + self.store["feed"]}), mock.patch.object(check.subprocess, "run") as run:
             run.return_value.returncode, run.return_value.stdout = 0, "[]"
             check.alone(check.attempt, self.store, None)
-        self.assertFalse({"FEEDS", "HOOK"} & set(run.call_args.kwargs["env"]))
+        self.assertNotIn("FEEDS", run.call_args.kwargs["env"])
         self.assertNotIn("private", str(run.call_args.args))  # other programs can see these
-
-
-class Discord(unittest.TestCase):
-    def test_a_title_pings_nobody(self):
-        with mock.patch.object(check.requests, "post") as post:
-            check.send("hook", "@everyone")
-        self.assertEqual(post.call_args.kwargs["json"]["allowed_mentions"], {"parse": []})
 
 
 class WholeCheck(unittest.TestCase):
@@ -164,20 +151,19 @@ class WholeCheck(unittest.TestCase):
 
     def allow(self, **permissions):
         self.save("stores.json", [{"id": h[:-3], "name": h, "url": f"https://{h}", **({"permission": permissions[h[:-3]]} if h[:-3] in permissions else {})} for h in self.shops])
-        self.save("watches.json", [{"term": "https://www.kmart.com.au/product/pokemon-151-tin", "label": "Tin"}])
 
     def test_the_permission_switch(self):
         self.allow(open="permitted", slow="asked", broken="authorised")
         data = self.run_once()
-        self.assertIn("3 of 5 shops would be left out", self.log)  # slow, shut and the pasted link's shop
+        self.assertIn("2 of 4 shops would be left out", self.log)  # slow and shut
         self.assertEqual({n: s["id"] for n, s in data["stores"].items()}, {h: h[:-3] for h in self.shops})
-        self.assertTrue([u for u in self.asked if "slow.au" in u] and [u for u in self.asked if "kmart" in u])  # off: everything is read as before
+        self.assertTrue([u for u in self.asked if "slow.au" in u])  # off: everything is read as before
 
         for h in data["stores"].values():
             h["at"] = 1  # everything is due again
         self.save("docs/data.json", data)
         data = self.run_once(PERMITTED_ONLY=True)
-        self.assertIn("3 of 5 shops are left out", self.log)
+        self.assertIn("2 of 4 shops are left out", self.log)
         self.assertEqual({urlsplit(u).netloc for u in self.asked}, {"open.au", "broken.au"})  # not even robots.txt anywhere else
         self.assertEqual({i["store"] for i in data["items"]}, {"open.au", "broken.au"})
         self.assertEqual(set(data["stores"]), {"open.au", "broken.au"})

@@ -5,10 +5,10 @@ on:
   workflow_dispatch:
     inputs:
       full: {description: "Check every shop now, even if it was just checked", type: choice, options: ["yes", "no"], default: "yes"}
-  # also check straight away when the watch list, shops or code change
+  # also check straight away when the shops or code change
   push:
     branches: [main]
-    paths: [watches.json, stores.json, check.py, catalog.py, requirements.txt, .github/workflows/prices.yml]
+    paths: [stores.json, check.py, catalog.py, requirements.txt, .github/workflows/prices.yml]
 permissions: {}  # each job asks for only what it needs
 jobs:
   # waits until 15 minutes after this run began, then starts the next one
@@ -39,7 +39,7 @@ jobs:
     permissions: {contents: write}  # only the saving part of prices.yml uses it
     uses: ./.github/workflows/prices.yml
     with: {full: "${{ inputs.full }}"}
-    secrets: {DISCORD_WEBHOOK: "${{ secrets.DISCORD_WEBHOOK }}", FEEDS: "${{ secrets.FEEDS }}"}
+    secrets: {FEEDS: "${{ secrets.FEEDS }}"}
   # Emails people about what they watch. It runs on its own after the prices are saved, so trouble here can't touch them.
   # Off until the repository variable ALERTS is "on". Everything else it needs is a secret, because these logs are public.
   alerts:
