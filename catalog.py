@@ -49,18 +49,20 @@ SET_RE = {k: re.compile(v if v.startswith("\\b") else r"\b(?:" + v + ")") for k,
 RELEASES = {"Flowing Fists": date(2027, 2, 5)}
 JAPANESE = set(list(SETS)[list(SETS).index("Mega Dream ex"):list(SETS).index("XY Evolutions")]) - {"Terastal Gathering"}
 
-GRADED = re.compile(r"\b(?:psa|bgs|cgc|ark|ace grading|tag)\b.{0,14}\b\d{1,2}\b|\bpsa ?\d{0,2}\b|^(?:19|20)\d\d pokemon .*\btcg \d", re.I)
+GRADED = re.compile(r"\b(?:psa|bgs|cgc|ark|ace grading|tag)\b.{0,14}\b\d{1,2}\b|\bpsa ?\d{0,2}\b|^(?:19|20)\d\d pokemon .*\btcg \d|\bcgc auth", re.I)
 SINGLE = re.compile(r"\b[a-z]{0,3}\d{1,4} ?/ ?[a-z]{0,3}\d{2,3}\b(?!/)|#\d{3}\b.*gem pack|\bpcg ?\d|\bholo rare\b|\((?:nm|lp|mp|hp|dmg)\)|near mint|(?:lightly|moderately|heavily) played|damaged\b"
                     r"|\b(?:svp?|swsh|mep?|sm|xy)[ -]?\d{2,3}\b.*(?:promo|holo)|black star|\[ *(?:[a-z]+ )?\d{2,3} *\]|\[pr\]"
                     r"|\b(?:art|super|secret|hyper|double|ultra|illustration|attack|gold) rare\b|\breverse holo|\bholofoil\b|\bsingle cards?\b|\bsingles\b|^\d{1,3} ?/", re.I)
 # not products at all
 JUNK = re.compile(r"(?:box|pack|case) opening|one piece|yu-?gi-?oh|magic: ?the|lorcana|digimon|gundam|dragon ?ball|weiss|riftbound|star wars|\bbreak(?:s|er)?\b(?!point)(?!.*(?:booster|blister|elite))|event ticket|\bticket\b|tournament(?! collection)|pre-?release.*(?:event|entry)|\bentry\b"
-                  r"|gift ?card|custom stickers?|grading (?:service|submission)|\bdeposit\b", re.I)
+                  r"|gift ?card|custom stickers?|grading (?:service|submission)|\bdeposit\b"
+                  # other games, which some shops list as "Pokemon ..."
+                  r"|\bmarvel\b|strixhaven|ninja turtles|commander deck|jumpstart|\b(?:play|collector) booster\b|haikyu", re.I)
 # only new, sealed products: not a card that came out of one, an empty box, or stock the shop says is opened or damaged
 LEFTOVER = [re.compile(p, f) for p, f in (
     (r"\bempty\b|\bno (?:booster )?packs\b|\bwithout (?:booster )?packs\b", re.I),
     (r"(?<!un)(?<!un-)\bopened\b|\bunsealed\b", re.I),
-    (r"(?<!no )(?<!without )\bdamaged?\b(?!-?free| counter)|(?<!no )\bdefect(?:s|ed|ive)?\b|\bflaws\b|\b(?:small|minor|slight) (?:tear|rip|dent)s?\b|\btear (?:in|on)\b|\b(?:dented|torn|ripped|crushed)\b", re.I),
+    (r"(?<!no )(?<!without )\bdamaged?\b(?!-?free| counter)|(?<!no )\bdefect(?:s|ed|ive)?\b|\bflaws\b|\b(?:small|minor|slight) (?:tear|rip|dent)s?\b|\btear (?:in|on)\b|\b(?:dented|dinged|torn|ripped|crushed)\b", re.I),
     # a code card on its own, not a box that comes with one
     (r"^(?!.*(?:with|includ\w*|incl\.?|plus|and|&|\+)[^()]*\bcodes?\b).*(?:\bcode cards?\b|\b(?:ptcg[ol]|tcg (?:live|online)) codes?\b)", re.I),
     # a promo card with its own number, or named after the box it came in: "ETB Promo", "UPC Night Promo Set"
@@ -70,11 +72,12 @@ LEFTOVER = [re.compile(p, f) for p, f in (
 )]
 ACCESSORY = re.compile(r"binder(?! collection)|portfolio|\bsleeves?\b|play ?mats?\b|deck box|deck protector|\bplush|squishmallow|funko|pop! |vinyl|\bmug\b|acrylic|protectors?\b|semi rigid|top ?loader|\bglass\b|candle"
                        r"|nanoblock|model kit|figures?\b(?! (?:premium |ex )?(?:collection|box|set))|re-?ment|langbowang|4d build|artfx|magnetic|key ?(?:chain|ring)|\bcharm\b|backpack|\bbag\b|\bcups?\b|\bdice\b"
-                       r"|mystery|card holder|\bcase only|display case|go plus|t-?shirt|hoodie|\bcap\b|\bsocks\b|lamp|clock|puzzle|\btoy\b|stationery|\bpen\b|notebook|sunny & sandy|mascot|pin badge|blind box|karuta|old maid|jigsaw|\bbook\b|nintendo|steelbook|\bswitch\b|game ?boy|\(n64|storage box|\bpouch\b(?!.*tcg)|hair ?band|album|display frame", re.I)
+                       r"|mystery|card holder|\bcase only|display case|go plus|t-?shirt|hoodie|\bcap\b|\bsocks\b|lamp|clock|puzzle|\btoy\b|stationery|\bpen\b|notebook|sunny & sandy|mascot|pin badge|blind box|karuta|old maid|jigsaw|\bbook\b|nintendo|steelbook|\bswitch\b|game ?boy|\(n64|storage box|\bpouch\b(?!.*tcg)|hair ?band|album|display frame"
+                       r"|\bultra ?pro\b|desacne|palms off|(?:pencil|carry|travel|storage) case|(?:graded|\blpg|hinged) card case|figurines\b|\bdvd\b|\b3ds\b", re.I)
 
 BOX = r"booster (?:display )?box|booster display|display box|booster (?:36|30|20) ?packs"
 TYPES = [  # order matters
-    ("Case / multi-buy", r"\bcase\b|sealed display|booster bundle display|\bset of \d|\bart ?set\b|artwork pack set|\bset of \d|both (?:versions|decks)|complete set|box bundle|loose pack|pack bundle set|display of (?:6|10)"),
+    ("Case / multi-buy", r"(?<!on the )\bcase\b(?! file)|sealed display|booster bundle display|\bset of \d|\bart ?set\b|artwork pack set|\bset of \d|both (?:versions|decks)|complete set|box bundle|loose pack|pack bundle set|display of (?:6|10)"),
     ("Pokémon Center ETB", r"(?:pokemon cent(?:er|re)|\bpc\b).*elite trainer box|elite trainer box.*pokemon cent(?:er|re)"),
     ("Elite Trainer Box", r"elite trainer box"),
     ("Booster Bundle", r"booster bundle"),
@@ -86,7 +89,7 @@ TYPES = [  # order matters
     ("Blister", r"blister|check ?lane|\b3 (?:booster )?packs? (?:&|and|with) .*\bpromo\b"),
     ("Sleeved Pack", r"sleeved booster"),
     ("Deck", r"\bdecks?\b(?! box)|trainers? toolkit"),
-    ("Collection Box", r"collection|\bchest\b|\bex box\b|\bv(?:max|star)? box\b|gift box|surprise box|special box|hanger box|deluxe|briefcase|calendar|\bstacking\b"),
+    ("Collection Box", r"collection|\bchest\b|\bex box\b|\bv(?:max|star)? box\b|gift box|surprise box|special box|hanger box|deluxe|briefcase|case file|calendar|\bstacking\b"),
     ("Booster Box", r"slim (?:pack )?box"),
     ("Booster Pack", r"booster|\bpacks?\b"),
     ("Collection Box", r"\bbox\b"),

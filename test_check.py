@@ -79,7 +79,7 @@ class Matching(unittest.TestCase):
         self.types(None, "Greninja Celebrations ETB Promo SWSH144 Sealed", "Team Rocket's Wobbuffet (203) - Destined Rivals Elite Trainer Box Promo", "30th Celebration Day UPC Promo Set: Pikachu ex 107 & Espeon ex 108",
                    "Pikachu ex (Night) | 30th Celebration UPC Promo (English)", "Umbreon ex 110 MEP 30th Anniversary UPC Promo Sealed", "Mythical Collection Promo Keldeo XY118 LP",  # promo cards
                    "Pokemon - EMPTY Elite Trainer Box (Assorted)", "Empty Pokeball Tin - no packs", "Pokemon 151 Booster Bundle Code Card", "50x Prismatic Evolutions PTCGL Codes",  # empty boxes and code cards
-                   "30th Celebration Elite Trainer Box (ETB) (Cosmetic damage)", "Destined Rivals Elite Trainer Box *Minor Defect*", "Prismatic Evolutions Super Premium Collection *Defected Box*", "Destined Rivals ETB (with flaws)",
+                   "30th Celebration Elite Trainer Box (ETB) (Cosmetic damage)", "Destined Rivals Elite Trainer Box *Minor Defect*", "Prismatic Evolutions Super Premium Collection *Defected Box*", "Destined Rivals ETB (with flaws)", "Stellar Crown Booster Box - Dinged Corner",
                    "151 Booster Box [JP] [SMALL TEAR IN THE PLASTIC]", "151 Booster Bundle Display - Opened Box", "Pikachu World Collection 2000 (Unsealed)", "Meowth VMAX Special Collection (Box MP)",  # damaged or opened
                    "Vibrava Gem Pack Vol 5 10 07 NM", "Gengar #307 Pokemon Chinese Gem Pack 3", "Sylveon - 0915/15 - Chinese Gem Pack 2")  # single cards
 
@@ -90,6 +90,19 @@ class Matching(unittest.TestCase):
         self.types("Booster Pack", "Pokemon TCG YU NAGABA Promo Pack Eevee's card Japanese")
         self.types("Booster Box", "Mega Symphonia Booster Box (no shrink) - Japanese")
         self.types("Collection Box", "Pokemon Trading Card Game Iono Premium Tournament Collection")  # "trading" has "ding" in it
+
+    def test_leaves_out_other_games(self):
+        self.types(None, "Pokemon Marvel Super Heroes Commander Deck Avengers Assemble", "Pokemon Secrets of Strixhaven Lorehold Prerelease Pack", "Pokemon Teenage Mutant Ninja Turtles Play Booster Display", "TOMY Haikyu VOBACA BREAK Vol 2 English TCG - SINGLE Booster Pack")
+        self.assertIsNone(catalog.classify("Pokemon Glorious Victors Booster Box [1st Edition]", "https://cardtradersaustralia.com.au/products/pokemon-glorious-victors-booster-box-1st-edition?variant=1"))
+        self.types("Deck", "Pokemon Rival Battle Deck Marnie")
+        self.types("Booster Box", "Pokemon Sword & Shield Base Set Booster Box", "Alter Genesis Booster Box (Sealed)")
+
+    def test_accessories_arent_sealed_products(self):
+        self.types("Accessories & merch", "Ultra Pro - First Partner Pack Accessory Bundle", "Desacne Premium Booster Box Collectible Hard Stack 2 Pack", "Ultra Pro Black Showcase Vault - Graded Slab Storage & Travel Case", "Pokemon - Panels Pencil Case",
+                   "LPG Card Case 3200 Count (White)", "Pikachu Villain Figurines - Box (Set of 7)", "3DS Pok\u00e9mon Y in box Tested AUS PAL")
+        self.types("Ultra / Super Premium", "Mega Charizard X ex Ultra-Premium Collection (UPC) with Acrylic Case")
+        self.types("Collection Box", "Detective Pikachu - Charizard GX Case File", "Pokemon TCG Detective Pikachu On The Case Figure Collection")  # called a case, but one box
+        self.types(self.CASE, "Lumiose City Mini Tin Case", "Chaos Rising Sleeved Booster Case (Sealed)")
 
     def test_one_page_can_sell_a_box_and_a_pack(self):
         self.types("Booster Pack", "Pokemon TCG Inferno X Booster Box M2 Japanese Booster Pack", "Cyber Judge Booster Box (Japanese SV5M) (Booster pack)", "Fusion Strike Booster Box or Single Booster Pack (Booster Pack)", "Japanese Super Electric Breaker sv8  Pack from a Booster Box")
@@ -116,7 +129,8 @@ class Matching(unittest.TestCase):
         self.assertEqual(set(fixes), {"wrong", "names", "split"})
         for link, title in fixes["wrong"].items():
             self.assertRegex(link, r"^https://[\w.-]+/\S+$")
-            self.assertTrue(title is None or catalog.work_out(title)["key"], title)  # what it's corrected to has to be a product
+            c = title and catalog.work_out(title)
+            self.assertTrue(title is None or c["key"] or c["kind"] == "accessory", title)  # what it's corrected to has to be a product
         kinds = {n for n, _ in catalog.TYPES}
         for key in [*fixes["names"], *(s["product"] for s in fixes["split"])]:
             lang, kind, rest = key.split("|", 2)

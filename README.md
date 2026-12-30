@@ -22,7 +22,7 @@ The same booster box can be sold by dozens of shops, each with its own price, st
 - **Second-hand links.** The same search on eBay and Facebook Marketplace.
 - **Light and dark themes.** Auto is light from 7 am to 7 pm. The switch is at the top of every page.
 
-It covers sealed products such as booster boxes, Elite Trainer Boxes, tins and collection boxes, plus accessories. It doesn't cover single cards, and leaves out promo cards on their own, code cards, empty boxes, and stock a shop says is opened or damaged.
+It covers sealed products such as booster boxes, Elite Trainer Boxes, tins and collection boxes, plus accessories. It doesn't cover single cards or other card games, and leaves out promo cards on their own, code cards, empty boxes, and stock a shop says is opened or damaged.
 
 Several of the same thing sold together, such as a 5-pack of Elite Trainer Boxes, go under **Case / multi-buy**, so their price isn't compared with one. A 36-pack booster box and a 6-pack bundle are ordinary products.
 
