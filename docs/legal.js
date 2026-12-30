@@ -43,7 +43,7 @@ export function privacy() {
         'Resend sends our emails and keeps copies in the United States for 30 days.', 'GitHub, in the United States, runs the program that works out who to email. Your email address and watchlist pass through it.', 'Cloudflare delivers the site from computers around the world, and adds each page view and shop click to the totals.'),
       p('We don’t give your details to shops or anyone else, unless the law makes us.')),
     part('Kept in your browser',
-      p('Your browser remembers your login, whether you chose light or dark, and for up to a day the item and shop you were about to watch before you logged in. We don’t set cookies.')),
+      p('Your browser remembers your login, whether you chose light or dark, and for up to a day the item and shop you were about to watch before you logged in. If the site doesn’t start, it also counts how many times it has tried again, until it starts or you close the tab. We don’t set cookies.')),
     part('Seeing, changing and deleting your details',
       p('In Settings you can change your name, email and password, and download your watchlist. To see or correct anything else, write to us. We’ll answer within 30 days.'),
       p('We keep your details until you delete your account. Delete account, in Settings, removes your login, watchlist, settings and alert history from our database straight away. Copies of emails already sent, and any security logs and backups kept by the companies above, are cleared on their own schedules.')),

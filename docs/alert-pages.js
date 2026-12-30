@@ -71,8 +71,8 @@ function choices(g, item, done) {
 const state = w => !w ? null : w.alert ? `On now: ${says(w).toLowerCase()}.` : w.hit_at && w.target ? `We emailed you on ${dayOf(w.hit_at)}, when it reached ${money(Number(w.target))}, so this alert is off. Save it again to hear about the next time.`
   : ['Watching with your ', h('a', {href: '/alerts'}, 'general alert settings'), '. Choose something here to use that instead.'];
 
-// on the product page
-export function panel(g, item) {
+// On the product page. In one column it's a single line until it's tapped, and saving folds it away again. `open` remembers that.
+export function panel(g, item, open = {}) {
   const single = () => account.watches.some(w => w.kind === 'product' && w.term === g.key && w.shop_id);
   const box = h('section', {class: 'panel col g20 w8 when'}), key = () => { const w = account.find('product', g.key); return JSON.stringify([account.user?.id, single(), w?.id, w?.alert, w?.target, w?.percent, w?.count_preorders, w?.hit_at, account.settings]); };
   let drawn;
@@ -80,8 +80,11 @@ export function panel(g, item) {
     if (!again && (drawn === key() || drawn && box.contains(document.activeElement))) return; // leave a half-filled form alone
     drawn = key();
     const w = account.find('product', g.key), now = state(w);
-    put(box, h('div', {class: 'col g8'}, h('h2', {class: 'sub2', tabindex: -1}, 'Email me when'), now && h('p', {class: 'mut sm'}, now),
-      single() && h('p', {class: 'mut sm'}, 'This is for all shops. Change an alert for one shop on ', h('a', {href: '/watchlist'}, 'your watchlist'), '.')), ...choices(g, item, () => { box.sync(true); box.querySelector('h2').focus({preventScroll: true}); }));
+    const line = h('button', {type: 'button', 'aria-expanded': String(Boolean(open.alert)), 'aria-controls': 'when-form', onclick: () => fold(!open.alert)}, h('span', null, 'Email me when'), h('span', {class: 'mut sm'}, w?.alert ? says(w) : w ? 'My general settings' : 'Choose an alert'));
+    const fold = on => { open.alert = on; box.classList.toggle('open', on); line.setAttribute('aria-expanded', on); };
+    fold(Boolean(open.alert));
+    put(box, h('h2', {class: 'line'}, line), h('div', {class: 'col g20', id: 'when-form'}, h('div', {class: 'col g8'}, h('h2', {class: 'sub2', tabindex: -1}, 'Email me when'), now && h('p', {class: 'mut sm'}, now),
+      single() && h('p', {class: 'mut sm'}, 'This is for all shops. Change an alert for one shop on ', h('a', {href: '/watchlist'}, 'your watchlist'), '.')), ...choices(g, item, () => { open.alert = false; box.sync(true); [...box.querySelectorAll('h2 button, h2.sub2')].find(e => e.offsetParent)?.focus({preventScroll: true}); })));
   };
   box.sync();
   return box;

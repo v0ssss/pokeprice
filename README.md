@@ -16,7 +16,8 @@ The same booster box can be sold by dozens of shops, each with its own price, st
 - **Filters.** Language (English, Japanese, Chinese, Korean), availability, product type, set, shop and highest price. They all work on phones, and the page address keeps them, so a search can be shared as a link.
 - **Sorting.** Most shops, just restocked, cheapest or dearest.
 - **Homepage.** Popular and upcoming products take turns, with the newest sets and open pre-orders below. Popular means the most shops have it.
-- **Product pages.** Details, every shop, and the price history once a price has changed. Tracking began on 28 December 2026.
+- **Product pages.** The cheapest price, every shop, details, and the price history once a price has changed. Phones show the first five shops until you ask for the rest, and sold-out shops are folded away behind a count. Tracking began on 28 December 2026.
+- **Typical price.** The middle price across the shops with a product in stock, beside the cheapest, so you can see how good the cheapest is. It shows when 5 or more shops have it in stock.
 - **An address for every page.** Each product, set, product type and shop has its own, such as `/product/delta-reign-booster-box-english` or `/set/delta-reign`. They show prices without JavaScript, and older links still open the same page.
 - **Accounts.** Optional, and only needed to keep a watchlist. Searching and comparing never need one.
 - **Watching.** Watch a product at every shop, or tap the bookmark beside one shop to follow only that one. The watchlist shows each product once, with every way you watch it inside.

@@ -14,5 +14,16 @@ window.ppTheme = {
   },
 };
 window.ppTheme.apply();
+// While an update to the site is going out, its scripts can be a mix of old and new for a few seconds, and none of them run. Then this tries
+// the page again, three times at most, and after that shows every shop, because the button for the rest needs a script. app.js sets ppStarted once it's running.
+addEventListener('error', e => {
+  if (window.ppStarted || !(e.target.tagName === 'SCRIPT' ? e.target.src : e.filename || '').startsWith(location.origin)) return;
+  try {
+    const tries = Number(sessionStorage.getItem('pp-tries')) || 0;
+    if (tries < 3) { sessionStorage.setItem('pp-tries', tries + 1); setTimeout(() => location.reload(), 2000 * (tries + 1)); }
+    else document.querySelector('.tb.still')?.classList.remove('still');
+  } catch { /* nowhere to count the tries, so don't start */ }
+}, true);
+addEventListener('load', () => { try { if (window.ppStarted) sessionStorage.removeItem('pp-tries'); } catch { /* storage is off */ } });
 // an earlier version could save a GitHub key in the browser; this one never needs it
 try { localStorage.removeItem('pp-key'); } catch { /* storage is off, so there is nothing to remove */ }
