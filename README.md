@@ -22,7 +22,9 @@ The same booster box can be sold by dozens of shops, each with its own price, st
 - **Second-hand links.** The same search on eBay and Facebook Marketplace.
 - **Light and dark themes.** Auto is light from 7 am to 7 pm. The switch is at the top of every page.
 
-It covers sealed products such as booster boxes, Elite Trainer Boxes, tins and collection boxes, plus accessories. It doesn't cover single cards.
+It covers sealed products such as booster boxes, Elite Trainer Boxes, tins and collection boxes, plus accessories. It doesn't cover single cards or other card games, and leaves out promo cards on their own, code cards, empty boxes, and stock a shop says is opened or damaged.
+
+Several of the same thing sold together, such as a 5-pack of Elite Trainer Boxes, go under **Case / multi-buy**, so their price isn't compared with one. A 36-pack booster box and a 6-pack bundle are ordinary products.
 
 ## How it works
 
@@ -35,7 +37,7 @@ flowchart LR
 ```
 
 1. GitHub Actions runs a check about every 15 minutes. Most shops are read about every 30 minutes, and very large ones about every 90. The checker follows each shop's `robots.txt`, reads it again once a day, and leaves out any shop that asks not to be read.
-2. `catalog.py` works out each listing's set, product type and language from its title.
+2. `catalog.py` works out each listing's set, product type and language from its title. `corrections.json` puts right the ones it gets wrong.
 3. Prices and history are saved to the `data` branch.
 4. The website loads a compressed copy of that data in the browser. There is no server to run.
 
@@ -47,6 +49,7 @@ Built with Python, plain HTML, CSS and JavaScript, GitHub Actions and Cloudflare
 - Prices and stock can be out of date. Confirm both on the shop's own page before you pay.
 - "Check with shop" means the shop shows the product but not whether you can buy it right now.
 - Products are matched by title, so mistakes can happen.
+- "No price" means a sold-out listing's last price can't be right: $9,999 or more, under $1, less than a tenth of the usual price, or more than five times it when no shop with stock asks anything close. Anything still for sale at $9,999 or more is left out.
 
 ## Project files
 
@@ -54,7 +57,8 @@ Built with Python, plain HTML, CSS and JavaScript, GitHub Actions and Cloudflare
 |---|---|
 | `check.py` | Reads the shops and saves the prices |
 | `catalog.py` | Works out set, type and language, and matches products |
-| `test_check.py` | Tests that the checker follows each shop's rules and copes with shops that misbehave, without contacting any |
+| `corrections.json` | Wrong matches, preferred names and split products, put right by hand |
+| `test_check.py` | Tests the matching and price rules, and that the checker follows each shop's rules and copes with shops that misbehave, without contacting any |
 | `requirements.txt` | The exact versions of what the checker needs |
 | `stores.json` | The shops to check, with an id and a permission for each |
 | `docs/index.html` | The website's page |
@@ -94,7 +98,7 @@ python3 preview.py
 
 It prints the address to open. Emails aren't really sent: read them at `/_mail` on the same address. That page also has buttons that pretend prices or stock changed, to see the alert emails.
 
-**Run the tests.** The first checks how the price checker treats shops, and needs `pip install -r requirements.txt`. The second checks the rules for alert emails. The third checks the database's access rules, and needs the preview's database running.
+**Run the tests.** The first checks how the price checker treats shops, titles and prices, and needs `pip install -r requirements.txt`. The second checks the rules for alert emails. The third checks the database's access rules, and needs the preview's database running.
 
 ```bash
 python3 test_check.py
@@ -151,6 +155,21 @@ Every check prints how many shops would be left out. To leave them out, add a re
 <summary><b>Add a set</b></summary>
 
 Add new sets and their release dates to `catalog.py`.
+
+</details>
+
+<details>
+<summary><b>Correct a wrong match or a name</b></summary>
+
+Edit `corrections.json`, then run `python3 test_check.py`, which finds most slips. It has three parts:
+
+| Part | What goes in it |
+|---|---|
+| `wrong` | A listing's link, then what it really is, written like a shop title: `"https://shop.example/products/abc": "Pokemon 151 Booster Box"`. Use `null` to leave the listing out. Without `?variant=...` on the end, it covers every option on that page |
+| `names` | A product, then the name to show: `"English|Mini Tin|151 mini tin": "Pokémon 151 Mini Tin"` |
+| `split` | Two products that ended up as one: `{"product": "English|Tin|151 tin", "words": "mew", "name": "Pokémon 151 Mew Tin"}`. Listings with those words in the title become a product of their own |
+
+A product is written the way it is in its page's address, after `id=`, with `%7C` as `|` and `+` as a space. Corrections apply to every shop at the next check.
 
 </details>
 

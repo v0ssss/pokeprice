@@ -1,7 +1,7 @@
 // Checks every rule about who gets emailed, with made-up prices. Run with: node --test alerts/test.mjs
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {group} from '../docs/data.js';
+import {group, search, newFilters} from '../docs/data.js';
 import {finder, plan, summary, summaryDue, sydney} from './plan.mjs';
 import {render} from './email.mjs';
 import {run, resend, database} from './send.mjs';
@@ -94,6 +94,19 @@ test('nothing goes out while emails are off, and nothing piles up', () => {
   const second = plan({settings: off, seen: first.seen, watches: [watch({alert: 'target', target: 90})]}, facts([listing(80)]), NOW + H);
   deepEqual([second.items, second.hits], [[], []]);
   deepEqual(plan({settings: on, seen: second.seen, watches: [watch()]}, facts([listing(80)]), NOW + 2 * H).items, []);
+});
+test('a sold-out listing with no price comes last, and never gives a price', () => {
+  const none = (store, more) => listing(null, 'sold', store, more), other = {key: 'Y', name: 'Y Tin'};
+  const [g] = group({items: [none('Shop B'), listing(90, 'sold', 'Shop C'), listing(100)]}).values();
+  deepEqual(g.items.map(i => i.store), ['Shop A', 'Shop C', 'Shop B']);
+  equal(g.total, 3);
+  const find = f => search(group({items: [none('Shop B', other), listing(50, 'sold')]}), {...newFilters(), stock: ['sold'], ...f}).map(x => x.g.key).join();
+  equal(find({sort: 'high'}), 'X,Y');
+  equal(find({sort: 'low'}), 'X,Y');
+  equal(find({max: '60'}), 'X');
+  deepEqual(story([[listing(100)], [none('Shop A')], [listing(100)]], {alert: 'any'}), ['', 'sold', 'stock']);
+  const {items} = plan({id: 'p', settings: null, watches: [watch({alert: 'any'})], seen: {1: {stock: 'in', price: 100, told: 100, rule: 'any'}}}, facts([none('Shop A')]), NOW);
+  doesNotMatch(JSON.stringify(render({kind: 'alert', detail: {items}}, {site: 'https://s.example/', token: 't'})), /Infinity|NaN|∞|null/);
 });
 test('old prices aren’t news', () => {
   const late = {'Shop A': {ok: false, last_ok: NOW / 1000 - 7 * 3600}}, go = (seen, w, items) => plan({settings: null, seen, watches: [watch(w)]}, facts(items, NOW, late), NOW);

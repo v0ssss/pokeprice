@@ -27,6 +27,8 @@ export const letter = () => icon({d: 'M3 6h18v12H3z'}, {d: 'm3 7 9 6 9-6'});
 export const lens = () => icon({r: 7, cx: 11, cy: 11}, {d: 'm20 20-4-4'});
 
 export const money = n => '$' + n.toLocaleString('en-AU', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+// a sold-out listing whose last price can't be right has none: see group() in data.js
+export const amount = n => n < Infinity ? money(n) : h('span', {class: 'mut noprice'}, 'No price');
 export const plural = (n, w) => `${n.toLocaleString('en-AU')} ${w}${n === 1 ? '' : 's'}`;
 export const day = (d, year) => new Date(d * 864e5).toLocaleDateString('en-AU', {day: 'numeric', month: 'long', timeZone: 'UTC', ...(year ? {year: 'numeric'} : {})});
 export function ago(seconds) {

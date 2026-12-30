@@ -1,6 +1,6 @@
 import {STOCK, LANGS, TYPES, ACCESSORIES, group, shops, search, newFilters, noFilters, readFilters, writeFilters, maxPrice,
   dayOf, today, inStock, span, weekChange, line, goodPrice} from './data.js';
-import {h, put, svg, icon, cross, mark, lens, money, plural, day, ago, productLink, status, picture, shopLink} from './ui.js';
+import {h, put, svg, icon, cross, mark, lens, money, amount, plural, day, ago, productLink, status, picture, shopLink} from './ui.js';
 import * as account from './account.js';
 import * as pages from './account-pages.js';
 import * as alerts from './alert-pages.js';
@@ -42,7 +42,7 @@ function compare(g) {
       h('div', null, h('h2', {id: 'compare-name'}, g.name), h('p', {class: 'mut sm'}, `${g.lang}, ${plural(g.total, 'shop')}, `, checked()))), close),
     h('div', {class: 'cmp-list'}, parts(g).map(p => h('section', null, h('h3', {class: 'part'}, partTitle(p)), h('ul', null, p.items.map(i => h('li', null,
       h('div', null, h('h4', null, i.store), status(i.status), h('span', {class: 'own'}, i.title), outOfDate(i) && lateNote()),
-      h('div', {class: 'rt'}, h('div', {class: 'pr'}, money(i.price)), isCheapest(g, i) && h('span', {class: 'dn'}, 'Cheapest')),
+      h('div', {class: 'rt'}, h('div', {class: 'pr'}, amount(i.price)), isCheapest(g, i) && h('span', {class: 'dn'}, 'Cheapest')),
       shopLink(i))))))),
     h('div', {class: 'cmp-foot'}, h('p', {class: 'mut sm'}, 'Prices don’t include postage.'),
       h('a', {class: 'b q full', href: productLink(g)}, 'View product page and price history')));
@@ -135,7 +135,7 @@ function tile(g, best, {level = 'h2', from, extra} = {}) {
   return h('article', {class: 'tile'}, picture(g), account.on && watchButton(asItem(g), g),
     h('a', {class: 'nm', href: productLink(g)}, h(level, null, g.name), h('span', {class: 'mut sm'}, g.lang)),
     h('div', {class: 'end'}, h('div', {class: 'mut sm'}, from || (g.total > 1 ? 'Best price, ' : 'At ') + best.store),
-      h('div', {class: 'pr'}, money(best.price)), extra || status(best.status)),
+      h('div', {class: 'pr'}, amount(best.price)), extra || status(best.status)),
     h('button', {class: 'b', type: 'button', 'aria-haspopup': 'dialog', onclick: () => compare(g)}, g.total > 1 ? `Compare ${g.total} shops` : 'See 1 shop',
       h('span', {class: 'hide'}, ` for ${g.name}, ${g.lang}`)));
 }
@@ -146,7 +146,7 @@ function showcase(list, at) {
   const step = by => { slide = (slide + by + list.length) % list.length; draw(); };
   const slides = list.map(g => {
     const soon = !at(g, 'in');
-    const rows = g.items.filter((i, n) => g.items.findIndex(o => o.store === i.store) === n).slice(0, 3), top = Math.max(...rows.map(i => i.price));
+    const rows = g.items.filter((i, n) => i.price < Infinity && g.items.findIndex(o => o.store === i.store) === n).slice(0, 3), top = Math.max(...rows.map(i => i.price));
     return h('div', {class: 'slide col', role: 'group', 'aria-roledescription': 'slide', 'aria-label': g.name},
       h('div', {class: 'row'}, picture(g, 'm'), h('div', {class: 'who'},
         h('span', {class: 'badge' + (soon ? ' soon' : '')}, soon ? `Upcoming, pre-order at ${plural(at(g, 'preorder'), 'shop')}` : `In stock at ${plural(at(g, 'in'), 'shop')}`),
@@ -361,7 +361,8 @@ function product(key) {
   document.title = `${g.name}, PokePrice`;
   const best = g.items[0], hist = past[g.key] || [], change = weekChange(g, hist), good = goodPrice(g, hist);
   const where = {in: `${g.total > 1 ? 'Cheapest in stock, at' : 'In stock at'} ${best.store}`, listed: `Check stock with ${best.store}`, preorder: `Pre-order at ${best.store}`,
-    sold: g.total > 1 ? `Sold out at ${g.total === 2 ? 'both' : `all ${g.total}`} shops. Lowest last price, at ${best.store}` : `Sold out. Last price at ${best.store}`}[best.status];
+    sold: g.total > 1 ? `Sold out at ${g.total === 2 ? 'both' : `all ${g.total}`} shops.` + (best.price < Infinity ? ` Lowest last price, at ${best.store}` : '')
+      : best.price < Infinity ? `Sold out. Last price at ${best.store}` : `Sold out at ${best.store}`}[best.status];
   const fact = (k, v) => v && h('div', null, h('dt', {class: 'mut'}, k), h('dd', null, v));
 
   put(main,
@@ -370,7 +371,7 @@ function product(key) {
       h('div', {class: 'info col g24'},
         h('div', {class: 'col g8'}, h('p', {class: 'mut'}, [g.type, g.set, g.lang].filter(Boolean).join(' · ')), h('h1', {tabindex: -1}, g.name)),
         oldNotice(),
-        h('div', {class: 'row sp'}, h('div', null, h('div', {class: 'pr big'}, money(best.price)), h('p', {class: 'mut'}, where), outOfDate(best) && lateNote()),
+        h('div', {class: 'row sp'}, h('div', null, h('div', {class: 'pr big'}, amount(best.price)), h('p', {class: 'mut'}, where), outOfDate(best) && lateNote()),
           change && h('div', {class: 'chg'}, change.percent ? h('div', {class: change.percent < 0 ? 'dn' : 'up'}, `${change.percent < 0 ? '▼' : '▲'} ${Math.abs(change.percent)}%`) : null,
             h('div', {class: 'mut sm'}, change.percent ? `since last week, was ${money(change.was)}` : 'About the same as last week'))),
         good && goodBar(good),
@@ -385,7 +386,7 @@ function product(key) {
         parts(g).map(p => h('tbody', {role: 'rowgroup'}, h('tr', {role: 'row', class: 'part'}, h('th', {scope: 'rowgroup', role: 'rowheader', colspan: 4}, h('div', null, partTitle(p)))), p.items.map(i => h('tr', {role: 'row'},
           h('th', {scope: 'row', role: 'rowheader'}, i.store, h('span', {class: 'own'}, i.title), outOfDate(i) && lateNote()),
           h('td', {role: 'cell', class: 'stk'}, status(i.status)),
-          h('td', {role: 'cell', class: 'r'}, h('strong', {class: 'pr'}, money(i.price)), isCheapest(g, i) && h('div', {class: 'dn'}, 'Cheapest')),
+          h('td', {role: 'cell', class: 'r'}, h('strong', {class: 'pr'}, amount(i.price)), isCheapest(g, i) && h('div', {class: 'dn'}, 'Cheapest')),
           h('td', {role: 'cell', class: 'r go'}, shopLink(i)))))))),
     secondHand('Compare second-hand listings for this item.', ['pokemon', g.lang !== 'English' && !g.name.includes(g.lang) && g.lang, g.name].filter(Boolean).join(' ')),
   );

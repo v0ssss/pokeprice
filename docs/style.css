@@ -27,6 +27,8 @@ main:focus,h1:focus,dialog:focus{outline:0}
 .num,.pr,.dn,.up{font-variant-numeric:tabular-nums}
 .pr{font-weight:800;font-size:24px;line-height:1.1;letter-spacing:-.02em}
 .pr.big{font-size:48px;letter-spacing:-.035em}
+.noprice{font-size:16px;font-weight:600;letter-spacing:0}
+.pr.big .noprice{font-size:24px}
 .dn,.up{font-weight:650;font-size:14px;white-space:nowrap}
 .dn{color:var(--good)}.up{color:var(--up)}
 .warn{color:var(--up)}

@@ -3,8 +3,9 @@
 Two shops' listings get the same "key" when they are the same product, which is
 what lets the site compare prices.
 """
-import re, unicodedata
+import json, re, unicodedata
 from datetime import date
+from pathlib import Path
 
 # Set name: words that identify it in a title. First match wins.
 SETS = {
@@ -48,20 +49,35 @@ SET_RE = {k: re.compile(v if v.startswith("\\b") else r"\b(?:" + v + ")") for k,
 RELEASES = {"Flowing Fists": date(2027, 2, 5)}
 JAPANESE = set(list(SETS)[list(SETS).index("Mega Dream ex"):list(SETS).index("XY Evolutions")]) - {"Terastal Gathering"}
 
-GRADED = re.compile(r"\b(?:psa|bgs|cgc|ark|ace grading|tag)\b.{0,14}\b\d{1,2}\b|\bpsa ?\d{0,2}\b|^(?:19|20)\d\d pokemon .*\btcg \d", re.I)
-SINGLE = re.compile(r"\b[a-z]{0,3}\d{1,3} ?/ ?[a-z]{0,3}\d{2,3}\b|\((?:nm|lp|mp|hp|dmg)\)|near mint|(?:lightly|moderately|heavily) played|damaged\b"
+GRADED = re.compile(r"\b(?:psa|bgs|cgc|ark|ace grading|tag)\b.{0,14}\b\d{1,2}\b|\bpsa ?\d{0,2}\b|^(?:19|20)\d\d pokemon .*\btcg \d|\bcgc auth", re.I)
+SINGLE = re.compile(r"\b[a-z]{0,3}\d{1,4} ?/ ?[a-z]{0,3}\d{2,3}\b(?!/)|#\d{3}\b.*gem pack|\bpcg ?\d|\bholo rare\b|\((?:nm|lp|mp|hp|dmg)\)|near mint|(?:lightly|moderately|heavily) played|damaged\b"
                     r"|\b(?:svp?|swsh|mep?|sm|xy)[ -]?\d{2,3}\b.*(?:promo|holo)|black star|\[ *(?:[a-z]+ )?\d{2,3} *\]|\[pr\]"
                     r"|\b(?:art|super|secret|hyper|double|ultra|illustration|attack|gold) rare\b|\breverse holo|\bholofoil\b|\bsingle cards?\b|\bsingles\b|^\d{1,3} ?/", re.I)
 # not products at all
 JUNK = re.compile(r"(?:box|pack|case) opening|one piece|yu-?gi-?oh|magic: ?the|lorcana|digimon|gundam|dragon ?ball|weiss|riftbound|star wars|\bbreak(?:s|er)?\b(?!point)(?!.*(?:booster|blister|elite))|event ticket|\bticket\b|tournament(?! collection)|pre-?release.*(?:event|entry)|\bentry\b"
-                  r"|gift ?card|custom stickers?|grading (?:service|submission)|\bdeposit\b", re.I)
-ACCESSORY = re.compile(r"binder(?! collection)|portfolio|\bsleeves?\b|play ?mats?\b|deck box|deck protector|\bplush|squishmallow|funko|pop! |vinyl|\bmug\b|acrylic|protectors?\b|semi rigid|toploader"
+                  r"|gift ?card|custom stickers?|grading (?:service|submission)|\bdeposit\b"
+                  # other games, which some shops list as "Pokemon ..."
+                  r"|\bmarvel\b|strixhaven|ninja turtles|commander deck|jumpstart|\b(?:play|collector) booster\b|haikyu", re.I)
+# only new, sealed products: not a card that came out of one, an empty box, or stock the shop says is opened or damaged
+LEFTOVER = [re.compile(p, f) for p, f in (
+    (r"\bempty\b|\bno (?:booster )?packs\b|\bwithout (?:booster )?packs\b", re.I),
+    (r"(?<!un)(?<!un-)\bopened\b|\bunsealed\b", re.I),
+    (r"(?<!no )(?<!without )\bdamaged?\b(?!-?free| counter)|(?<!no )\bdefect(?:s|ed|ive)?\b|\bflaws\b|\b(?:small|minor|slight) (?:tear|rip|dent)s?\b|\btear (?:in|on)\b|\b(?:dented|dinged|torn|ripped|crushed)\b", re.I),
+    # a code card on its own, not a box that comes with one
+    (r"^(?!.*(?:with|includ\w*|incl\.?|plus|and|&|\+)[^()]*\bcodes?\b).*(?:\bcode cards?\b|\b(?:ptcg[ol]|tcg (?:live|online)) codes?\b)", re.I),
+    # a promo card with its own number, or named after the box it came in: "ETB Promo", "UPC Night Promo Set"
+    (r"\bpromo\b.*\b(?:svp|mep|swsh(?=[ -]?\d{3})|sm(?=[ -]?\d{3})|xy|bw)[ -]?\d{2,3}\b|\b\d{3} mep\b", re.I),
+    (r"(?:\b(?:etb|upc|elite trainer box|ultra[ -]premium collection)\b\)?)(?: day| night| &| and)* promos?\b(?! packs?\b)", re.I),
+    (r"\b(?:NM|LP|MP|HP|DMG)\b", 0),  # how worn something is, always in capitals
+)]
+ACCESSORY = re.compile(r"binder(?! collection)|portfolio|\bsleeves?\b|play ?mats?\b|deck box|deck protector|\bplush|squishmallow|funko|pop! |vinyl|\bmug\b|acrylic|protectors?\b|semi rigid|top ?loader|\bglass\b|candle"
                        r"|nanoblock|model kit|figures?\b(?! (?:premium |ex )?(?:collection|box|set))|re-?ment|langbowang|4d build|artfx|magnetic|key ?(?:chain|ring)|\bcharm\b|backpack|\bbag\b|\bcups?\b|\bdice\b"
-                       r"|mystery|card holder|\bcase only|display case|go plus|t-?shirt|hoodie|\bcap\b|\bsocks\b|lamp|clock|puzzle|\btoy\b|stationery|\bpen\b|notebook|sunny & sandy|mascot|blind box|karuta|old maid|jigsaw|\bbook\b|nintendo|game ?boy|\(n64|storage box|\bpouch\b(?!.*tcg)|hair ?band|album|display frame", re.I)
+                       r"|mystery|card holder|\bcase only|display case|go plus|t-?shirt|hoodie|\bcap\b|\bsocks\b|lamp|clock|puzzle|\btoy\b|stationery|\bpen\b|notebook|sunny & sandy|mascot|pin badge|blind box|karuta|old maid|jigsaw|\bbook\b|nintendo|steelbook|\bswitch\b|game ?boy|\(n64|storage box|\bpouch\b(?!.*tcg)|hair ?band|album|display frame"
+                       r"|\bultra ?pro\b|desacne|palms off|(?:pencil|carry|travel|storage) case|(?:graded|\blpg|hinged) card case|figurines\b|\bdvd\b|\b3ds\b", re.I)
 
 BOX = r"booster (?:display )?box|booster display|display box|booster (?:36|30|20) ?packs"
 TYPES = [  # order matters
-    ("Case / multi-buy", r"\bcase\b|sealed display|booster bundle display|\bset of \d|\bart ?set\b|artwork pack set|\bx ?[2-9]\b|\b[2-9]\d?x\b|both (?:versions|decks)|complete set|box bundle|loose pack|pack bundle set|display of (?:6|10)"),
+    ("Case / multi-buy", r"(?<!on the )\bcase\b(?! file)|sealed display|booster bundle display|\bset of \d|\bart ?set\b|artwork pack set|\bset of \d|both (?:versions|decks)|complete set|box bundle|loose pack|pack bundle set|display of (?:6|10)"),
     ("Pokémon Center ETB", r"(?:pokemon cent(?:er|re)|\bpc\b).*elite trainer box|elite trainer box.*pokemon cent(?:er|re)"),
     ("Elite Trainer Box", r"elite trainer box"),
     ("Booster Bundle", r"booster bundle"),
@@ -70,10 +86,10 @@ TYPES = [  # order matters
     ("Booster Box", BOX),
     ("Mini Tin", r"mini tins?\b"),
     ("Tin", r"\btins?\b"),
-    ("Blister", r"blister|check ?lane"),
+    ("Blister", r"blister|check ?lane|\b3 (?:booster )?packs? (?:&|and|with) .*\bpromo\b"),
     ("Sleeved Pack", r"sleeved booster"),
     ("Deck", r"\bdecks?\b(?! box)|trainers? toolkit"),
-    ("Collection Box", r"collection|\bchest\b|\bex box\b|\bv(?:max|star)? box\b|gift box|surprise box|special box|deluxe|briefcase|calendar|\bstacking\b"),
+    ("Collection Box", r"collection|\bchest\b|\bex box\b|\bv(?:max|star)? box\b|gift box|surprise box|special box|hanger box|deluxe|briefcase|case file|calendar|\bstacking\b"),
     ("Booster Box", r"slim (?:pack )?box"),
     ("Booster Pack", r"booster|\bpacks?\b"),
     ("Collection Box", r"\bbox\b"),
@@ -92,6 +108,37 @@ def norm(s):
     s = unicodedata.normalize("NFKD", s).encode("ascii", "ignore").decode().lower().replace("'", "")
     s = re.sub(r"\betbs?\b", "elite trainer box", s)
     return re.sub(r"\s+", " ", re.sub(r"[^a-z0-9&/+]+", " ", s)).strip()
+
+
+# How a title says it's a few of the same thing: "x100", "10x", "5-Pack", "20 Booster Packs", "10 boxes". A number of packs inside one box doesn't count.
+PACKS = r"(?: (?:sealed|loose|sleeved|booster))* (?:packs?|boosters?(?! (?:box|bundle|blister|display|tin)))\b|(?: (?:foil|promo))* cards?\b"
+QUANTITY = re.compile(r"\b(?P<a>\d{1,3}) ?x\b(?P<inside>" + PACKS + r")?|(?<!inferno )(?<!charizard )(?<!mewtwo )\bx ?(?P<b>\d{1,3})\b(?P<inside2>" + PACKS + r")?"
+                      r"|(?<!\b\d )(?<!vol )(?<!volume )(?<!series )\b(?P<c>\d{1,3}) ?(?:(?P<pack>(?:pack|pk)\b(?! hanger))|(?P<packs>(?:(?:sealed|loose|sleeved|booster) )*(?:packs|boosters)\b)"
+                      r"|(?:(?:mini|booster|trainer|elite trainer) )*(?:tins|boxes|bundles|blisters)\b)")
+PER_BUYER = re.compile(r"\b(?:max(?:imum)?|limit(?:ed)?)(?: of| to)? \d+(?: \w+)?\b|\b\d+ ?x? (?:\w+ )?per (?:person|customer|household)\b")
+SEVERAL = re.compile(r"\b(?:bulk|job) lot\b|\bcarton\b|\b(?:set|bundle|lot) of (?:\d+|two|three|four|five|six)\b|\bpair\b|\btwin pack\b|\b(?:tin|box|pack|blister|bundle) (?:duo|trio)\b")
+NUMBER = {"pair": 2, "twin": 2, "duo": 2, "two": 2, "trio": 3, "three": 3, "four": 4, "five": 5, "six": 6}
+# a "36-pack" booster box is one box and a "6-pack" bundle is one bundle, but a "5-pack" of Elite Trainer Boxes is five of them
+INSIDE = {"Booster Box": range(7, 61), "Booster Bundle": (6,), "Elite Trainer Box": (8, 9, 11), "Pokémon Center ETB": (8, 9, 11), "Mini Tin": (2,), "Tin": range(4, 20), "Collection Box": range(3, 61)}
+
+
+def how_many(title, t, kind):
+    """1 for an ordinary product, more for several sold together, or 0 for several when the title doesn't give one clear number."""
+    t = PER_BUYER.sub(" ", t)
+    found = {int(n) for n in re.findall(r"\b(\d+) ?x? ?etb'?s\b", title, re.I)}
+    for q in QUANTITY.finditer(t):
+        n = int(q["a"] or q["b"] or q["c"])
+        inside = q["inside"] or q["inside2"] or q["packs"] or n in INSIDE.get(kind, (n,)) and q["pack"] or ""  # it's counting what's in the box
+        if n != 151 and not (inside and (kind not in ("Booster Pack", "Sleeved Pack") or "card" in inside)):  # 151 is a set
+            found.add(n)
+    found.discard(1)
+    said = SEVERAL.search(t)
+    if said:
+        found |= {int(w) if w.isdigit() else NUMBER[w] for w in said[0].split() if w.isdigit() or w in NUMBER}
+    if len(found) == 1:
+        return found.pop()
+    # shops call the counter box these come in a display
+    return 0 if found or said or "display" in t and kind in ("Mini Tin", "Tin", "Build & Battle", "Blister", "Booster Bundle", "Sleeved Pack") else 1
 
 
 MONTH = r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)"
@@ -117,9 +164,9 @@ NOISE = [re.compile(p, re.I) for p in (
 SAME = [(re.compile(r"\b(?:" + a + r")\b"), b) for a, b in (
     ("valentines?(?: day)?", "valentines"), ("upc", "ultra premium"), ("spc", "super premium"), ("check lane", "checklane"),
     ("centre", "center"), ("poke ball", "pokeball"), ("partners", "partner"), ("collectors", "collector"), ("knock ?out", "knockout"),
-    ("holiday advent calendar", "holiday calendar"), ("three", "3"), ("two", "2"),
+    ("holiday advent calendar", "holiday calendar"), ("three", "3"), ("two", "2"), ("volume", "vol"),
 )]
-GENERIC = set("booster blister checklane sleeved elite trainer tin mini deck case display bundle build battle premium ultra super theme enhanced collector chest".split())
+GENERIC = set("booster blister checklane sleeved elite trainer tin mini deck case display bundle build battle premium ultra super theme enhanced collector chest pair twin bulk lot".split())
 EXTRA = set("unopened default asst assortment select or choose games standard edition".split())
 
 
@@ -130,6 +177,8 @@ def wording(title, set_, kind):
     t = norm(title)
     for r, same in SAME:
         t = r.sub(same, t)
+    if re.search(r"\bvol \d", t):  # "Gem Pack Vol 6" and "Gem Pack Vol 6 CBB6C" are the same thing
+        t = re.sub(r"\bcbb\d+c?\b", " ", t)
     if re.search(r"first partner illustration", t):
         t, set_ = SET_RE["30th Celebration"].sub(" ", t), ""
     elif re.search(r"\bunova\b", t):  # these only came out for the one pair of sets, which shops may or may not mention
@@ -159,15 +208,38 @@ def find_set(t):
     return next((name for name, r in SET_RE.items() if r.search(t)), "")
 
 
-def classify(title):
-    """-> dict(kind, type, set, lang, key, name); kind is sealed, accessory, or None for things to leave out."""
+# what the owner has put right by hand. README.md says how to add to it
+FIXES = json.loads((Path(__file__).parent / "corrections.json").read_text(encoding="utf8"))
+
+
+def classify(title, link=""):
+    """-> dict(kind, type, set, lang, key, name) after the owner's corrections, or None for things to leave out."""
+    wrong = FIXES["wrong"]
+    title = wrong.get(link, wrong.get(link.split("?")[0], title))
+    c = title and work_out(title)
+    if not c:
+        return None
+    for s in FIXES["split"]:
+        if c["key"] == s["product"] and set(norm(s["words"]).split()) <= set(norm(title).split()):
+            c.update(key=f"{c['key']}|{norm(s['words'])}", name=s["name"])
+            break
+    c["name"] = FIXES["names"].get(c["key"], c["name"])
+    return c
+
+
+def work_out(title):
+    """What the title alone says. kind is sealed or accessory."""
     # "booster box incl. acrylic case" is still a booster box
     title = re.sub(r"[(\[]?\b(?:incl\w*\.?|with|\+)\s+(?:an? |free )*(?:[\w-]+ ){0,2}(?:acrylic|protector)\b[^)\]]*[)\]]?", "", title, flags=re.I)
     title = re.sub(r"\(mini booster box\)", "", title, flags=re.I)
+    # one page can sell a box and a single pack: "Booster Box (Booster Pack)" is the pack
+    if re.search(r"booster box", title, re.I) and re.search(r"\b(?:single|booster) pack\)?\s*$|\bpack from\b", title, re.I):
+        title = re.sub(r"\b(?:slim |standard )*booster box\b", " ", title, flags=re.I) + " booster pack"
     t = norm(title)
-    if JUNK.search(title) or GRADED.search(title):
+    if JUNK.search(title) or GRADED.search(title) or any(r.search(title) for r in LEFTOVER):
         return None
     kind = next((n for n, r in TYPES if r.search(t)), "")
+    many = how_many(title, t, kind) if kind and kind != "Case / multi-buy" else 1
     if SINGLE.search(title) or not kind and not ACCESSORY.search(title):
         return None
     lang, set_ = language(title), find_set(t)
@@ -180,6 +252,11 @@ def classify(title):
     promo = re.search(r"first partner|mcdonald|bonus|fun pack|enhance", t)
     if kind in PER_SET and "black bolt" in t and "white flare" in t:
         kind = "Case / multi-buy"
+    if many != 1 and kind != "Case / multi-buy":
+        each, kind = kind, "Case / multi-buy"
+        # "10x Booster Pack" and "10 Booster Packs" are the same thing. Only when the title says what there are 10 of
+        if many and set_ and not promo and "display" not in t and "stadium" not in t and re.search({"Booster Pack": r"booster packs?\b", "Booster Box": r"booster box"}.get(each, "."), t) and each in PER_SET:
+            return dict(kind="sealed", type=kind, set=set_, lang=lang, key=f"{lang}|{kind}|{many} {each}|{set_}", name=f"{set_} {each} × {many}")
     words = [w for w in re.findall(r"[a-z0-9]+", t) if w not in FILLER]
     if kind in PER_SET and not promo:
         left = [w for w in words if w not in set("booster elite trainer bundle build battle display sleeved 36 30 center centre tcg".split())]
@@ -189,6 +266,9 @@ def classify(title):
         # half-size boxes are a different product
         if kind == "Booster Box" and re.search(r"\bhalf\b|enhanced|\b18 (?:pack|booster)|18 packs", t):
             return dict(kind="sealed", type=kind, set=set_, lang=lang, key=f"{lang}|{kind}|{set_}|half", name=f"{set_} Half Booster Box")
+        # a Stadium holds more than the Build & Battle Box, and costs about three times as much
+        if kind == "Build & Battle" and "stadium" in t and set_:
+            return dict(kind="sealed", type=kind, set=set_, lang=lang, key=f"{lang}|{kind}|{set_}|stadium", name=f"{set_} Build & Battle Stadium")
         if set_:
             return dict(kind="sealed", type=kind, set=set_, lang=lang, key=f"{lang}|{kind}|{set_}", name=f"{set_} {kind}")
     ident = " ".join(sorted(wording(title, set_, kind)))

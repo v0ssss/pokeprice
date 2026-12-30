@@ -4,7 +4,7 @@ from urllib.parse import urlsplit
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest import mock
 import requests
-import check
+import catalog, check
 
 
 class Rules(unittest.TestCase):
@@ -33,6 +33,130 @@ class Rules(unittest.TestCase):
 
     def test_a_shops_words_stay_on_one_line_of_the_log(self):
         self.assertEqual(check.reason(ValueError("prices are in X\n::error::hi")), "prices are in X ::error::hi")
+
+
+class Matching(unittest.TestCase):
+    """What catalog.py makes of real titles from shops."""
+    CASE = "Case / multi-buy"
+
+    def types(self, want, *titles):
+        for title in titles:
+            c = catalog.classify(title)
+            self.assertEqual(c and c["type"], want, title)
+
+    def test_the_two_products_that_went_wrong(self):
+        etb, multi = "English|Elite Trainer Box|30th Celebration", self.CASE
+        for title, key in [("Pok\u00e9mon TCG: 30th Celebration Elite Trainer Box", etb), ("Pok\u00e9mon TCG 30th Anniversary Celebrations ETB", etb), ("[LIMIT ONE PER PERSON | PREORDER 16 SEP] 30th Celebration Elite Trainer Box", etb),
+                           ("30th Celebration Elite Trainer Box 5-Pack | Pokemon TCG (Mint (M) / Box / Anime)", f"English|{multi}|5 Elite Trainer Box|30th Celebration"),
+                           ("30th Celebration Elite Trainer Box 10-Pack | Pokemon TCG (Mint (M) / Box / Anime)", f"English|{multi}|10 Elite Trainer Box|30th Celebration"),
+                           ("Prismatic Evolutions Elite Trainer Box", "English|Elite Trainer Box|Prismatic Evolutions")]:
+            self.assertEqual(catalog.classify(title)["key"], key, title)
+        self.types(None, "Eevee Promo Card SVP-173 Prismatic Evolutions ETB Pokemon SEALED")
+
+    def test_several_sold_together(self):
+        self.types(self.CASE, "14x Crown Zenith Booster Packs", "Storm Emeralda Booster Pack x 10 - Japanese Pokemon TCG", "30th Celebration Booster Pack Bulk Lot x100", "Pok\u00e9mon TCG: 30th Celebration 20 Booster Packs",
+                   "Black Bolt Booster Pack (10 Packs)", "151 36x Booster Pack Bundle", "[Special Deal] 2 x Scarlet & Violet Booster Bundle", "Evolving Skies Elite Trainer Box (Pair 2 Boxes)", "Temporal Forces - Elite Trainer Box (Twin Pack)",
+                   "Mega Evolution ETB Trio", "Paradox Rift Checklane Blister Pair", "Shining Fates Tin Set (SET OF THREE)", "30th Celebration Mini Tin 5-Pack", "Prismatic Evolutions Mini Tin Display (8 Tins)", "Twilight Masquerade Booster Box Options (2x Booster Boxes)",
+                   "Silver Tempest Build & Battle Box Display", "Stellar Crown Sleeved Booster Master Carton", "Pitch Black Booster Box Case (6 boxes)")
+
+    def test_a_number_that_counts_whats_in_the_box(self):
+        self.types("Booster Box", "Delta Reign Booster Box (36 Packs)", "Delta Reign 36-Pack Booster Box", "Surging Sparks Booster Display 36pk", "Lost Origin 36 Booster Packs Booster Box", "Inferno X Booster Box (30 Packs) Japanese", "Pokemon 151 Booster Box Japanese 20 packs")
+        self.types("Booster Bundle", "Pokemon 151 Booster Bundle 6-Pack", "Delta Reign Booster Bundle (6 Packs)", "Pitch Black Booster Bundle Sealed (x6 Boosters)", "Stellar Crown Booster Bundle 6Pk")
+        self.types("Blister", "Perfect Order 3-Pack Blister", "Prismatic Evolutions 2 Pack Blister", "Chaos Rising 3 Booster Packs & Charmeleon Promo Card", "Double Crisis Team Magma - 4-Pack Blister")
+        self.types("Elite Trainer Box", "Pitch Black Elite Trainer Box - 2x PER PERSON LIMIT", "Obsidian Flames Elite Trainer Box Options (1x Elite Trainer Box)", "Crown Zenith Elite Trainer Box including 10 booster packs")
+        self.types("Booster Pack", "Pokemon 151 Booster Pack", "Delta Reign Booster Pack (*Max 5 packs per customer)", "Gem Pack Vol.4 Booster Pack (Single Pack)", "General Mills 2019 Promo 3-Card Booster Pack", "Inferno X Booster Pack Japanese")
+        self.types("Tin", "Paradox Clash Tin (5 Pack Tin) (Assorted)")
+        self.types("Collection Box", "Mega Greninja Premium Collection Box (8x Boosters)")
+
+    def test_the_same_number_of_the_same_thing_matches(self):
+        key = lambda title: catalog.classify(title)["key"]
+        self.assertEqual({key(t) for t in ("10x Ascended Heroes Booster Pack", "Ascended Heroes 10 Booster Packs", "Ascended Heroes Booster Pack (10 Packs)", "Ascended Heroes Booster Pack x10")}, {f"English|{self.CASE}|10 Booster Pack|Ascended Heroes"})
+        self.assertNotEqual(key("10x Ascended Heroes Booster Pack"), key("10x Ascended Heroes Booster Bundle"))
+        self.assertNotEqual(key("Mega Evolution Elite Trainer Box (Pair)"), key("Scarlet & Violet Elite Trainer Box (Pair)"))
+        self.assertEqual(catalog.classify("Ascended Heroes 10 Booster Packs")["name"], "Ascended Heroes Booster Pack \u00d7 10")
+
+    def test_leaves_out_what_isnt_new_and_sealed(self):
+        self.types(None, "Greninja Celebrations ETB Promo SWSH144 Sealed", "Team Rocket's Wobbuffet (203) - Destined Rivals Elite Trainer Box Promo", "30th Celebration Day UPC Promo Set: Pikachu ex 107 & Espeon ex 108",
+                   "Pikachu ex (Night) | 30th Celebration UPC Promo (English)", "Umbreon ex 110 MEP 30th Anniversary UPC Promo Sealed", "Mythical Collection Promo Keldeo XY118 LP",  # promo cards
+                   "Pokemon - EMPTY Elite Trainer Box (Assorted)", "Empty Pokeball Tin - no packs", "Pokemon 151 Booster Bundle Code Card", "50x Prismatic Evolutions PTCGL Codes",  # empty boxes and code cards
+                   "30th Celebration Elite Trainer Box (ETB) (Cosmetic damage)", "Destined Rivals Elite Trainer Box *Minor Defect*", "Prismatic Evolutions Super Premium Collection *Defected Box*", "Destined Rivals ETB (with flaws)", "Stellar Crown Booster Box - Dinged Corner",
+                   "151 Booster Box [JP] [SMALL TEAR IN THE PLASTIC]", "151 Booster Bundle Display - Opened Box", "Pikachu World Collection 2000 (Unsealed)", "Meowth VMAX Special Collection (Box MP)",  # damaged or opened
+                   "Vibrava Gem Pack Vol 5 10 07 NM", "Gengar #307 Pokemon Chinese Gem Pack 3", "Sylveon - 0915/15 - Chinese Gem Pack 2")  # single cards
+
+    def test_keeps_new_and_sealed(self):
+        self.types("Elite Trainer Box", "Stellar Crown Elite Trainer Box (Unopened)", "Stellar Crown Elite Trainer Box un-opened", "Stellar Crown Elite Trainer Box (Mint (M) / Box / Anime)", "Stellar Crown Elite Trainer Box with code card", "Stellar Crown Elite Trainer Box (no damage)")
+        self.types("Blister", "Ascended Heroes 2-Pack Blister - Erika / Larry Promo (Assorted)", "Fusion Strike 3-Pack Blister - Espeon Promo")
+        self.types("Ultra / Super Premium", "Scarlet & Violet Promos Charizard ex Ultra-Premium Collection", "30th Celebration UPC")
+        self.types("Booster Pack", "Pokemon TCG YU NAGABA Promo Pack Eevee's card Japanese")
+        self.types("Booster Box", "Mega Symphonia Booster Box (no shrink) - Japanese")
+        self.types("Collection Box", "Pokemon Trading Card Game Iono Premium Tournament Collection")  # "trading" has "ding" in it
+
+    def test_leaves_out_other_games(self):
+        self.types(None, "Pokemon Marvel Super Heroes Commander Deck Avengers Assemble", "Pokemon Secrets of Strixhaven Lorehold Prerelease Pack", "Pokemon Teenage Mutant Ninja Turtles Play Booster Display", "TOMY Haikyu VOBACA BREAK Vol 2 English TCG - SINGLE Booster Pack")
+        self.assertIsNone(catalog.classify("Pokemon Glorious Victors Booster Box [1st Edition]", "https://cardtradersaustralia.com.au/products/pokemon-glorious-victors-booster-box-1st-edition?variant=1"))
+        self.types("Deck", "Pokemon Rival Battle Deck Marnie")
+        self.types("Booster Box", "Pokemon Sword & Shield Base Set Booster Box", "Alter Genesis Booster Box (Sealed)")
+
+    def test_accessories_arent_sealed_products(self):
+        self.types("Accessories & merch", "Ultra Pro - First Partner Pack Accessory Bundle", "Desacne Premium Booster Box Collectible Hard Stack 2 Pack", "Ultra Pro Black Showcase Vault - Graded Slab Storage & Travel Case", "Pokemon - Panels Pencil Case",
+                   "LPG Card Case 3200 Count (White)", "Pikachu Villain Figurines - Box (Set of 7)", "3DS Pok\u00e9mon Y in box Tested AUS PAL")
+        self.types("Ultra / Super Premium", "Mega Charizard X ex Ultra-Premium Collection (UPC) with Acrylic Case")
+        self.types("Collection Box", "Detective Pikachu - Charizard GX Case File", "Pokemon TCG Detective Pikachu On The Case Figure Collection")  # called a case, but one box
+        self.types(self.CASE, "Lumiose City Mini Tin Case", "Chaos Rising Sleeved Booster Case (Sealed)")
+
+    def test_one_page_can_sell_a_box_and_a_pack(self):
+        self.types("Booster Pack", "Pokemon TCG Inferno X Booster Box M2 Japanese Booster Pack", "Cyber Judge Booster Box (Japanese SV5M) (Booster pack)", "Fusion Strike Booster Box or Single Booster Pack (Booster Pack)", "Japanese Super Electric Breaker sv8  Pack from a Booster Box")
+        self.types("Booster Box", "Fusion Strike Booster Box or Single Booster Pack (Booster box)", "Mega Symphonia [M1S] Booster Packs/Box (Booster Box (30 Packs))")
+
+    def test_products_that_only_sound_the_same(self):
+        self.assertNotEqual(catalog.classify("Lost Origin Build & Battle Box")["key"], catalog.classify("Lost Origin Build & Battle Stadium")["key"])
+        self.assertEqual(catalog.classify("Pokemon Gem Pack Vol.6 Booster Box (S-Chinese)")["key"], catalog.classify("Chinese Gem Vol 6 Booster Box CBB6C")["key"])
+
+    def test_corrections(self):
+        fixes = {"wrong": {"https://a.au/p/1": "151 Booster Bundle", "https://a.au/p/2?variant=7": "151 Booster Pack", "https://a.au/p/3": None},
+                 "names": {"English|Booster Bundle|Pok\u00e9mon 151": "The 151 bundle"}, "split": [{"product": "English|Tin|151 tin", "words": "Mew", "name": "Mew tin"}]}
+        with mock.patch.object(catalog, "FIXES", fixes):
+            self.assertEqual(catalog.classify("Mystery thing", "https://a.au/p/1?variant=5")["name"], "The 151 bundle")
+            self.assertEqual(catalog.classify("151 Booster Box", "https://a.au/p/2?variant=7")["type"], "Booster Pack")
+            self.assertEqual(catalog.classify("151 Booster Box", "https://a.au/p/2?variant=8")["type"], "Booster Box")
+            self.assertIsNone(catalog.classify("151 Booster Box", "https://a.au/p/3"))
+            fixes["split"][0]["product"] = catalog.classify("151 Tin")["key"]
+            fixes["split"][0]["words"] = "tin"
+            self.assertEqual((catalog.classify("151 Tin")["key"], catalog.classify("151 Tin")["name"]), (fixes["split"][0]["product"] + "|tin", "Mew tin"))
+
+    def test_the_corrections_file(self):
+        fixes = catalog.FIXES
+        self.assertEqual(set(fixes), {"wrong", "names", "split"})
+        for link, title in fixes["wrong"].items():
+            self.assertRegex(link, r"^https://[\w.-]+/\S+$")
+            c = title and catalog.work_out(title)
+            self.assertTrue(title is None or c["key"] or c["kind"] == "accessory", title)  # what it's corrected to has to be a product
+        kinds = {n for n, _ in catalog.TYPES}
+        for key in [*fixes["names"], *(s["product"] for s in fixes["split"])]:
+            lang, kind, rest = key.split("|", 2)
+            self.assertTrue(lang in ("English", "Japanese", "Chinese", "Korean") and kind in kinds and rest, key)
+        for s in fixes["split"]:
+            self.assertEqual(set(s), {"product", "words", "name"})
+
+
+class Prices(unittest.TestCase):
+    """Prices that can't be right. The numbers are made up."""
+
+    def left(self, *listings, key="k"):
+        items = {str(n): {"price": p, "status": s, "key": key} for n, (p, s) in enumerate(listings)}
+        return [i["price"] for i in check.believable(items).values()]
+
+    def test_nothing_costs_9999_or_more(self):
+        self.assertEqual(self.left((9999, "sold"), (9998.99, "sold"), (120000, "in"), (9999, "preorder"), (12500, "listed"), (300, "in")), [None, 9998.99, 300])
+        self.assertEqual(self.left((9999, "sold"), key=""), [None])  # also when we can't match it to anything
+
+    def test_sold_out_and_far_outside_the_normal_range(self):
+        normal = [(200, "in"), (220, "sold"), (240, "in")]
+        for price, want in ((0.25, None), (9.99, None), (30, 30), (220, 220), (1000, 1000), (1200, None)):
+            self.assertEqual(self.left(*normal, (price, "sold"))[3], want, price)
+        self.assertEqual(self.left(*normal, (5, "in"), (2000, "preorder"))[3:], [5, 2000])  # only sold-out prices are hidden
+        self.assertEqual(self.left((60, "sold"), (70, "sold"), (80, "sold"), (440, "in"), (420, "sold"))[4], 420)  # another shop is asking that now
+        self.assertEqual(self.left((10, "sold"), (12, "sold"), (900, "sold")), [10, 12, 900])  # too few to say what's normal
 
 
 class ShopList(unittest.TestCase):
@@ -187,6 +311,16 @@ class WholeCheck(unittest.TestCase):
                 check.main()
         self.assertEqual(given, {"open.au": None, "Fed": "https://feeds.test/?key=private", "Lost": ""})
         self.assertNotIn("private", str(said.call_args_list) + (self.root / "docs/data.json").read_text(encoding="utf8"))
+
+    def test_a_wrong_match_takes_its_price_with_it(self):
+        key = "English|Booster Bundle|Pok\u00e9mon 151"
+        old = lambda title, price, n, **more: {"status": "in", "title": title, "price": price, "image": "", "since": 1, "store": "broken.au", "url": f"https://broken.au/{n}", "kind": "sealed", "key": key, **more}
+        self.save("docs/data.json", {"items": [old("Pokemon 151 Booster Bundle", 90.0, 1), old("Pokemon 151 Booster Bundle *Minor Defect*", 40.0, 2), old("Pokemon 151 Booster Bundle", 12000.0, 3), old("Pokemon 151 Booster Bundle", 9999.0, 4, status="sold")], "stores": {}})
+        self.save("docs/history.json", {key: [["2026-12-01", 95.0], ["2026-12-02", 40.0]]})
+        data = self.run_once()
+        self.assertEqual({i["url"][-1]: i["price"] for i in data["items"] if i["store"] == "broken.au"}, {"1": 90.0, "4": None})
+        history = json.loads((self.root / "docs/history.json").read_text(encoding="utf8"))[key]
+        self.assertEqual([p for _, p in history], [95.0, 90.0])  # never 40, and no 9,999 or 12,000
 
     def test_follows_what_each_shop_asks(self):
         data = self.run_once()

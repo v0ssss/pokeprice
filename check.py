@@ -5,6 +5,7 @@ It only reads public product lists and pages. It never logs in, adds to a cart o
 import csv, html, json, os, pathlib, re, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
+from statistics import median
 from urllib.parse import urljoin, urlsplit
 import requests
 from catalog import RELEASES, SETS, classify, norm
@@ -145,7 +146,7 @@ def listing(store, url, title, price, available, tags, image):
     if not isinstance(url, str) or not 0 < price < 1e6:  # also catches "infinity", which would break the website's price file
         return None
     title = html.unescape(title)[:300]
-    c = classify(title)
+    c = classify(title, url)
     if not c or c["kind"] == "accessory" and not available:
         return None
     return {"url": url, "store": store["name"], "title": title, "price": price, "image": image if isinstance(image, str) else "",
@@ -336,7 +337,7 @@ def fetch_category(store):
             title = re.sub(r"\bpok mon\b", "pokemon", slug.replace("-", " ").strip())
             title = re.sub(r"\b(\w+) s\b", r"\1s", title).title()
             title = re.sub(r"\b(?:Tcg|Upc|Etb|Vmax|Vstar|Gx)\b", lambda m: m[0].upper(), title).replace(" Ex ", " ex ")
-            c = classify(title)
+            c = classify(title, address)
             if not price or not c:
                 continue
             fresh += 1
@@ -377,6 +378,33 @@ def attempt(store, said):
 
 # ---------- one full check ----------
 
+TOO_HIGH = 9999  # shops type this in for things they aren't selling
+
+
+def believable(items):
+    """Leaves out anything still for sale at TOO_HIGH or more. A sold-out listing stays, but loses its price (None) if that can't be right:
+    TOO_HIGH or more, under $1, or far outside what the other listings of the same product cost."""
+    kept, same = {}, {}
+    for url, i in items.items():
+        if i["price"] is not None and i["price"] >= TOO_HIGH and i["status"] != "sold":
+            continue
+        if i["price"] is not None and i["status"] == "sold" and not 1 <= i["price"] < TOO_HIGH:
+            i = {**i, "price": None}
+        kept[url] = i
+        if i.get("key") and i["price"] is not None:
+            same.setdefault(i["key"], []).append((url, i["price"], i["status"]))
+    for listings in same.values():
+        if len(listings) < 4:  # too few to say what's normal
+            continue
+        for url, price, status in listings:
+            others = [(p, s) for u, p, s in listings if u != url]
+            usual, now = median(p for p, _ in others), max((p for p, s in others if s == "in"), default=0)
+            # old stock can go for many times its first price, so a high one is fine if a shop is asking something like it now
+            if status == "sold" and (price < usual / 10 or price > max(usual * 5, now * 2)):
+                kept[url] = {**kept[url], "price": None}
+    return kept
+
+
 def main():
     force = os.environ.get("FULL") == "yes"  # "Run workflow" checks everything
     data = read("docs/data.json", {"items": [], "stores": {}})
@@ -392,9 +420,14 @@ def main():
             raise SystemExit("Stopped: PERMITTED_ONLY is on but no shop has permission recorded, so the site would be empty")
     before = {}
     for i in data["items"]:
-        c = classify(i["title"])  # again each time, so better matching rules reach every shop straight away
+        c = classify(i["title"], i["url"])  # again each time, so better matching rules reach every shop straight away
         if c is not None:
             before[i["url"]] = {**i, **c}
+        was = i.get("key")
+        if was in history and i["status"] == "in" and (c is None or c["key"] != was):  # it was never that product, so its price comes out of that product's history
+            history[was] = [h for h in history[was] if h[1] != i["price"]]
+            if not history[was]:
+                del history[was]
 
     def due(s):
         h = health.get(s["name"], {})
@@ -429,6 +462,8 @@ def main():
     refused = {n for n in names if health.get(n, {}).get("error") == REFUSED}
     # shops that failed or weren't due keep their last known prices. Ones that ask to be left alone are taken off the site.
     items.update({u: i for u, i in before.items() if i["store"] in names.keys() - done - refused})
+
+    items = believable(items)
 
     # cheapest price each product has been in stock for, kept only when it changes
     best = {}
