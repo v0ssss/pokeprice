@@ -48,7 +48,9 @@ export function picture(g, size = '') {
   if (!u || !/^https?:$/.test(u.protocol)) { shape(); return box; }
   if (u.pathname.includes('/cdn/shop/') || u.hostname === 'cdn.shopify.com') u.searchParams.set('width', {l: '800', s: '200'}[size] || '400');
   box.classList.add('photo');
-  const img = h('img', {alt: '', loading: size === 'l' ? null : 'lazy', decoding: 'async'});
+  const small = size === 'l' && u.searchParams.has('width') && new URL(u); // one column shows the big photo small
+  if (small) small.searchParams.set('width', '400');
+  const img = h('img', {alt: '', ...(small ? {srcset: `${small.href} 400w, ${u.href} 800w`, sizes: '(max-width: 1040px) 180px, 480px'} : {}), loading: size === 'l' ? null : 'lazy', decoding: 'async'});
   img.onerror = shape;
   img.setAttribute('src', u.href);
   box.append(img);

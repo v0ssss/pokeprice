@@ -3,7 +3,7 @@ import test from 'node:test';
 import {deepEqual, equal, match, doesNotMatch, ok} from 'node:assert/strict';
 import {gunzipSync} from 'node:zlib';
 import {addresses, split} from '../split.mjs';
-import {group, fromIndex, fromFile, search, results, firstLook, newFilters, browseLink, pageFilters, readFilters, slug, PLURAL, TYPES, typeOf} from '../docs/data.js';
+import {group, fromIndex, fromFile, search, results, firstLook, newFilters, browseLink, pageFilters, readFilters, slug, PLURAL, TYPES, typeOf, typical} from '../docs/data.js';
 
 const NOW = Math.floor(Date.now() / 1000);
 let n = 0;
@@ -87,6 +87,15 @@ test('a search with nothing in stock shows pre-orders, and says how many', () =>
   deepEqual(show({q: 'red', max: '50'}), ['Red Tin', 1]);
   deepEqual([firstLook(groups, {...newFilters(), set: 'Red'}, []).pre, firstLook(groups, {...newFilters(), set: 'Grey'}, []).found.length], [1, 1], 'a set’s page does the same, and shows a sold out set as it is');
 });
+test('the typical price is the middle one across shops with stock, each counted once at its cheapest', () => {
+  const look = (...items) => typical([...group({items: items.map(([store, price, status = 'in']) => listing({store, price, status})), stores: {}}).values()][0]), four = [['A', 10], ['B', 20], ['C', 30], ['D', 40]];
+  equal(look(...four), null, 'four shops say too little');
+  equal(look(...four, ['D', 45], ['E', 50, 'sold'], ['F', 50, 'preorder'], ['G', 50, 'listed']), null, 'so do four with stock and others without');
+  deepEqual(look(...four, ['E', 90]), {shops: 5, price: 30});
+  deepEqual(look(...four, ['E', 90], ['F', 95.55]), {shops: 6, price: 35}, 'halfway between the two in the middle');
+  deepEqual(look(...four, ['E', 90], ['A', 95], ['A', 96], ['A', 97]), {shops: 5, price: 30}, 'a shop’s dearer listings don’t count');
+  deepEqual(look(['A', 10], ['B', 20], ['C', 30.05], ['D', 40.1], ['E', 90], ['F', 95]), {shops: 6, price: 35.08}, 'to the cent');
+});
 test('the sitemap has the pages search engines are asked to list, and no others', () => {
   const five = ['A', 'B', 'C', 'D', 'E'].map(s => listing({store: 'Shop ' + s})), map = run([...five, loose('Rare Box')]).get('sitemap.xml'), links = [...map.matchAll(/<loc>([^<]*)<\/loc>/g)].map(m => m[1].replace('https://pokeprice.org', ''));
   deepEqual(links, ['/', '/browse', '/type/booster-boxes', '/type/collection-boxes', '/set/delta-reign', '/product/delta-reign-booster-box-english']);
@@ -135,6 +144,23 @@ test('a product page has its words, price, shops and time before any script runs
   equal(hidden(p), false);
   equal(asked.length, 1); // one small file, never the full prices
   equal(p.body.match(/<h1/g).length, 1);
+});
+test('a product page is in the order phones show it, with sold out shops folded away', async () => {
+  const view = async items => { files.set('product/many.json', run(items).get('product/delta-reign-booster-box-english.json')); return (await open('/product/many')).main; }, count = (text, what) => text.split(what).length - 1;
+  const shop = (s, more) => listing({store: 'Shop ' + s, ...more}), stock = [...'ABCDEFG'].map((s, n) => shop(s, {price: 300 + n * 10})), gone = [...'HIJ'].map(s => shop(s, {status: 'sold'}));
+  const page = await view([...stock, ...gone]), at = ['class="pic"', '<h1', '$300.00', 'Buy at Shop A', 'Typical price', 'Compare shops', 'Price history', 'Details'].map(w => page.indexOf(w));
+  ok(at.every((n, i) => n > (at[i - 1] ?? 0)), at.join());
+  ok(page.includes('$330.00') && page.includes('$30.00 (9%) less') && page.includes('at the 7 shops with it in stock'));
+  const [first, rest] = page.split('<details'), rows = /<tr[^>]*class="rest"/g;
+  equal(count(first, 'class="own"'), 7);
+  equal(first.match(rows).length, 2, 'the sixth and seventh wait for the button');
+  ok(/ 3 sold-out shops/.test(rest) && count(rest, 'class="own"') === 3);
+  doesNotMatch(page, /<details[^>]* open|<button/); // the button needs a script, so app.js adds it
+  ok(/ 4 sold-out listings/.test(await view([...stock, ...gone, shop('A', {status: 'sold'})])), 'a shop that has it in stock too isn’t called sold out');
+  const none = await view(gone);
+  doesNotMatch(none, /<details|Typical price/); // nothing to fold them behind
+  equal(count(none, 'class="own"'), 3);
+  files.delete('product/many.json');
 });
 test('a shop’s words can’t become part of the page', async () => {
   for (const path of ['/product/delta-reign-booster-box-english', '/product/' + record(files).names[[...Object.keys(record(files).names)].find(k => k.startsWith('https://'))], '/type/collection-boxes']) {

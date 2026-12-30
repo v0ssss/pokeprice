@@ -92,11 +92,15 @@ Screens: `browse-logged-out`, `browse-compare-open`, `browse-filters-open` (phon
 
 ## Product
 
+- **In one column** (phones and tablets, up to 1,040 px) the order is: a small photo with the name and cheapest price beside it, Buy and Watch, typical price, Compare shops, Email me when, price history, details. Wider screens have the photo on the left with buying, the alert and the details beside it, then the history and the shops across the page.
 - Name, type, set, language, best in-stock price and its shop.
+- **Typical price:** the middle price across the shops with it in stock, each counted once at its cheapest. Only with 5 or more shops. It says how much less the cheapest is, and how many shops it comes from.
 - Change since last week: only with at least 7 days of history.
 - Good-price bar (90-day low to high): only with at least 30 days of history and more than one price. Label it with the real number of days until 90 exist.
 - Price history as a stepped line, since shop prices jump. Ranges 7D, 30D, 90D, 1Y; offer only those the data covers. With one point, say "We started tracking this on 28 December".
 - Compare shops table. On phones each shop becomes a block. Leave out the "This week" column until per-shop history exists.
+- **First five:** one column shows five shops, then "Show all 18 shops". Focus moves to the sixth. Sold-out shops are folded into "Show 16 sold-out shops" at every width, unless nobody has it. It says "listings" instead when a shop has more than one. What someone opened stays open when prices refresh and when they come back.
+- **Email me when** is one line in one column until it's tapped, showing the alert that's on. Saving folds it away again.
 - Email me when (phase 3): price reaches, price moves by %, back in stock, any change. Logged-out visitors can fill it in, then make an account to save it.
 - Watched by: phase 2.
 - An address that can be shared, and a clear message if the product no longer exists.

@@ -163,9 +163,19 @@ li:first-child>.bar{opacity:1}
 @media (prefers-reduced-motion:no-preference){.slide.on{transition:opacity .35s}}
 
 /* product */
-.item{display:grid;grid-template:auto 1fr/minmax(0,1fr) minmax(0,1.25fr);gap:24px 40px;align-items:start}
-.item>.pic{grid-row:1/span 2}
-.item>.info,.item>.det{grid-column:2}
+/* the photo on the left with everything about buying beside it, then the history and the shops across the page */
+.item{display:grid;grid-template:auto auto 1fr/minmax(0,1fr) minmax(0,1.25fr);gap:24px 40px;align-items:start}
+.item>.pic{grid-area:1/1/span 3}
+.item>.info{grid-area:1/2}.item>.when{grid-area:2/2}.item>.det{grid-area:3/2}
+.item:not(:has(>.when))>.det{grid-row:2/span 2}
+.item>.hist{grid-area:4/1/auto/-1}.item>.comp{grid-area:5/1/auto/-1}
+.item>.hist,.item>.comp{margin-top:24px}
+.usual{padding:14px 18px;border:1px solid var(--line);border-radius:16px}
+.usual .pr{font-size:22px}.usual .row{gap:4px 12px}
+.when>.line,.more{display:none}
+.sold{margin-top:16px}.sold[open] .shut,.sold:not([open]) .opened{display:none}
+.sold summary{font-weight:600}
+.sold .tb{margin-top:8px}
 .item h1{font-size:40px}
 .det h2,.sub2{font-size:20px}
 .det dl{margin:8px 0 0}
@@ -226,6 +236,7 @@ dialog::backdrop{background:rgba(8,9,22,.72)}
 .every{display:inline-flex;align-items:center;gap:6px;color:var(--acc);font-size:14px;font-weight:600}
 .every svg{width:16px;height:16px;fill:currentColor}
 .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.two .b{padding-block:8px;line-height:1.3}
 .link{min-height:44px;padding:0;border:0;background:none;color:var(--acc);font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .link:hover{color:var(--ink)}
 #toast{position:fixed;z-index:6;left:50%;bottom:24px;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 32px);display:flex;align-items:center;gap:4px 16px;flex-wrap:wrap;min-height:52px;padding:4px 18px;border-radius:14px;border:1px solid var(--field);background:var(--tint);box-shadow:0 12px 32px rgba(0,0,0,.35);font-weight:600}
@@ -338,12 +349,37 @@ dialog::backdrop{background:rgba(8,9,22,.72)}
   .auth{grid-template-columns:minmax(0,480px)}
   .g4{grid-template-columns:repeat(2,minmax(0,1fr))}
   .sets{grid-template-columns:repeat(3,minmax(0,1fr))}
-  .hero,.item{grid-template:none/minmax(0,1fr);gap:32px}
+  .hero{grid-template:none/minmax(0,1fr);gap:32px}
+  /* a product in one column: a small photo beside the name and price, then everything else below in the order it's written */
+  .item{grid-template:none/auto minmax(0,1fr);gap:24px 16px}
+  .item>.info{display:contents}
+  .info>*,.item>:is(.comp,.when,.hist,.det){grid-area:auto;grid-column:1/-1}
+  .item:not(:has(>.when))>.det{grid-area:auto;grid-column:1/-1}
+  .item>.pic{grid-area:auto;grid-column:1;width:clamp(96px,28vw,180px)}
+  .info>.head{grid-column:2;gap:12px}
+  .item>.hist,.item>.comp{margin-top:0}
+  .item .th.l{aspect-ratio:1}
+  .item h1{font-size:32px}
+  /* the first five shops, then a button for the rest */
+  .tb.five .rest{display:none}
+  .more{display:flex;width:100%;margin-top:16px}
+  /* the alert is one line until it's tapped */
+  .panel.when{padding-block:8px;gap:8px}
+  .when>.line{display:block}
+  .line button{display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;min-height:44px;padding:0;border:0;background:none;color:inherit;font:inherit;font-size:18px;text-align:left;cursor:pointer}
+  .line button::after{content:"";flex:none;width:9px;height:9px;margin:0 6px 4px 0;border:solid var(--mut);border-width:0 2px 2px 0;rotate:45deg}
+  .line button[aria-expanded=true]::after{rotate:225deg;margin-bottom:-6px}
+  .line span:first-child{flex:none}
+  .line .mut{flex:1;min-width:0;text-align:right;font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .when:not(.open)>div,.when .sub2{display:none}
+  #when-form>div:not(:has(:not(.sub2))){display:none} /* nothing left under the heading that's hidden */
+  .panel.when.open{padding-bottom:18px}.when.open .line .mut{visibility:hidden}
   .set{grid-template-columns:184px minmax(0,1fr)}
   .dash{grid-template-columns:minmax(0,1fr)}
-  .item>.pic,.item>.info,.item>.det{grid-area:auto}
   .th.l{aspect-ratio:1.9}
 }
+/* The page Cloudflare sends has no button yet, so it only leaves the other shops out for people whose browser will draw one. */
+@media (max-width:1040px) and (scripting:enabled){.tb.still .rest{display:none}}
 @media (max-width:900px){
   .hd:has(.bell:not([hidden]))>div{gap:12px;padding:12px 20px} /* room for the bell */
   .hd:has(.bell:not([hidden])) .nav{gap:0}
@@ -352,7 +388,9 @@ dialog::backdrop{background:rgba(8,9,22,.72)}
 @media (max-width:760px){
   html{scroll-padding-bottom:calc(77px + env(safe-area-inset-bottom))} /* keeps the control in use clear of the tab bar */
   body{padding-bottom:calc(61px + env(safe-area-inset-bottom))}
-  h1,.item h1{font-size:32px}
+  h1{font-size:32px}
+  .item h1{font-size:24px}
+  .item .two{grid-template-columns:minmax(0,1.7fr) minmax(0,1fr)} /* shop names are longer than Watch */
   .w{padding:24px 16px 40px;gap:40px}
   .hd>div,.hd:has(.bell:not([hidden]))>div{padding:8px 16px;gap:12px}
   #themes button{min-width:44px;padding:0 8px}
@@ -399,7 +437,7 @@ dialog::backdrop{background:rgba(8,9,22,.72)}
   .bar-top .count{order:3;width:100%}
   .sort span{display:none}
   .news{grid-template-columns:minmax(0,1fr)}
-  .pr.big{font-size:40px}
+  .pr.big{font-size:34px}
   .chg{text-align:left}
   /* each shop becomes a block */
   .tb thead{display:none}

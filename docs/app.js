@@ -8,6 +8,7 @@ import * as pages from './account-pages.js';
 import * as alerts from './alert-pages.js';
 import * as legal from './legal.js';
 import * as count from './count.js';
+window.ppStarted = true; // see the end of theme.js
 
 const $ = id => document.getElementById(id);
 const main = $('main'), dialog = $('compare');
@@ -393,13 +394,27 @@ function browse() {
 
 // ---------- product ----------
 // It's in the page Cloudflare sent, in the product's own file, or in the full price file if there are no small files.
+const opened = new Map(); // which lists someone has opened on each product's page, so new prices or going back don't close them
 function product({name, id}) {
   const g = name ? files.get(name) : known(id) || known(moves.get(id));
   if (!g) return missing('We can’t find that product', 'No shop we check lists it any more, or the link is incomplete.');
   document.title = productHead(g).title;
+  if (!opened.has(g.key)) opened.set(g.key, {});
+  const open = opened.get(g.key);
   put(main, productView(g, {hist: g.history || past[g.key], checked: before => checked(before, g.checked), notice: oldNotice(g.checked),
-    watch: account.on && watchButton(asItem(g), g, true), watching: account.on && watchingAll(g), bookmark: i => shopWatch(g, i), alert: account.on && alerts.panel(g, asItem(g))}));
+    watch: account.on && watchButton(asItem(g), g, true), watching: account.on && watchingAll(g), bookmark: i => shopWatch(g, i), alert: account.on && alerts.panel(g, asItem(g), open), open}));
+  arrange();
 }
+// In one column the shops come before the alert, the history and the details. On wide screens the alert and the details are beside the photo,
+// so there they come first. The parts really move, which keeps the keyboard and screen readers in the order people see.
+const WIDE = matchMedia('(min-width:1041px)');
+function arrange() {
+  const item = main.querySelector('.item'), at = document.activeElement;
+  if (!item) return;
+  item.append(...(WIDE.matches ? ['pic', 'info', 'when', 'det', 'hist', 'comp'] : ['pic', 'info', 'comp', 'when', 'hist', 'det']).map(c => item.querySelector(':scope>.' + c)).filter(Boolean));
+  if (at !== document.activeElement) at.focus({preventScroll: true});
+}
+WIDE.addEventListener?.('change', arrange);
 function missing(heading = 'We can’t find that page', text = 'The link may be incomplete.') {
   lost = true;
   document.title = heading.replace('We can’t find that', 'No such') + ', PokePrice';

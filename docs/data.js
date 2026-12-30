@@ -158,6 +158,13 @@ export const preorder = g => g.items.find(i => i.status === 'preorder');
 export const meets = (g, w, fits = () => true) => w.target ? g.items.find(i => (i.status === 'in' || w.count_preorders && i.status === 'preorder') && i.price <= Number(w.target) && fits(i)) : undefined;
 // the product as only these shops have it. They're ids, such as heaps-good-cards, and it can end up with no listings
 export const atShops = (g, ids) => ({...g, items: g.items.filter(i => ids.includes(i.shop))});
+// The typical price: the middle one across the shops that have it in stock, each counted once at its cheapest. Under 5 shops it says too little.
+export function typical(g) {
+  const cheapest = new Map(); // listings come cheapest first
+  for (const i of g.items) if (i.status === 'in' && !cheapest.has(i.store)) cheapest.set(i.store, i.price);
+  const p = [...cheapest.values()], half = p.length >> 1;
+  return p.length < 5 ? null : {shops: p.length, price: Math.round((p.length % 2 ? p[half] : (p[half - 1] + p[half]) / 2) * 100) / 100};
+}
 export const span = past => past.length ? today() - dayOf(past[0][0]) : 0;
 const priceOn = (past, day) => { let p = null; for (const [d, price] of past) if (dayOf(d) <= day) p = price; return p; };
 
