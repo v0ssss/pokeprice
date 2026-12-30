@@ -1,7 +1,7 @@
 // Log in, Create account, Reset, Dashboard, Watchlist and Settings.
 import * as account from './account.js';
 import {h, put, svg, tick, cross, letter, money, amount, plural, picture, productLink, status} from './ui.js';
-import {inStock, weekChange, line, readFilters, search, STOCK} from './data.js';
+import {inStock, atShops, shops, weekChange, line, readFilters, search, STOCK} from './data.js';
 import {form, field, stop} from './forms.js';
 import {edit, menu, recent, says} from './alert-pages.js';
 import {guard} from './guard.js';
@@ -22,7 +22,7 @@ const LONG = 'At least 12 characters. A few random words work well.';
 
 const waitingItem = text => {
   const w = account.waiting.get(), g = w && w.kind === 'product' && site.known(w.term);
-  return w && h('div', {class: 'note item-wait'}, g && picture(g, 's'), h('div', null, h('strong', null, w.kind === 'search' ? `Search: ${w.label}` : w.label), h('p', {class: 'mut sm'}, text)));
+  return w && h('div', {class: 'note item-wait'}, g && picture(g, 's'), h('div', null, h('strong', null, w.kind === 'search' ? `Search: ${w.label}` : w.label), h('p', {class: 'mut sm'}, w.shop_id && `At ${w.shop}. `, text)));
 };
 const why = (heading, points) => h('aside', {class: 'panel why col g20'}, h('h2', null, heading),
   h('ul', {class: 'col g20'}, points.map(([t, d]) => h('li', null, tick(), h('div', null, h('h3', null, t), h('p', {class: 'mut sm'}, d))))));
@@ -147,10 +147,22 @@ export function confirm(params) {
 }
 
 // ---------- the watchlist's numbers ----------
+// Each product once, however many ways it's watched. `lines` has a line for every shop, if they watch that, then one for each single shop.
 function items() {
-  return account.watches.filter(w => w.kind === 'product').map(w => {
-    const g = site.groups.get(w.term), past = site.past[w.term] || [], now = g && inStock(g);
-    return {w, g, past, now, best: g && g.items[0], change: g ? weekChange(g, past) : null, hit: Boolean(w.target && now && now.price <= Number(w.target))};
+  const all = new Map();
+  for (const w of account.watches) {
+    if (w.kind !== 'product') continue;
+    const g = site.groups.get(w.term), shop = w.shop_id && site.shopName(w.shop_id), paused = Boolean(shop) && !site.checks(w.shop_id);
+    const view = !g || paused ? null : shop ? atShops(g, [w.shop_id]) : g, best = view?.items[0], now = view && inStock(view);
+    if (!all.has(w.term)) all.set(w.term, {g, label: g?.name || w.label, lines: []});
+    all.get(w.term).lines.push({w, shop, paused, best, now, hit: Boolean(w.target && now && now.price <= Number(w.target))});
+  }
+  return [...all.values()].map(i => {
+    i.lines.sort((a, b) => Boolean(a.shop) - Boolean(b.shop) || a.shop.localeCompare(b.shop));
+    const [first] = i.lines, every = !first.shop, cost = l => l.best ? l.best.price : Infinity, past = i.g && every && site.past[i.g.key] || [];
+    // Its price is the cheapest anywhere for someone watching every shop, or else at the shops they watch. The price history is for every shop, so it says nothing about one.
+    const {best, now} = every ? first : [...i.lines].sort((a, b) => !a.now - !b.now || (cost(a) === cost(b) ? 0 : cost(a) - cost(b)))[0];
+    return {...i, every, best, now, past, change: i.g && every ? weekChange(i.g, past) : null, hit: i.lines.filter(l => l.hit).sort((a, b) => a.now.price - b.now.price)[0]};
   });
 }
 const total = list => list.reduce((sum, i) => sum + (i.now ? i.now.price : 0), 0);
@@ -167,7 +179,8 @@ function spark({g, past, change}) {
   return svg({viewBox: '0 0 100 32', class: 'spark ' + (!change || !change.percent ? '' : change.percent < 0 ? 'dn' : 'up'), 'aria-hidden': 'true', preserveAspectRatio: 'none'},
     {fill: 'none', 'vector-effect': 'non-scaling-stroke', d: p.map(([d, n], i) => i ? `H${x(d)}V${y(n)}` : `M${x(d)} ${y(n)}`).join('')});
 }
-const where = ({g, best}) => !g ? 'No shop we check lists it now' : best.status === 'in' ? `At ${best.store}` : [status(best.status), ` at ${best.store}`];
+const PAUSED = 'We no longer check this shop, so this watch is paused.';
+const where = ({g, best, lines}) => !g ? 'No shop we check lists it now' : !best ? lines.every(l => l.paused) ? PAUSED : 'Not listed there now' : best.status === 'in' ? `At ${best.store}` : [status(best.status), ` at ${best.store}`];
 
 // true when the list can be shown. Otherwise says what's happening.
 function ready(heading) {
@@ -180,43 +193,63 @@ function ready(heading) {
 }
 
 // ---------- watchlist ----------
-const TABS = [['all', 'All', () => true], ['hit', 'At my price', i => i.hit], ['down', 'Price down', i => i.change?.percent < 0], ['up', 'Price up', i => i.change?.percent > 0]];
+const TABS = [['all', 'All', () => true], ['every', 'All shops', i => i.every], ['one', 'One shop', i => i.lines.some(l => l.shop)], ['hit', 'Target reached', i => i.hit]];
+const NONE = {every: 'You don’t watch any product at all shops.', one: 'You don’t watch any single shops yet. Open a product and tap the bookmark beside a shop.', hit: 'Nothing is at your price right now.'};
 const pct = i => i.change ? i.change.percent : 0, price = i => i.best ? i.best.price : Infinity;
-const SORTS = {drop: ['Biggest drop', (a, b) => pct(a) - pct(b)], rise: ['Biggest rise', (a, b) => pct(b) - pct(a)], low: ['Cheapest first', (a, b) => price(a) - price(b)],
-  name: ['Name', (a, b) => a.w.label.localeCompare(b.w.label)], added: ['Date added', () => 0]}; // the list already comes newest first
+const SORTS = {drop: ['Biggest drop', (a, b) => pct(a) - pct(b)], rise: ['Biggest rise', (a, b) => pct(b) - pct(a)], low: ['Cheapest first', (a, b) => price(a) === price(b) ? 0 : price(a) - price(b)],
+  name: ['Name', (a, b) => a.label.localeCompare(b.label)], added: ['Date added', () => 0]}; // the list already comes newest first
 let tab = 'all', sort = 'drop';
+
+// what one line says: the price now, when we'd email, and its button
+function now({g}, {shop, paused, best}) {
+  if (paused) return PAUSED;
+  if (!g) return 'No shop we check lists it now';
+  if (!best) return 'Not listed there now';
+  const cost = h('strong', {class: 'num'}, amount(best.price)), at = shop ? '' : ` at ${best.store}`;
+  return best.status === 'sold' ? best.price < Infinity ? ['Sold out, was ', cost, at] : 'Sold out' : [cost, at, best.status === 'in' && !shop ? '' : `, ${STOCK[best.status].toLowerCase()}`];
+}
+const when = l => l.paused ? null : l.hit && l.w.alert ? h('span', {class: 'dn'}, `${says(l.w)}, reached`) : says(l.w) || 'My general settings';
+const change = (i, l) => l.paused ? h('button', {class: 'b q', type: 'button', onclick: () => site.unwatch(l.w)}, 'Remove', h('span', {class: 'hide'}, ` ${i.label} at ${l.shop}`))
+  : h('button', {class: 'b q', type: 'button', 'aria-haspopup': 'dialog', 'data-target': l.w.id, onclick: () => edit(l.w)}, 'Edit', h('span', {class: 'hide'}, ` ${i.label} at ${l.shop || 'all shops'}`));
+// "English, in stock at 36 shops"
+function about({g}) {
+  if (!g) return 'No shop we check lists it now';
+  const n = shops(g.items.filter(i => i.status === 'in'));
+  return `${g.lang ? g.lang + ', ' : ''}${n ? `in stock at ${plural(n, 'shop')}` : `${STOCK[g.items[0].status].toLowerCase()}, listed by ${plural(g.total, 'shop')}`}`;
+}
+const week = i => i.change?.percent ? h('span', {class: 'sm week'}, moved(i.change), h('span', {class: 'mut'}, ' since last week')) : null;
+function card(i) {
+  const [only] = i.lines, who = h('div', {class: 'who'}, i.g && picture(i.g, 's'), h('div', null, h('h2', {class: 'ttl'}, i.g ? h('a', {class: 'nm', href: productLink(i.g)}, h('span', {class: 'ttl'}, i.g.name)) : i.label), h('p', {class: 'mut sm'}, about(i))));
+  // watched one way: everything fits on one line
+  if (i.lines.length === 1) return h('li', {class: 'panel wc one'}, who, h('div', {class: 'state'}, h('p', null, now(i, only)), only.shop ? null : week(i),
+    h('p', {class: 'mut sm'}, only.shop || 'All shops', !only.paused && (says(only.w) ? ['. Email me when: ', when(only)] : ', my general settings'))), change(i, only));
+  const cell = (label, ...content) => h('td', {role: 'cell'}, h('span', {class: 'lab mut sm'}, label), ...content);
+  return h('li', {class: 'panel wc'}, h('div', {class: 'row sp'}, who, i.g && h('button', {class: 'link', type: 'button', 'aria-haspopup': 'dialog', onclick: () => site.compare(i.g)}, 'Compare shops', h('span', {class: 'hide'}, ` for ${i.label}`))),
+    // roles are spelled out because phones show each row as a block, which makes browsers drop the table meaning
+    h('table', {class: 'wl', role: 'table', 'aria-label': `How you watch ${i.label}`},
+      h('thead', {role: 'rowgroup'}, h('tr', {role: 'row'}, ['Watching', 'Now', 'Email me when'].map(x => h('th', {scope: 'col', role: 'columnheader'}, x)), h('th', {scope: 'col', role: 'columnheader'}, h('span', {class: 'hide'}, 'Change')))),
+      h('tbody', {role: 'rowgroup'}, i.lines.map(l => h('tr', {role: 'row'}, h('th', {scope: 'row', role: 'rowheader'}, l.shop || 'All shops'),
+        l.paused ? h('td', {role: 'cell', colspan: 2, class: 'mut'}, PAUSED) : [cell('Now', now(i, l), l.shop ? null : week(i)), cell('Email me when', when(l))], h('td', {role: 'cell', class: 'r x'}, change(i, l)))))));
+}
 
 export function watchlist() {
   if (!ready('Watchlist')) return;
   title('Watchlist');
   const list = items(), searches = account.watches.filter(w => w.kind === 'search');
   if (!list.length && !searches.length) {
-    put(site.main, h('div', {class: 'panel col empty'}, h1('Nothing on your watchlist yet', true), h('p', {class: 'mut'}, 'Watch a product and its price and history show up here.'), h('a', {class: 'b', href: '/browse'}, 'Browse products')));
+    put(site.main, h('div', {class: 'panel col empty'}, h1('Nothing on your watchlist yet', true), h('p', {class: 'mut'}, 'Watch a product, at every shop or just one, and its price shows up here.'), h('a', {class: 'b', href: '/browse'}, 'Browse products')));
     return;
   }
   const [, , keep] = TABS.find(t => t[0] === tab), shown = list.filter(keep).sort(SORTS[sort][1]);
   const again = id => { watchlist(); document.getElementById(id)?.focus({preventScroll: true}); };
   const order = h('select', {class: 'in', id: 'wl-sort', 'aria-label': 'Sort', autocomplete: 'off', onchange: e => { sort = e.target.value; again('wl-sort'); }}, Object.entries(SORTS).map(([v, [t]]) => h('option', {value: v}, t)));
   order.value = sort;
-  // each cell carries its own label for phones, where a row becomes a card. Cells with nothing to say are left out there.
-  const cell = (label, content, cls = '') => h('td', {role: 'cell', class: `${cls}${content ? '' : ' none'}`}, h('span', {class: 'lab mut sm'}, label), content || h('span', {class: 'mut'}, '–', h('span', {class: 'hide'}, ' not known yet')));
   put(site.main,
     h('div', {class: 'row sp'}, h('div', null, h1('Watchlist'), list.length > 0 && h('p', {class: 'mut'}, `${plural(list.length, 'item')}. `, cost(list))), h('a', {class: 'b', href: '/browse'}, 'Add an item')),
     list.length > 0 && h('section', {class: 'col g20'},
       h('div', {class: 'row sp'}, h('div', {class: 'row g8', role: 'group', 'aria-label': 'Show'}, TABS.map(([id, name, fits]) => h('button', {class: 'chip', type: 'button', id: 'wl-' + id, 'aria-pressed': String(id === tab), onclick: () => { tab = id; again('wl-' + id); }}, `${name} (${list.filter(fits).length})`))),
         h('label', {class: 'sort'}, h('span', {class: 'mut sm'}, 'Sort'), order)),
-      !shown.length ? h('p', {class: 'panel mut'}, {hit: 'Nothing is at your price right now.', down: 'No prices are down since last week.', up: 'No prices are up since last week.'}[tab])
-        : h('div', {class: 'panel'}, h('table', {class: 'wl', role: 'table', 'aria-label': 'Watchlist'},
-          h('thead', {role: 'rowgroup'}, h('tr', {role: 'row'}, ['Item', 'Now', 'Last week', 'Change', '30 days', 'Target', 'Added'].map((t, n) => h('th', {scope: 'col', role: 'columnheader', class: n && n < 4 || n === 5 ? 'r' : n === 4 ? 'c30' : null}, t)), h('th', {scope: 'col', role: 'columnheader'}, h('span', {class: 'hide'}, 'Remove')))),
-          h('tbody', {role: 'rowgroup'}, shown.map(i => h('tr', {role: 'row'},
-            h('th', {scope: 'row', role: 'rowheader'}, h('div', {class: 'who'}, i.g && picture(i.g, 's'), h('div', null, i.g ? h('a', {class: 'nm', href: productLink(i.g)}, h('span', {class: 'ttl'}, i.g.name)) : h('span', {class: 'ttl'}, i.w.label), h('div', {class: 'mut sm'}, where(i))))),
-            cell('Now', i.best && h('strong', {class: 'num' + (i.now ? '' : ' mut')}, amount(i.best.price)), 'r'),
-            cell('Last week', i.change && h('span', {class: 'mut num'}, money(i.change.was)), 'r'),
-            cell('Change', moved(i.change), 'r'),
-            cell('30 days', spark(i), 'c30'),
-            cell('Target', h('button', {class: 'b q tgt num' + (i.hit ? ' hit' : ''), type: 'button', 'data-target': i.w.id, 'aria-label': `${i.w.target ? `Target ${money(Number(i.w.target))}${i.hit ? ', reached' : ''}. Change it` : 'Set a target price'} for ${i.w.label}`, onclick: () => edit(i.w)}, i.w.target ? [i.hit && tick(), money(Number(i.w.target))] : 'Set'), 'r'),
-            cell('Added', h('span', {class: 'mut'}, new Date(i.w.created_at).toLocaleDateString('en-AU', {day: 'numeric', month: 'short'}))),
-            h('td', {role: 'cell', class: 'r x'}, h('button', {class: 'b q ic', type: 'button', 'aria-label': `Remove ${i.w.label}`, onclick: () => site.unwatch(i.w)}, cross())))))))),
+      shown.length ? h('ul', {class: 'col'}, shown.map(card)) : h('p', {class: 'panel mut'}, NONE[tab])),
     searches.length > 0 && h('section', {class: 'panel'}, h('h2', null, 'Watched searches'), h('ul', {class: 'lines'}, searches.map(w => {
       const n = search(site.groups, readFilters(new URLSearchParams(w.term)), site.data.sets).length;
       return h('li', null, h('div', {class: 'grow'}, h('h3', null, w.label), h('p', {class: 'mut sm'}, n ? `${plural(n, 'product')} ${n === 1 ? 'matches' : 'match'} now` : 'Nothing matches now')),
@@ -228,7 +261,7 @@ export function watchlist() {
 export function dashboard() {
   if (!ready('Dashboard')) return;
   title('Dashboard');
-  const list = items(), hits = list.filter(i => i.hit).sort((a, b) => a.now.price / a.w.target - b.now.price / b.w.target);
+  const list = items(), near = ({now, w}) => now.price / w.target, hits = list.filter(i => i.hit).sort((a, b) => near(a.hit) - near(b.hit));
   const mover = list.filter(i => i.change?.percent).sort((a, b) => Math.abs(b.change.percent) - Math.abs(a.change.percent))[0];
   const news = hits.length ? `${plural(hits.length, 'item')} hit your price` : mover ? `${mover.g.name} is ${mover.change.percent < 0 ? 'down' : 'up'} ${Math.abs(mover.change.percent)}% this week` : `Hi, ${account.displayName()}`;
   const head = h('div', {class: 'row sp'}, h('div', null, h1(news), h('p', {class: 'mut'}, site.checked('Prices '))), list.length > 0 && h('a', {class: 'b q', href: '/browse'}, 'Add something to watch'));
@@ -242,12 +275,12 @@ export function dashboard() {
   const news5 = recent(), known = list.filter(i => i.change), saved = known.reduce((sum, i) => sum + i.change.now - i.change.was, 0);
   put(site.main, head,
     hits.length > 0 && h('section', {class: 'g2'}, h('h2', {class: 'hide'}, 'At your price'), hits.map(i => h('div', {class: 'panel col hit'},
-      h('div', {class: 'row'}, picture(i.g, 's'), h('div', {class: 'grow'}, h('a', {class: 'nm', href: productLink(i.g)}, h('h3', null, i.g.name)), h('p', {class: 'mut sm'}, `At ${i.now.store}. Your target is ${money(Number(i.w.target))}.`)), h('span', {class: 'pr'}, money(i.now.price))),
-      h('div', {class: 'two'}, site.shopLink(i.g), h('button', {class: 'b q', type: 'button', 'aria-haspopup': 'dialog', onclick: () => site.compare(i.g)}, 'See all shops'))))),
+      h('div', {class: 'row'}, picture(i.g, 's'), h('div', {class: 'grow'}, h('a', {class: 'nm', href: productLink(i.g)}, h('h3', null, i.g.name)), h('p', {class: 'mut sm'}, `At ${i.hit.now.store}. Your target is ${money(Number(i.hit.w.target))}.`)), h('span', {class: 'pr'}, money(i.hit.now.price))),
+      h('div', {class: 'two'}, site.shopLink(i.g, i.hit.w.shop_id), h('button', {class: 'b q', type: 'button', 'aria-haspopup': 'dialog', onclick: () => site.compare(i.g)}, 'See all shops'))))),
     h('div', {class: news5 ? 'dash' : null}, h('section', {class: 'panel'}, h('div', {class: 'row sp'}, h('h2', null, 'Your watchlist'), h('a', {class: 'see', href: '/watchlist'}, 'Open watchlist')),
       h('p', {class: 'mut'}, `${plural(list.length, 'item')}. `, cost(list), Math.abs(saved) >= .01 && [' ', h('span', {class: saved < 0 ? 'dn' : 'up'}, `${saved < 0 ? '▼' : '▲'} ${money(Math.abs(saved))}`), ' since last week.']),
-      h('ul', {class: 'lines'}, [...list].sort((a, b) => b.hit - a.hit || pct(a) - pct(b)).slice(0, 8).map(i => h('li', null, i.g && picture(i.g, 's'),
-        h('div', {class: 'grow'}, i.g ? h('a', {class: 'nm', href: productLink(i.g)}, h('span', {class: 'ttl'}, i.g.name)) : h('span', {class: 'ttl'}, i.w.label), h('div', {class: 'mut sm'}, where(i))),
+      h('ul', {class: 'lines'}, [...list].sort((a, b) => !a.hit - !b.hit || pct(a) - pct(b)).slice(0, 8).map(i => h('li', null, i.g && picture(i.g, 's'),
+        h('div', {class: 'grow'}, i.g ? h('a', {class: 'nm', href: productLink(i.g)}, h('span', {class: 'ttl'}, i.g.name)) : h('span', {class: 'ttl'}, i.label), h('div', {class: 'mut sm'}, where(i))),
         spark(i), i.best && h('div', {class: 'rt'}, h('strong', {class: 'num' + (i.now ? '' : ' mut')}, amount(i.best.price)), h('div', null, moved(i.change)))))),
       list.length > 8 && h('p', null, h('a', {class: 'see', href: '/watchlist'}, `See all ${list.length}`))), news5));
 }
@@ -276,7 +309,7 @@ export function settings(params) {
         line('Password', 'Changing it logs you out on your other devices.', go('Change', changePassword)),
         line('Other devices', 'Log out everywhere except here.', go('Log them out', async () => { try { await account.logOutOthers(); site.toast('Your other devices are logged out.'); } catch (e) { site.toast(account.explain(e)); } })))),
       h('section', {class: 'panel', id: 'data'}, h('h2', {tabindex: -1}, 'Your data'), h('ul', {class: 'lines'},
-        line('Download your watchlist', 'A CSV file with every item, alert and date added.', go('Download', download)),
+        line('Download your watchlist', 'A CSV file with every item, shop, alert and date added.', go('Download', download)),
         line('Delete account', 'Removes your watchlist and login for good. You confirm with your password.', go('Delete account', remove, 'b q danger')))),
       h('div', null, go('Log out', async () => { try { await account.logOut(); } catch (e) { site.toast(account.explain(e)); } })))));
 }
@@ -304,13 +337,13 @@ async function download() {
   if (account.state !== 'ready') return site.toast('We couldn’t load your watchlist. Try again in a minute.');
   // a cell starting with = + - or @ could run as a formula in a spreadsheet, and these names come from shops
   const safe = v => { const s = String(v ?? ''); return `"${(/^[=+\-@\t\r]/.test(s) ? "'" + s : s).replace(/"/g, '""')}"`; };
-  const all = new Map(items().map(i => [i.w.id, i])), at = location.origin;
+  const all = new Map(items().flatMap(i => i.lines.map(l => [l.w.id, {...l, g: i.g}]))), at = location.origin;
   const rows = account.watches.map(w => {
     const i = all.get(w.id), b = i?.best;
-    return [w.kind === 'search' ? 'Search' : 'Product', w.label, b && (b.price < Infinity ? b.price.toFixed(2) : ''), b && b.store, b && STOCK[b.status], w.target && Number(w.target).toFixed(2), says(w), new Date(w.created_at).toLocaleDateString('en-AU'),
+    return [w.kind === 'search' ? 'Search' : 'Product', w.label, w.kind === 'search' ? '' : i.shop || 'All shops', b && (b.price < Infinity ? b.price.toFixed(2) : ''), b && b.store, i?.paused ? 'Paused, we no longer check this shop' : b && STOCK[b.status], w.target && Number(w.target).toFixed(2), says(w), new Date(w.created_at).toLocaleDateString('en-AU'),
       at + (w.kind === 'search' ? '/browse?' + w.term : productLink(i.g || {key: w.term}))];
   });
-  const csv = [['Kind', 'Name', 'Best price', 'Shop', 'Stock', 'Target', 'Email me when', 'Added', 'Link'], ...rows].map(r => r.map(safe).join(',')).join('\r\n');
+  const csv = [['Kind', 'Name', 'Watching', 'Best price', 'Shop', 'Stock', 'Target', 'Email me when', 'Added', 'Link'], ...rows].map(r => r.map(safe).join(',')).join('\r\n');
   const a = h('a', {href: URL.createObjectURL(new Blob(['\ufeff' + csv], {type: 'text/csv'})), download: 'pokeprice-watchlist.csv'});
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);

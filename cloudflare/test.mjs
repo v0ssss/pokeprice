@@ -66,8 +66,8 @@ test('the search index and the product files say the same as the full price file
     const l = light.get(key), p = fromFile(json(files, `product/${names[key]}.json`));
     equal(l.slug, names[key]);
     for (const k of ['key', 'name', 'type', 'lang', 'kind', 'total']) { equal(l[k], g[k], k); equal(p[k], g[k], k); }
-    deepEqual(l.items, g.items.map(i => ({store: i.store, status: i.status, price: i.price, changed: i.changed, late: i.late})));
-    deepEqual(p.items.map(i => [i.url, i.title, i.price, Boolean(i.late)]), g.items.map(i => [i.url, i.title, i.price, i.late]));
+    deepEqual(l.items, g.items.map(i => ({store: i.store, shop: i.shop, status: i.status, price: i.price, changed: i.changed, late: i.late})));
+    deepEqual(p.items.map(i => [i.url, i.shop, i.title, i.price, Boolean(i.late)]), g.items.map(i => [i.url, slug(i.store), i.title, i.price, i.late]));
   }
   for (const q of ['', 'acrylic case', 'pikachu', 'booster boxes', 'japanese', 'acrylic gift', 'nothing'])
     for (const f of [{}, {stock: []}, {type: 'Accessories & merch', stock: []}, {store: 'Shop C', stock: []}, {sort: 'new'}]) deepEqual(search(light, {...newFilters(), ...f, q}, index.sets).map(x => [x.g.key, x.best.price, x.n]), search(full, {...newFilters(), ...f, q}, index.sets).map(x => [x.g.key, x.best.price, x.n]), q);
@@ -116,6 +116,7 @@ test('a product page has its words, price, shops and time before any script runs
   for (const words of ['<title>Delta Reign Booster Box price in Australia: compare 5 shops | PokePrice</title>', '<meta name="description" content="$300.00 at Shop A is the cheapest in stock.', '<link rel="canonical" href="https://pokeprice.org/product/delta-reign-booster-box-english">',
     '<meta property="og:title" content="Delta Reign Booster Box price in Australia: compare 5 shops">', '<meta property="og:url" content="https://pokeprice.org/product/delta-reign-booster-box-english">', '<meta property="og:image" content="https://pokeprice.org/share.png">']) ok(p.head.includes(words), words);
   for (const words of ['>Delta Reign Booster Box</h1>', '$300.00', 'Cheapest in stock, at Shop A', ...['A', 'B', 'C', 'D', 'E'].map(s => `>Shop ${s}<`), 'Sold out', 'No price', 'Prices checked at ', '(Sydney time)', 'href="https://shop.example/', 'Lowest seen: $300.00']) ok(p.main.includes(words), words);
+  doesNotMatch(p.main, /<button|Watching/); // watching needs a script and an account
   equal(hidden(p), false);
   equal(asked.length, 1); // one small file, never the full prices
   equal(p.body.match(/<h1/g).length, 1);

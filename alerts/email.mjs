@@ -15,26 +15,43 @@ function move(price, was) {
   const p = Math.round(Math.abs(price - was) / was * 100);
   return {text: `${price < was ? '▼' : '▲'} ${p ? p + '%' : money(Math.abs(price - was))}`, colour: price < was ? GOOD : UP, p};
 }
-const STATUS = {in: 'In stock', listed: 'Check with shop', preorder: 'Pre-order', sold: 'Sold out', gone: 'Not listed now'};
+const STATUS = {in: 'In stock', listed: 'Check with shop', preorder: 'Pre-order', sold: 'Sold out', gone: 'Not listed now', paused: 'Paused, we no longer check this shop'};
+const and = list => list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0];
 
-// one product's news: the heading when it's alone, the subject, and a short reason for lists
+// one product's news: the heading when it's alone, the subject, and a short reason for lists. `one` means it's from a watch of one shop
+const there = i => i.one ? ` at ${i.store}` : '';
 const NEWS = {
   target: i => ['It hit your price', `${i.name} is ${money(i.price)} at ${i.store}`, `Reached your ${money(i.target)}`],
   drop: i => ['The price dropped', `${i.name} is down to ${money(i.price)} at ${i.store}`, `Was ${money(i.was)}`],
-  rise: i => ['The price went up', `${i.name} is up to ${money(i.price)}`, `Was ${money(i.was)}`],
-  percent: i => [`The price moved ${move(i.price, i.was).p}%`, `${i.name} is ${i.price < i.was ? 'down' : 'up'} ${move(i.price, i.was).p}% to ${money(i.price)}`, `Was ${money(i.was)}`],
+  rise: i => ['The price went up', `${i.name} is up to ${money(i.price)}${there(i)}`, `Was ${money(i.was)}`],
+  percent: i => [`The price moved ${move(i.price, i.was).p}%`, `${i.name} is ${i.price < i.was ? 'down' : 'up'} ${move(i.price, i.was).p}% to ${money(i.price)}${there(i)}`, `Was ${money(i.was)}`],
   stock: i => ['It’s in stock again', `${i.name} is in stock at ${i.store}`, 'In stock again'],
   listed: i => ['A shop lists it again', `${i.name} is listed again at ${i.store}`, 'Listed again, check stock'],
-  pre: i => ['Pre-orders are open', `Pre-orders are open for ${i.name}`, 'Pre-orders open'],
-  sold: i => [i.status === 'sold' ? 'It’s sold out' : 'It’s not in stock any more', `${i.name} is ${i.status === 'sold' ? 'sold out' : 'not in stock any more'}`, i.status === 'sold' ? 'Sold out' : 'Not in stock any more'],
+  pre: i => ['Pre-orders are open', `Pre-orders are open for ${i.name}${there(i)}`, 'Pre-orders open'],
+  sold: i => [i.status === 'sold' ? 'It’s sold out' : 'It’s not in stock any more', `${i.name} is ${i.status === 'sold' ? 'sold out' : 'not in stock any more'}${there(i)}`, i.status === 'sold' ? 'Sold out' : 'Not in stock any more'],
   now: i => ['Your alerts are working', 'Test: your PokePrice alerts are working', STATUS[i.status]],
 };
 function sentence(i) {
   const at = `when we checked at ${time(i.at)}.`;
+  if (i.why === 'sold' && i.one) return i.status === 'sold' ? `${i.store} had sold out ${at}` : `${i.store} didn’t have it in stock ${at}`;
   if (i.why === 'sold') return i.status === 'sold' ? `Every shop we check had sold out ${at}` : `No shop we check had it in stock ${at}`;
   const where = i.status === 'in' ? 'In stock' : i.status === 'preorder' ? 'On pre-order' : i.status === 'sold' ? 'Sold out' : 'Listed, so check the stock with the shop,';
   return `${where} at ${i.store} ${at}` + (i.target ? ` Your target was ${money(i.target)}${i.lowest ? `, and this is the lowest price in ${i.lowest} days` : ''}.` : i.lowest ? ` This is the lowest price in ${i.lowest} days.` : '');
 }
+// Everything else to say about it: the other reasons, which listing it is when the shop has several, and which watches it came from.
+function reasons(i) {
+  const listing = x => x.listing ? ` The listing is “${x.listing}”.` : '';
+  const also = a => {
+    const m = move(a.price, a.was), way = a.price < a.was ? 'down' : 'up', of = `at ${a.store}, for ${money(a.price)}`;
+    if (a.why === 'target') return a.same ? `It also reached your target of ${money(a.target)}.` : `It also reached your target of ${money(a.target)} ${of}.`;
+    if (PRICES.includes(a.why)) return a.same ? `That’s ${way}${m ? ` ${m.text.slice(2)}` : ''} from ${money(a.was)}.` : `It’s also ${way} to ${money(a.price)} at ${a.store}, from ${money(a.was)}.`;
+    if (a.why === 'stock') return a.same ? 'It’s in stock again there.' : `It’s also in stock again ${of}.`;
+    if (a.why === 'pre') return `Pre-orders are also open ${of}.`;
+    return a.why === 'listed' ? `It’s also listed again at ${a.store}, so check the stock with them.` : `It’s ${a.status === 'sold' ? 'sold out' : 'not in stock any more'} at ${a.store}.`;
+  };
+  return (listing(i) + (i.also || []).map(a => ` ${also(a)}${listing(a)}`).join('') + (i.watching ? ` You watch ${and(i.watching)}.` : '')).trim();
+}
+const PRICES = ['drop', 'rise', 'percent'];
 
 // ---------- parts ----------
 const p = (html, style = '') => `<p style="margin:0 0 20px;${style}">${html}</p>`;
@@ -73,38 +90,42 @@ function news({items}, site) {
   const at = i => i.slug ? `${site}product/${i.slug}` : `${site}product?${new URLSearchParams({id: i.key})}`, [heading, subject] = NEWS[items[0].why](items[0]);
   const off = items.filter(i => i.why === 'target');
   if (items.length === 1) {
-    const [i] = items, m = move(i.price, i.was), test = i.why === 'now';
+    const [i] = items, m = move(i.price, i.was), test = i.why === 'now', more = reasons(i);
     const body = (test ? p('This is a test. An alert looks like this, with one of the products you watch:') : '')
       + `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 20px"><tr>${photo(i, 110)}<td valign="middle"><strong>${esc(i.name)}</strong>`
       + (i.why === 'sold' ? '' : `<div style="font-size:34px;font-weight:bold;line-height:1.2">${money(i.price)}</div>`)
       + (m ? `<div style="color:${m.colour};font-weight:bold;font-size:15px">${m.text}, was ${money(i.was)}</div>` : '') + '</td></tr></table>'
-      + p(esc(sentence(i))) + button(at(i), i.shops > 1 ? `See all ${i.shops} shops` : 'See it on PokePrice')
+      + p(esc(sentence(i))) + (more ? p(esc(more)) : '') + button(at(i), i.shops > 1 ? `See all ${i.shops} shops` : 'See it on PokePrice')
       + (off.length ? p(`This alert is now off so you don’t get repeats. ${link(at(i), 'Set a new target')}`, `font-size:14px;color:${MUT};`) : '');
-    return {heading, subject, body, text: [...(test ? ['This is a test.'] : []), i.name + (i.why === 'sold' ? '' : `: ${money(i.price)}${m ? ` (${m.text}, was ${money(i.was)})` : ''}`), sentence(i), at(i), ...(off.length ? ['This alert is now off so you don’t get repeats.'] : [])]};
+    return {heading, subject, body, text: [...(test ? ['This is a test.'] : []), i.name + (i.why === 'sold' ? '' : `: ${money(i.price)}${m ? ` (${m.text}, was ${money(i.was)})` : ''}`), sentence(i), ...(more ? [more] : []), at(i), ...(off.length ? ['This alert is now off so you don’t get repeats.'] : [])]};
   }
   const title = `${items.length} changes on your watchlist`, shown = items.slice(0, SHOWN), left = items.length - shown.length;
+  // "Was $110.00, at CardLabs. You watch all shops and CardLabs."
+  const why = i => { const more = reasons(i); return NEWS[i.why](i)[2] + (i.why === 'sold' && !i.one ? '' : `, at ${i.store}`) + (more ? `. ${more}` : ''); };
   const rows = shown.map(i => {
-    const m = i.why === 'sold' ? null : move(i.price, i.was), [, , why] = NEWS[i.why](i);
-    return row([[`${link(at(i), esc(i.name), `color:${INK};font-weight:bold`)}<div style="font-size:14px;color:${MUT}">${esc(why)}${i.why === 'sold' ? '' : `, at ${esc(i.store)}`}</div>`],
+    const m = i.why === 'sold' ? null : move(i.price, i.was);
+    return row([[`${link(at(i), esc(i.name), `color:${INK};font-weight:bold`)}<div style="font-size:14px;color:${MUT}">${esc(why(i))}</div>`],
       [i.why === 'sold' ? '' : money(i.price) + (m ? `<div style="font-size:14px;color:${m.colour}">${m.text}</div>` : ''), RIGHT]]);
   });
   return {heading: title, subject: off.length ? `${subject}, and ${plural(items.length - 1, 'more change')}` : title,
     body: table(rows) + (left ? p(`And ${left} more on your watchlist.`) : '') + button(site + 'watchlist', 'Open your watchlist')
       + p(`Checked at ${esc(time(Math.min(...items.map(i => i.at))))} or later.${off.length ? ' The target alerts above are now off so you don’t get repeats.' : ''}`, `font-size:14px;color:${MUT};`),
-    text: [...shown.map(i => `${i.name}: ${i.why === 'sold' ? '' : `${money(i.price)} at ${i.store}. `}${NEWS[i.why](i)[2]}`), ...(left ? [`And ${left} more.`] : []), site + 'watchlist']};
+    text: [...shown.map(i => `${i.name}: ${i.why === 'sold' ? '' : `${money(i.price)}. `}${why(i)}`), ...(left ? [`And ${left} more.`] : []), site + 'watchlist']};
 }
 
 function digest({period, at, items}, site) {
   const span = period === 'daily' ? 'since yesterday' : 'this week', buy = items.filter(i => i.price), known = buy.filter(i => i.was);
-  const saved = Math.round(known.reduce((sum, i) => sum + i.price - i.was, 0) * 100) / 100, down = known.filter(i => i.price < i.was).length, up = known.filter(i => i.price > i.was).length;
+  const saved = Math.round(known.reduce((sum, i) => sum + i.price - i.was, 0) * 100) / 100, way = x => x.price && x.was ? x.price - x.was : 0, ways = items.map(i => way(i) || (i.shops || []).map(way).find(Boolean) || 0), down = ways.filter(n => n < 0).length, up = ways.filter(n => n > 0).length;
   const heading = saved ? `Your watchlist is ${money(Math.abs(saved))} ${saved < 0 ? 'cheaper' : 'dearer'} ${span}` : `What changed on your watchlist ${span}`;
   const total = money(buy.reduce((sum, i) => sum + i.price, 0));
   const cost = (buy.length === items.length ? items.length === 1 ? `It would cost ${total} today.` : `All ${items.length} items would cost ${total} today.` : `${buy.length} of your ${items.length} items ${buy.length === 1 ? 'is' : 'are'} in stock, for ${total} today.`)
     + ' ' + [down && `${down} went down`, up && `${up} went up`].filter(Boolean).join(' and ') + '.';
   const shown = items.slice(0, SHOWN), left = items.length - shown.length;
-  const rows = shown.map(i => { const m = move(i.price, i.was); return row([[esc(i.name)], [i.price ? money(i.price) : `<span style="color:${MUT};font-weight:normal">${STATUS[i.status]}</span>`, RIGHT], [m ? m.text : '', RIGHT + (m ? `color:${m.colour};` : '')]]); });
+  // someone who watches one shop gets that shop's price. With several watches of a product, the shops go under its name
+  const each = i => (i.shops || []).map(x => { const m = move(x.price, x.was); return `${x.store}: ${x.price ? money(x.price) : STATUS[x.status]}${m ? ` (${m.text})` : ''}`; });
+  const rows = shown.map(i => { const m = move(i.price, i.was); return row([[esc(i.name) + [...(i.store ? [`At ${i.store}`] : []), ...each(i)].map(x => `<div style="font-size:14px;color:${MUT}">${esc(x)}</div>`).join('')], [i.price ? money(i.price) : `<span style="color:${MUT};font-weight:normal">${STATUS[i.status]}</span>`, RIGHT], [m ? m.text : '', RIGHT + (m ? `color:${m.colour};` : '')]]); });
   return {heading, subject: heading, body: p(cost) + table(rows) + (left ? p(`And ${left} more on your watchlist.`) : '') + button(site + 'watchlist', 'Open your watchlist') + p(`Prices checked at ${esc(time(at))}.`, `font-size:14px;color:${MUT};`),
-    text: [cost, ...shown.map(i => { const m = move(i.price, i.was); return `${i.name}: ${i.price ? money(i.price) : STATUS[i.status]}${m ? ` (${m.text})` : ''}`; }), ...(left ? [`And ${left} more.`] : []), site + 'watchlist']};
+    text: [cost, ...shown.map(i => { const m = move(i.price, i.was); return [`${i.name}${i.store ? ` at ${i.store}` : ''}: ${i.price ? money(i.price) : STATUS[i.status]}${m ? ` (${m.text})` : ''}`, ...each(i)].join('. '); }), ...(left ? [`And ${left} more.`] : []), site + 'watchlist']};
 }
 
 export function render({kind, detail}, {site, contact, runBy, token}) {

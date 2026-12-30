@@ -41,6 +41,7 @@ export function group(data) {
     i.price ??= Infinity; // sold out, and its last price can't be right. This way it sorts last and never fits under a highest price
     i.changed = i.since > first[i.store] ? i.since : 0;
     i.late = data.stores?.[i.store]?.ok === false; // its shop didn't answer last time
+    i.shop = data.stores?.[i.store]?.id; // stays the same when a shop changes its name
     const key = i.key || i.url;
     if (!groups.has(key)) groups.set(key, {key, items: []});
     groups.get(key).items.push(i);
@@ -63,7 +64,7 @@ export function fromIndex(d) {
     const g = {name, type: d.types[type], set: d.setNames[set] || '', lang: LANGS[lang] || '', image, items: []}, base = ' ' + plainWords([name, g.set, g.type, g.lang].join(' ')) + ' ';
     g.key = key || [g.lang, g.type, g.set].join('|');
     g.slug = address || usualSlug(g);
-    for (let n = 0; n < flat.length; n += 4) g.items.push({store: shop[flat[n]], status: Object.keys(STOCK)[flat[n + 1]], price: flat[n + 2] ?? Infinity, changed: flat[n + 3], late: d.stores[shop[flat[n]]].ok === false});
+    for (let n = 0; n < flat.length; n += 4) g.items.push({store: shop[flat[n]], shop: d.stores[shop[flat[n]]].id, status: Object.keys(STOCK)[flat[n + 1]], price: flat[n + 2] ?? Infinity, changed: flat[n + 3], late: d.stores[shop[flat[n]]].ok === false});
     groups.set(g.key, Object.assign(g, {kind: g.type === ACCESSORIES ? 'accessory' : 'sealed', total: shops(g.items), texts: extra.map(t => base + t)}));
   }
   return groups;
@@ -144,6 +145,8 @@ export function search(groups, f, sets = []) {
 export const dayOf = d => Date.parse(d + 'T00:00Z') / 864e5;
 export const today = () => Math.floor(Date.now() / 864e5);
 export const inStock = g => g.items.find(i => i.status === 'in');
+// the product as only these shops have it. They're ids, such as heaps-good-cards, and it can end up with no listings
+export const atShops = (g, ids) => ({...g, items: g.items.filter(i => ids.includes(i.shop))});
 export const span = past => past.length ? today() - dayOf(past[0][0]) : 0;
 const priceOn = (past, day) => { let p = null; for (const [d, price] of past) if (dayOf(d) <= day) p = price; return p; };
 

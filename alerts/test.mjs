@@ -9,8 +9,9 @@ import {run, resend, database} from './send.mjs';
 const {equal, deepEqual, ok, match, doesNotMatch, rejects} = assert;
 const NOW = Date.parse('2027-01-13T02:00Z'), H = 3600e3, DAY = 24 * H;
 const listing = (price, status = 'in', store = 'Shop A', more = {}) => ({url: `https://${store.replace(' ', '')}.example/${more.key || 'x'}`, store, title: 'X Tin', price, status, image: '', kind: 'sealed', type: 'Tin', set: 'X', lang: 'English', key: 'X', name: 'X Tin', since: 0, ...more});
+const id = store => store.toLowerCase().replace(' ', '-');
 const facts = (items, now = NOW, stores = {}) => {
-  const data = {checked: now / 1000 - 60, items, sets: [], stores: Object.fromEntries(items.map(i => [i.store, {ok: true, last_ok: now / 1000 - 60, ...stores[i.store]}]))};
+  const data = {checked: now / 1000 - 60, items, sets: [], stores: Object.fromEntries(items.map(i => [i.store, {ok: true, last_ok: now / 1000 - 60, id: id(i.store), ...stores[i.store]}]))};
   return {find: finder(group(data)), stores: data.stores, past: {}, checked: data.checked, data};
 };
 const watch = (more = {}) => ({id: 1, term: 'X', label: 'X Tin', links: [], alert: null, target: null, percent: null, ...more});
@@ -123,6 +124,78 @@ test('a product no shop lists keeps its place, and one whose key changed is foun
   equal(find(watch({term: 'older key'})).key, 'X', 'or through the record of changed keys');
   equal(find(watch({term: 'a'})), undefined);
 });
+
+// ---------- watching one shop ----------
+// Someone with several watches of the same product. Gives back each email's lines, with everything that matters in them.
+function several(watches, steps, {settings, gap = 15 * 60e3} = {}) {
+  let person = {id: 'p', settings: settings ? {...SET, ...settings} : null, seen: {}, price_at: null, watches: watches.map((w, n) => watch({id: n + 1, ...w}))}, now = NOW;
+  return steps.map(step => {
+    const {items, wait = gap} = Array.isArray(step) ? {items: step} : step;
+    now += wait;
+    const r = plan(person, facts(items, now), now);
+    person = JSON.parse(JSON.stringify({...person, seen: r.seen, price_at: r.prices ? new Date(now).toISOString() : person.price_at}));
+    for (const w of person.watches) if (r.hits.includes(w.id)) w.alert = null;
+    return r.items.map(i => [i, ...(i.also || [])].map(x => `${x.why} ${x.price} ${x.store}`).join(' + ') + (i.watching ? ` (${i.watching.join(', ')})` : '')).join('; ');
+  });
+}
+const A = (price, status, more) => listing(price, status, 'Shop A', more), B = (price, status, more) => listing(price, status, 'Shop B', more), ALL = {}, ONE = {shop_id: 'shop-a'}, TWO = {shop_id: 'shop-b'};
+
+test('a watch of one shop follows the same rules, for that shop only', () => {
+  deepEqual(several([TWO], [[A(90), B(100)], [A(80), B(100)], [A(80), B(95)]]), ['', '', 'drop 95 Shop B (Shop B)'], 'another shop’s price says nothing, and its own does even when it isn’t the cheapest');
+  deepEqual(several([{...TWO, alert: 'target', target: 95}], [[A(90), B(100)], [A(90), B(95)]]), ['', 'target 95 Shop B (Shop B)'], 'the target is for that shop');
+  deepEqual(several([TWO], [[A(90), B(100, 'sold')], [A(90), B(100)]]), ['', 'stock 100 Shop B (Shop B)'], 'back in stock there, though another shop had it all along');
+  deepEqual(several([TWO], [[A(90), B(100, 'sold')], [A(90), B(100, 'preorder')]], {settings: {preorders: true}}), ['', 'pre 100 Shop B (Shop B)']);
+  deepEqual(several([TWO], [[A(90), B(100)], [A(90), B(100, 'sold')]]), ['', ''], 'selling out is only for Any change');
+  deepEqual(several([{...TWO, alert: 'any'}], [[A(90), B(100)], [A(90), B(100, 'sold')]]), ['', 'sold 100 Shop B (Shop B)']);
+  deepEqual(several([TWO], [[A(90), B(100)], [A(80), B(100)], [A(90), B(5, 'in', {key: 'Y'})], [A(90), B(70)]]), ['', '', '', 'drop 70 Shop B (Shop B)'], 'if the shop stops listing it, the watch remembers how it was');
+});
+test('one event that matches two watches is one line', () => {
+  deepEqual(several([ALL, ONE], [[A(110), B(120)], [A(99.9), B(120)]]), ['', 'drop 99.9 Shop A (all shops, Shop A)']);
+  deepEqual(several([ALL, ONE, TWO], [[A(110), B(120)], [A(99.9), B(120)]]), ['', 'drop 99.9 Shop A (all shops, Shop A)'], 'a watch it doesn’t match isn’t named');
+  deepEqual(several([ALL, ONE], [[A(9, 'sold'), B(9, 'sold')], [A(9), B(9, 'sold')]]), ['', 'stock 9 Shop A (all shops, Shop A)']);
+  deepEqual(several([{...ALL, alert: 'any'}, {...ONE, alert: 'any'}], [[A(9)], [A(9, 'sold')]]), ['', 'sold 9 Shop A (all shops, Shop A)']);
+  deepEqual(several([{...ALL, alert: 'target', target: 95}, {...ONE, alert: 'target', target: 100}], [[A(110)], [A(90)]]), ['', 'target 90 Shop A + target 90 Shop A (all shops, Shop A)'], 'two targets are two reasons');
+});
+test('different news about one product is still one line, with every reason', () => {
+  deepEqual(several([ALL, TWO], [[A(110), B(120, 'sold')], [A(100), B(120)]]), ['', 'stock 120 Shop B + drop 100 Shop A (all shops, Shop B)']);
+  deepEqual(several([{...ALL, alert: 'target', target: 90}, ONE], [[A(100)], [A(85)]]), ['', 'target 85 Shop A + drop 85 Shop A (all shops, Shop A)']);
+  const X = {key: 'Y', name: 'Y'};
+  deepEqual(several([ALL, ONE, {term: 'Y'}], [[A(110), A(50, 'in', X)], [A(100), A(40, 'in', X)]]), ['', 'drop 40 Shop A; drop 100 Shop A (all shops, Shop A)'], 'and another product has its own line');
+});
+test('the same news never comes twice through two watches', () => {
+  const day = items => ({items, wait: DAY});
+  // Shop A's price can't be emailed about yet for one watch, but the other's target goes straight away
+  deepEqual(several([ALL, {...ONE, alert: 'target', target: 90}, {term: 'Y'}], [[A(100), B(8, 'in', {key: 'Y'})], [A(100), B(7, 'in', {key: 'Y'})], [A(85), B(7, 'in', {key: 'Y'})], day([A(85), B(7, 'in', {key: 'Y'})])]),
+    ['', 'drop 7 Shop B', 'target 85 Shop A + drop 85 Shop A (all shops, Shop A)', '']);
+  deepEqual(several([ALL, TWO], [[A(100), B(110, 'sold')], [A(100), B(110)], [A(95), B(110)], day([A(95), B(110)])]), ['', 'stock 110 Shop B (Shop B)', '', 'drop 95 Shop A'], 'other news waits for the next day, and isn’t lost');
+});
+test('a shop flicking in and out of stock sends one email in 3 hours, however it’s watched', () => {
+  const out = [A(100, 'sold'), B(100, 'sold')], back = [A(100), B(100, 'sold')], both = [A(100, 'sold'), B(100)];
+  for (const watches of [[ALL], [ONE], [ALL, ONE], [ONE, ALL, TWO]]) equal(several(watches, [out, back, out, back, out, back]).filter(Boolean).length, 1, JSON.stringify(watches));
+  deepEqual(several([ALL, ONE], [out, back, out, {items: back, wait: 3 * H}]).filter(Boolean).length, 2);
+  deepEqual(several([ALL, ONE], [both, [A(100), B(100)], out, back]), ['', 'stock 100 Shop A (Shop A)', '', ''], 'the all-shops watch knows Shop A’s news was just sent');
+  deepEqual(several([ALL, ONE], [both, [A(100), B(100)], out, both]), ['', 'stock 100 Shop A (Shop A)', '', 'stock 100 Shop B'], 'but another shop is other news');
+});
+test('a shop we no longer check pauses its watch, and it carries on if the shop comes back', () => {
+  const gone = {...TWO, alert: 'any'};
+  deepEqual(several([gone], [[A(90), B(100)], [A(90)], [A(80)], [A(80), B(70)]]), ['', '', '', 'drop 70 Shop B (Shop B)']);
+  deepEqual(several([{...ALL, alert: 'target', target: 85}, gone], [[A(90), B(100)], [A(80)]]), ['', 'target 80 Shop A'], 'watching every shop isn’t paused');
+});
+test('unsubscribed people get nothing, however many watches match', () =>
+  deepEqual(several([{...ALL, alert: 'target', target: 95}, {...ONE, alert: 'any'}, TWO], [[A(100), B(100)], [A(90), B(90)], [A(90, 'sold'), B(90, 'sold')], {items: [A(80), B(80)], wait: DAY}], {settings: {email_on: false}}), ['', '', '', '']));
+test('a shop with several listings: its cheapest, by name', () => {
+  const two = price => [B(50), A(price, 'in', {key: 'X', title: 'X Tin (Pikachu)', url: 'https://a.example/1'}), A(100, 'in', {title: 'X Tin (Eevee)', url: 'https://a.example/2'})];
+  const person = {id: 'p', settings: null, seen: {}, watches: [watch(ONE)]}, first = plan(person, facts(two(100)), NOW);
+  const [i] = plan({...person, seen: first.seen}, facts(two(90)), NOW + H).items;
+  deepEqual([i.why, i.price, i.listing, i.shops], ['drop', 90, 'X Tin (Pikachu)', 2]);
+  match(render({kind: 'alert', detail: {items: [i]}}, {site: 'https://s.example/', token: 't'}).text, /In stock at Shop A when we checked at .*\n\nThe listing is “X Tin \(Pikachu\)”\. You watch Shop A\./);
+});
+test('one shop’s price is only called the lowest in 90 days when no shop was cheaper', () => {
+  const past = {X: [[ago(95), 100], [ago(40), 80], [ago(39), 100]]}, lowest = (w, items) => plan({settings: null, seen: {1: {price: 200, told: 200, stock: 'in', rule: ''}}, watches: [watch(w)]}, {...facts(items), past}, NOW).items[0].lowest;
+  equal(lowest(TWO, [A(80), B(95)]), undefined);
+  equal(lowest(TWO, [A(80), B(79)]), 90);
+});
+
 test('several changes: the most useful first', () => {
   const items = ['a', 'b', 'c', 'd'].map((key, n) => listing([90, 50, 70, 10][n], 'in', 'Shop A', {key, name: key}));
   const seen = Object.fromEntries([100, 100, 100, 10].map((p, n) => [n + 1, {price: p, told: p, stock: n === 3 ? 'sold' : 'in', pre: false, rule: ''}]));
@@ -155,6 +228,21 @@ test('a summary only goes out when something changed', () => {
   match(e.html, /1 of your 3 items is in stock, for \$90\.00 today\. 1 went down\./);
 });
 
+test('a summary has each product once, whatever the number of watches', () => {
+  const who = {settings: {...SET, summary: 'daily'}, watches: [watch(), watch({id: 2, ...TWO}), watch({id: 3, ...ONE}), watch({id: 4, term: 'Y', label: 'Y', shop_id: 'shop-b'}), watch({id: 5, term: 'X', shop_id: 'closed-shop'}), watch({id: 6, term: 'Z', label: 'Z Tin', shop_id: 'closed-shop'})]};
+  const f = facts([A(90), B(100), A(5, 'in', {key: 'Y', name: 'Y'}), B(8, 'in', {key: 'Y', name: 'Y'})]), last = price => ({last: {price, at: NOW - DAY}});
+  const {detail, prices} = summary({...who, seen: {1: last(90), 2: last(110), 3: last(90), 4: last(10)}}, f, NOW);
+  deepEqual(detail.items, [{key: 'Y', name: 'Y', status: 'in', price: 8, was: 10, store: 'Shop B'},
+    {key: 'X', name: 'X Tin', status: 'in', price: 90, was: 90, shops: [{status: 'in', price: 90, was: 90, store: 'Shop A'}, {status: 'in', price: 100, was: 110, store: 'Shop B'}]}, {key: 'Z', name: 'Z Tin', status: 'paused'}]);
+  deepEqual(Object.keys(prices), ['1', '2', '3', '4']);
+  const e = render({kind: 'summary', detail}, {site: 'https://s.example/', token: 't'});
+  equal(e.subject, 'Your watchlist is $2.00 cheaper since yesterday');
+  for (const words of [/2 of your 3 items are in stock, for \$98\.00 today\. 2 went down\./, /Y at Shop B: \$8\.00 \(▼ 20%\)/, /X Tin: \$90\.00\. Shop A: \$90\.00\. Shop B: \$100\.00 \(▼ 9%\)/, /Z Tin: Paused, we no longer check this shop/]) match(e.text, words);
+  const shopOnly = summary({...who, watches: who.watches.slice(0, 2), seen: {1: last(90), 2: last(110)}}, f, NOW);
+  equal(render({kind: 'summary', detail: shopOnly.detail}, {site: 'https://s.example/', token: 't'}).subject, 'What changed on your watchlist since yesterday', 'the total hasn’t moved, but a watched shop has');
+  equal(summary({...who, watches: [watch(TWO)], seen: {}}, {...f, past: {X: [[ago(9), 200], [ago(5), 90]]}}, NOW).detail, null, 'the price history is about every shop, so it says nothing about one');
+});
+
 const item = (more = {}) => ({why: 'target', key: 'English|Tin|X & Y', name: 'X & Y Tin', lang: 'English', image: 'https://cdn.shopify.com/a.jpg?v=1', price: 79, store: 'Shop A', status: 'in', shops: 5, at: NOW / 1000, target: 85, ...more});
 const mail = (items, more) => render({kind: 'alert', detail: {items}}, {site: 'https://s.example/', token: 'abc', contact: 'help@s.example', runBy: 'Pat <Example>', ...more});
 test('the target email', () => {
@@ -167,6 +255,18 @@ test('the target email', () => {
   match(e.html, /Sent by PokePrice, run by Pat &#60;Example&#62;\. Questions\? <a href="mailto:help@s\.example"/);
   match(e.text, /Sent by PokePrice, run by Pat <Example>\. Questions\? help@s\.example/);
 });
+test('emails about one shop name it and give every reason', () => {
+  const drop = item({why: 'drop', target: undefined, was: 110, price: 99.9, store: 'CardLabs', one: true, watching: ['all shops', 'CardLabs']});
+  equal(mail([drop]).subject, 'X & Y Tin is down to $99.90 at CardLabs');
+  match(mail([drop]).text, /In stock at CardLabs when we checked at .*\n\nYou watch all shops and CardLabs\./);
+  match(mail([drop, item({why: 'stock'})]).text, /X & Y Tin: \$99\.90\. Was \$110\.00, at CardLabs\. You watch all shops and CardLabs\./);
+  match(mail([item({one: true, watching: ['Shop A'], also: [{why: 'drop', store: 'Shop A', price: 79, was: 100, status: 'in', same: true}, {why: 'stock', store: 'Shop B', price: 95, status: 'in', listing: 'X (new)'}]})]).text,
+    /That’s down 21% from \$100\.00\. It’s also in stock again at Shop B, for \$95\.00\. The listing is “X \(new\)”\. You watch Shop A\./);
+  equal(mail([item({why: 'sold', status: 'sold', one: true})]).subject, 'X & Y Tin is sold out at Shop A');
+  match(mail([item({why: 'sold', status: 'sold', one: true})]).text, /Shop A had sold out when we checked/);
+  equal(mail([item({why: 'pre', status: 'preorder', one: true})]).subject, 'Pre-orders are open for X & Y Tin at Shop A');
+  doesNotMatch(mail([item({watching: ['<b>x'], also: [{why: 'stock', store: '<b>y', price: 1, status: 'in', listing: '<b>z'}]}), item()]).html, /<b>/);
+});
 test('shop wording can’t break out of an email', () => {
   const bad = '<img src=x onerror=alert(1)>"\'&\r\nBcc: x', e = mail([item({name: bad, store: bad, image: 'javascript:alert(1)'})]), many = mail([item({name: bad, store: bad}), item({why: 'drop', name: bad, was: 90})]);
   for (const m of [e, many]) { doesNotMatch(m.html, /<img src=x|javascript:/); doesNotMatch(m.subject, /[\r\n]/); }
@@ -178,6 +278,10 @@ test('every kind of news reads properly', () => {
       const e = mail(list);
       for (const part of [e.subject, e.html, e.text]) doesNotMatch(part, /undefined|NaN|null|\[object/, why);
     }
+  for (const why of ['target', 'drop', 'rise', 'percent', 'stock', 'listed', 'pre', 'sold']) for (const same of [true, undefined]) for (const status of ['in', 'sold', 'listed']) {
+    const {text, html} = mail([item({one: true, watching: ['Shop A', 'Shop B', 'Shop C'], also: [{why, same, status, store: 'Shop B', price: 80, was: 90, target: 85}]})]);
+    for (const part of [text, html]) { doesNotMatch(part, /undefined|NaN|null|\[object/, why); match(part, /You watch Shop A, Shop B and Shop C\./); }
+  }
   equal(mail([item(), item({why: 'drop', was: 90}), item({why: 'stock'})]).subject, 'X & Y Tin is $79.00 at Shop A, and 2 more changes');
   match(mail(Array.from({length: 40}, () => item({why: 'drop', was: 90}))).html, /And 15 more/);
   match(mail([item({why: 'drop', was: 79.05})]).html, /▼ \$0\.05, was \$79\.05/);
@@ -218,6 +322,13 @@ test('everyone gets their own email, a page of people at a time', async () => {
   equal(w.log.mail.length, 5, 'and only once');
   await go(w, 80, {addresses: {names: {X: 'x-tin-english'}}, now: NOW + 25 * H});
   match(w.log.mail.at(-1).html, /https:\/\/s\.example\/product\/x-tin-english"/, 'with a link to the product’s own page');
+});
+test('two watches and one drop: one email with one line, and nothing the next day', async () => {
+  const w = pretend([{id: 'a', watches: [watch(), watch({id: 2, shop_id: 'shop-a'})]}, {id: 'b', watches: [watch({shop_id: 'shop-a'})], settings: {...SET, email_on: false}}]);
+  for (const [price, now] of [[100, NOW], [90, NOW + H], [90, NOW + 2 * H], [90, NOW + 26 * H]]) await go(w, price, {now});
+  deepEqual(w.log.mail.map(m => [m.to, m.subject]), [['a@example.com', 'X Tin is down to $90.00 at Shop A']]);
+  match(w.log.mail[0].text, /You watch all shops and Shop A\./);
+  deepEqual(w.log.records.flatMap(r => r.p_emails).map(e => e.detail.items.length), [1]);
 });
 test('an email that couldn’t go out is tried again with the same id, and isn’t made twice', async () => {
   let up = false;
@@ -275,6 +386,9 @@ test('a test email goes out even with alerts off, once', async () => {
   equal((await go(w, 100)).sent, 2);
   match(w.log.mail[0].html, /This is a test.*\$100\.00/s);
   match(w.log.mail[1].html, /This is a test\. Watch a product/);
+  const one = pretend([{id: 'a', test_at: 'x', watches: [watch({shop_id: 'closed-shop'}), watch({id: 2, shop_id: 'shop-a'})]}]);
+  await go(one, 100);
+  match(one.log.mail[0].html, /In stock at Shop A/);
   equal((await go(w, 100)).sent, 0);
 });
 

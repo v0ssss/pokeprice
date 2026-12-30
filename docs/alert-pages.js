@@ -1,9 +1,8 @@
 // Email alerts: the "Email me when" choices, the Alerts and emails page, recent alerts and unsubscribing.
-// app.js keeps older copies of other files working for 10 minutes after an update, so take only long-standing names from them.
 import * as account from './account.js';
 import * as config from './config.js';
 import {h, put, money, day, productLink} from './ui.js';
-import {inStock} from './data.js';
+import {inStock, atShops} from './data.js';
 import {form, field, stop} from './forms.js';
 
 let site; // the parts of the site these pages use: see the end of app.js
@@ -18,25 +17,25 @@ const KINDS = {target: 'Price reaches', percent: 'Price moves by', stock: 'Back 
 export const says = w => ({target: `${money(Number(w.target))} or less`, percent: `Moves by ${Number(w.percent)}%`, stock: 'Back in stock', any: 'Any change'})[w.alert]
   || (w.hit_at && w.target ? `${money(Number(w.target))} or less, sent ${dayOf(w.hit_at)}` : '');
 
-// The form for one item. `item` is what to save when it isn't on the watchlist yet, and `done` runs after saving.
+// The form for one item. `item` is what to save when it isn't on the watchlist yet, and `done` runs after saving. With a `shop`, it's only about that shop.
 function choices(g, item, done) {
-  const w = account.find('product', item.term), now = g && inStock(g), s = account.settings;
+  const shop = item.shop, w = account.find('product', item.term, item.shop_id), now = g && inStock(item.shop_id ? atShops(g, [item.shop_id]) : g), s = account.settings;
   let kind = w?.alert || 'target';
   const target = field('Your price ($)', {name: 'target', inputmode: 'decimal', autocomplete: 'off', value: w?.target ? Number(w.target).toFixed(2) : null}, ' ');
   const percent = field('Change of at least (%)', {name: 'percent', inputmode: 'decimal', autocomplete: 'off', value: w?.percent ? Number(w.percent) : 10}, ' ');
   target.input.classList.add('num');
   percent.input.classList.add('num');
-  const say = h('p', {class: 'mut sm'}), note = h('p', {class: 'sm warn'}), cheapest = now ? `The cheapest in stock now is ${money(now.price)} at ${now.store}.` : 'It isn’t in stock anywhere right now.';
+  const say = h('p', {class: 'mut sm'}), note = h('p', {class: 'sm warn'}), cheapest = now ? shop ? `It’s ${money(now.price)} there now.` : `The cheapest in stock now is ${money(now.price)} at ${now.store}.` : shop ? 'It isn’t in stock there right now.' : 'It isn’t in stock anywhere right now.';
   const chips = Object.entries(KINDS).map(([k, label]) => h('button', {class: 'chip', type: 'button', onclick: () => { kind = k; draw(); }}, label));
   function draw() {
     chips.forEach((c, n) => c.setAttribute('aria-pressed', Object.keys(KINDS)[n] === kind));
     for (const [k, f] of Object.entries({target, percent})) { f.box.hidden = k !== kind; f.input.required = k === kind; }
     const t = number(target.input.value), p = number(percent.input.value);
-    target.box.querySelector('p').textContent = !(t > 0) ? `We email you once, when a shop has it in stock at your price or less. ${cheapest}`
-      : now && now.price <= t ? `It’s already ${money(now.price)} at ${now.store}, so we’d email you straight away.` : `We email you once, when a shop has it in stock at ${money(t)} or less. ${cheapest}`;
-    percent.box.querySelector('p').textContent = `We email you when the lowest price moves ${p > 0 ? p + '%' : 'that much'} or more, up or down, since your last alert.`;
+    target.box.querySelector('p').textContent = !(t > 0) ? `We email you once, when ${shop || 'a shop'} has it in stock at your price or less. ${cheapest}`
+      : now && now.price <= t ? `It’s already ${money(now.price)} at ${now.store}, so we’d email you straight away.` : `We email you once, when ${shop || 'a shop'} has it in stock at ${money(t)} or less. ${cheapest}`;
+    percent.box.querySelector('p').textContent = `We email you when the ${shop ? `price at ${shop}` : 'lowest price'} moves ${p > 0 ? p + '%' : 'that much'} or more, up or down, since your last alert.`;
     say.hidden = kind !== 'stock' && kind !== 'any';
-    say.textContent = kind === 'stock' ? 'We email you when it can be bought again after selling out.' : 'We email you when the lowest price goes up or down, or it sells out, comes back or opens for pre-order.';
+    say.textContent = kind === 'stock' ? `We email you when it can be bought${shop ? ` at ${shop}` : ''} again after selling out.` : `We email you when the ${shop ? `price at ${shop}` : 'lowest price'} goes up or down, or it sells out, comes back or opens for pre-order${shop ? ' there' : ''}.`;
     const off = !s || !account.user ? '' : !s.email_on ? 'Your email alerts are all off, so this won’t be sent. ' : kind === 'target' && !s.targets ? 'Target price emails are off in your settings, so this won’t be sent. ' : '';
     note.hidden = !off;
     put(note, off, off && h('a', {href: '/alerts'}, 'Turn them on'));
@@ -45,7 +44,7 @@ function choices(g, item, done) {
   percent.input.addEventListener('input', draw);
   draw();
   const save = async change => {
-    const row = account.find('product', item.term);
+    const row = account.find('product', item.term, item.shop_id);
     if (row) await account.edit(row, change); else await account.add({...item, ...change});
   };
   return [
@@ -58,7 +57,7 @@ function choices(g, item, done) {
       if (!account.user) return site.watchPrompt({...item, ...change}, g);
       await save(change);
       done();
-      site.toast(`Alert saved: ${says(change).toLowerCase()}.`);
+      site.toast(`Alert saved: ${says(change).toLowerCase()}${shop ? ` at ${shop}` : ''}.`);
     }, target.box, percent.box, say, note, !sending && h('p', {class: 'warn sm'}, 'Alert emails aren’t switched on yet. Save your alert now, and it starts when they are.')),
     w && (w.alert || w.target) && h('button', {class: 'b q full', type: 'button', onclick: async () => {
       try { await save({alert: null, target: null, percent: null}); } catch (e) { return site.toast(account.explain(e)); }
@@ -71,23 +70,26 @@ const state = w => !w ? null : w.alert ? `On now: ${says(w).toLowerCase()}.` : w
 
 // on the product page
 export function panel(g, item) {
-  const box = h('section', {class: 'panel col g20 w8 when'}), key = () => { const w = account.find('product', g.key); return JSON.stringify([account.user?.id, w?.id, w?.alert, w?.target, w?.percent, w?.hit_at, account.settings]); };
+  const single = () => account.watches.some(w => w.kind === 'product' && w.term === g.key && w.shop_id);
+  const box = h('section', {class: 'panel col g20 w8 when'}), key = () => { const w = account.find('product', g.key); return JSON.stringify([account.user?.id, single(), w?.id, w?.alert, w?.target, w?.percent, w?.hit_at, account.settings]); };
   let drawn;
   box.sync = again => {
     if (!again && (drawn === key() || drawn && box.contains(document.activeElement))) return; // leave a half-filled form alone
     drawn = key();
     const w = account.find('product', g.key), now = state(w);
-    put(box, h('div', {class: 'col g8'}, h('h2', {class: 'sub2', tabindex: -1}, 'Email me when'), now && h('p', {class: 'mut sm'}, now)), ...choices(g, item, () => { box.sync(true); box.querySelector('h2').focus({preventScroll: true}); }));
+    put(box, h('div', {class: 'col g8'}, h('h2', {class: 'sub2', tabindex: -1}, 'Email me when'), now && h('p', {class: 'mut sm'}, now),
+      single() && h('p', {class: 'mut sm'}, 'This is for all shops. Change an alert for one shop on ', h('a', {href: '/watchlist'}, 'your watchlist'), '.')), ...choices(g, item, () => { box.sync(true); box.querySelector('h2').focus({preventScroll: true}); }));
   };
   box.sync();
   return box;
 }
-// in a window, from the watchlist and the Alerts page
+// in a window, from the watchlist, the Alerts page and the message after watching something
 export function edit(w) {
-  const g = site.groups.get(w.term), now = state(w);
-  site.ask('Email me when', h('p', {class: 'mut'}, w.label, now && h('span', {class: 'own'}, now)),
-    ...choices(g, w, () => { site.closeAsk(); document.querySelector(`[data-target="${w.id}"]`)?.focus({preventScroll: true}); }),
-    h('button', {class: 'b q full bare', type: 'button', onclick: () => site.closeAsk()}, 'Cancel'));
+  const g = site.known(w.term), now = state(w), shop = w.shop_id && site.shopName(w.shop_id);
+  site.ask(shop ? `At ${shop}, email me when` : 'Email me when', h('p', {class: 'mut'}, w.label, now && h('span', {class: 'own'}, now)),
+    ...choices(g, {...w, shop}, () => { site.closeAsk(); document.querySelector(`[data-target="${w.id}"]`)?.focus({preventScroll: true}); }),
+    h('button', {class: 'b q full bare', type: 'button', onclick: () => site.closeAsk()}, 'Cancel'),
+    h('button', {class: 'b q full danger', type: 'button', onclick: () => { site.closeAsk(); site.unwatch(w); }}, 'Remove from watchlist'));
 }
 
 // ---------- the Alerts and emails page ----------
@@ -138,10 +140,10 @@ export function alerts() {
   const list = !own.length ? h('p', {class: 'mut'}, 'None yet. Open a product and use “Email me when” to ask for something different there.')
     : h('table', {class: 'wl al', role: 'table', 'aria-label': 'Alerts on single items'}, h('thead', {role: 'rowgroup'}, h('tr', {role: 'row'}, ['Item', 'Email me when', 'Now'].map(t => h('th', {scope: 'col', role: 'columnheader'}, t)), h('th', {scope: 'col', role: 'columnheader', class: 'r'}, 'Alert'))),
       h('tbody', {role: 'rowgroup'}, own.map(w => {
-        const g = site.groups.get(w.term), now = g && inStock(g), hit = now && w.target && now.price <= Number(w.target);
-        return h('tr', {role: 'row'}, h('th', {scope: 'row', role: 'rowheader'}, g ? h('a', {class: 'nm', href: productLink(g)}, h('span', {class: 'ttl'}, g.name)) : h('span', {class: 'ttl'}, w.label)),
-          cell('Email me when', says(w)), cell('Now', now ? h('span', {class: hit ? 'dn' : 'num'}, money(now.price), hit && ', reached') : h('span', {class: 'mut'}, 'Not in stock')),
-          h('td', {role: 'cell', class: 'r'}, h('button', {class: 'b q', type: 'button', 'data-target': w.id, onclick: () => edit(w)}, 'Edit', h('span', {class: 'hide'}, ` the alert for ${w.label}`))));
+        const g = site.groups.get(w.term), shop = w.shop_id && site.shopName(w.shop_id), off = shop && !site.checks(w.shop_id), now = g && !off && inStock(shop ? atShops(g, [w.shop_id]) : g), hit = now && w.target && now.price <= Number(w.target);
+        return h('tr', {role: 'row'}, h('th', {scope: 'row', role: 'rowheader'}, g ? h('a', {class: 'nm', href: productLink(g)}, h('span', {class: 'ttl'}, g.name)) : h('span', {class: 'ttl'}, w.label), shop && h('span', {class: 'own'}, `At ${shop}`)),
+          cell('Email me when', says(w)), cell('Now', now ? h('span', {class: hit ? 'dn' : 'num'}, money(now.price), hit && ', reached') : h('span', {class: 'mut'}, off ? 'Paused. We no longer check this shop' : 'Not in stock')),
+          h('td', {role: 'cell', class: 'r'}, h('button', {class: 'b q', type: 'button', 'data-target': w.id, onclick: () => edit(w)}, 'Edit', h('span', {class: 'hide'}, ` the alert for ${w.label}${shop ? ` at ${shop}` : ''}`))));
       })));
   const test = h('button', {class: 'b q', type: 'button', onclick: async () => {
     test.disabled = true;
@@ -151,7 +153,7 @@ export function alerts() {
   put(site.main, head, h('div', {class: 'set'}, menu('alerts'), h('div', {class: 'col g24'},
     !sending && h('p', {class: 'note bad'}, 'Alert emails aren’t switched on yet. Choose your settings now, and they’ll apply when emails start.'),
     h('section', {class: 'panel'}, h('div', {class: 'sw'}, h('div', null, h('h2', null, 'Email alerts'), h('p', {class: 'mut'}, `Sent to ${account.user.email}, confirmed`), paused), flip('email_on', 'All email alerts', pause))),
-    h('section', {class: 'panel'}, h('h2', null, 'What to email you about'), h('p', {class: 'mut gap'}, 'These apply to every product you watch. An alert set on one item overrides them for that item. Watched searches don’t send emails.'),
+    h('section', {class: 'panel'}, h('h2', null, 'What to email you about'), h('p', {class: 'mut gap'}, 'These apply to every product you watch. An alert set on one item or shop overrides them there. When you watch one shop, only that shop’s price and stock count. Watched searches don’t send emails.'),
       row('drops', 'Price drops', 'The lowest price goes down.'), row('rises', 'Price increases', 'The lowest price goes up.'), row('targets', 'Target price reached', 'The price hits the number you set on an item.'),
       row('percent_on', 'Percentage changes', 'A bigger move, up or down, since the last alert.', h('label', {class: 'row sm g8 pc'}, 'Change of at least', amount, '%')),
       row('back_in_stock', 'Back in stock', 'A sold out item can be bought again.'), row('preorders', 'Pre-orders open', 'A shop starts taking pre-orders for something you watch.')),
@@ -163,9 +165,10 @@ export function alerts() {
 }
 
 // ---------- recent alerts, on the dashboard ----------
-const DID = {target: i => ['dn', '●', `reached ${money(i.price)}`, 'Target reached'], drop: i => ['dn', '▼', `down to ${money(i.price)}`, 'Price drop'], rise: i => ['up', '▲', `up to ${money(i.price)}`, 'Price increase'],
-  percent: i => [i.price < i.was ? 'dn' : 'up', i.price < i.was ? '▼' : '▲', `${i.price < i.was ? 'down' : 'up'} to ${money(i.price)}`, 'Percentage change'], stock: i => ['dn', '●', `in stock at ${i.store}`, 'Back in stock'],
-  listed: i => ['mut', '●', `listed again at ${i.store}`, 'Check stock with the shop'], pre: () => ['mut', '●', 'open for pre-order', 'Pre-orders open'], sold: i => ['mut', '●', i.status === 'sold' ? 'sold out' : 'not in stock', 'Stock change']};
+const there = i => i.one ? ` at ${i.store}` : ''; // from a watch of one shop
+const DID = {target: i => ['dn', '●', `reached ${money(i.price)}${there(i)}`, 'Target reached'], drop: i => ['dn', '▼', `down to ${money(i.price)}${there(i)}`, 'Price drop'], rise: i => ['up', '▲', `up to ${money(i.price)}${there(i)}`, 'Price increase'],
+  percent: i => [i.price < i.was ? 'dn' : 'up', i.price < i.was ? '▼' : '▲', `${i.price < i.was ? 'down' : 'up'} to ${money(i.price)}${there(i)}`, 'Percentage change'], stock: i => ['dn', '●', `in stock at ${i.store}`, 'Back in stock'],
+  listed: i => ['mut', '●', `listed again at ${i.store}`, 'Check stock with the shop'], pre: i => ['mut', '●', `open for pre-order${there(i)}`, 'Pre-orders open'], sold: i => ['mut', '●', (i.status === 'sold' ? 'sold out' : 'not in stock') + there(i), 'Stock change']};
 export function recent() {
   const list = account.sent.flatMap(e => (e.detail?.items || []).filter(i => Object.hasOwn(DID, i.why)).map(i => ({...i, sent_at: e.sent_at}))).slice(0, 5);
   return list.length > 0 && h('section', {class: 'panel recent'}, h('div', {class: 'row sp'}, h('h2', {class: 'sub2'}, 'Recent alerts'), h('a', {class: 'see', href: '/alerts'}, 'Settings')), h('ul', {class: 'lines'}, list.map(i => {

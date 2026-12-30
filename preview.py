@@ -59,6 +59,10 @@ def database():
     return json.loads(found.stdout[found.stdout.index("{"):])
 
 
+class Server(ThreadingHTTPServer):
+    request_queue_size = 64  # a page asks for a dozen files at once, and with the usual 5 some are refused
+
+
 class Preview(SimpleHTTPRequestHandler):
     def __init__(self, *args, db, pages, **more):
         self.db, self.pages = db, pages
@@ -166,7 +170,7 @@ if __name__ == "__main__":
             sys.exit()
     pages, db = free_port(port + 1), database()
     site(pages, db)
-    server = ThreadingHTTPServer(("127.0.0.1", port), partial(Preview, db=db, pages=pages))
+    server = Server(("127.0.0.1", port), partial(Preview, db=db, pages=pages))
     print(f"\nReady. Open port {port} from the Ports tab, or http://localhost:{port}\nTest emails: http://localhost:{port}/_mail\nCtrl+C stops it.", flush=True)
     try:
         server.serve_forever()

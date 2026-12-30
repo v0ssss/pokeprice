@@ -7,7 +7,7 @@ import {existsSync, readFileSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
 import {group} from '../docs/data.js';
-import {finder, plan, describe, summary, summaryDue} from './plan.mjs';
+import {finder, sees, plan, describe, summary, summaryDue} from './plan.mjs';
 import {render} from './email.mjs';
 
 const sleep = ms => new Promise(done => setTimeout(done, ms));
@@ -42,7 +42,7 @@ export async function run({data, past, addresses = {}, db, mail, site, contact, 
       for (const [id, last] of Object.entries(prices)) seen[id] = {...seen[id], last};
     }
     if (person.test_at) {
-      const g = person.watches.map(facts.find).find(Boolean), i = g?.items[0];
+      const {g, view} = person.watches.map(w => sees(w, facts)).find(x => x.view?.items.length) || {}, i = view?.items[0];
       add('test', {items: g ? [describe(g, {why: 'now', from: i}, past[g.key], data.stores[i.store]?.last_ok || data.checked)] : []});
     }
     if (!emails.length && !due && same(seen, person.seen)) return;
