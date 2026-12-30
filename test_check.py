@@ -1,5 +1,5 @@
 """Tests for how the price checker treats shops. Nothing here touches the internet: python3 test_check.py"""
-import json, os, pathlib, tempfile, threading, time, unittest
+import gzip, json, os, pathlib, tempfile, threading, time, unittest
 from urllib.parse import urlsplit
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest import mock
@@ -232,6 +232,66 @@ Pokemon 151 Blister
         self.assertNotIn("private", str(run.call_args.args))  # other programs can see these
 
 
+class Record(unittest.TestCase):
+    """What days.json.gz keeps about each product, day by day."""
+
+    def day(self, days, today, *listings):
+        """Each listing is (shop, price) in stock, or (shop, price, status)."""
+        check.note(days, [{"key": "K", "url": f"https://{shop}/{n}", "store": shop, "price": price, "status": status[0] if status else "in"} for n, (shop, price, *status) in enumerate(listings)], today)
+        return days.get("K")
+
+    def test_a_row_only_when_something_changes(self):
+        days = {}
+        self.assertIsNone(self.day(days, "2027-01-01", ("A", 10.0, "sold"), ("B", 10.0, "preorder")))  # never in stock, so there's nothing to keep
+        self.day(days, "2027-01-02", ("A", 10.0), ("A", 12.0), ("B", 9.0))
+        self.day(days, "2027-01-03", ("A", 10.0), ("B", 9.0))
+        self.day(days, "2027-01-04", ("A", 10.0), ("B", 9.0), ("C", 9.0))
+        self.day(days, "2027-01-05", ("A", 10.0, "sold"))
+        self.day(days, "2027-01-06")  # nobody lists it any more
+        self.assertEqual(self.day(days, "2027-01-07", ("A", 11.0)), [["2027-01-02", 9.0, "B", None, 2], ["2027-01-04", 9.0, "B", None, 3], ["2027-01-05"], ["2027-01-07", 11.0, "A", None, 1]])
+
+    def test_one_day_has_one_row(self):
+        days = {"K": [["2027-01-01"]]}
+        self.day(days, "2027-01-02", ("A", 10.0))
+        self.day(days, "2027-01-02", ("B", 8.0))
+        self.day(days, "2027-01-02", ("A", 10.0), ("C", 11.0))
+        self.assertEqual(self.day(days, "2027-01-02", ("A", 10.0, "sold")), [["2027-01-01"], ["2027-01-02", 8.0, "B", None, 2]])  # the day's lowest, and it did have stock
+        self.assertEqual(self.day(days, "2027-01-03", ("A", 10.0, "sold"))[-1], ["2027-01-03"])
+        self.assertEqual(self.day(days, "2027-01-03", ("A", 10.0))[-1], ["2027-01-03", 10.0, "A", None, 1])
+
+    def test_the_typical_price(self):  # the same cases as in cloudflare/test.mjs
+        four = [("A", 10.0), ("B", 20.0), ("C", 30.0), ("D", 40.0)]
+        for more, want in [([], None), ([("D", 45.0), ("E", 50.0, "sold"), ("F", 50.0, "preorder"), ("G", 50.0, "listed")], None), ([("E", 90.0)], 30.0), ([("E", 90.0), ("F", 95.55)], 35.0), ([("E", 90.0), ("A", 95.0), ("A", 96.0), ("A", 97.0)], 30.0)]:
+            self.assertEqual(self.day({}, "2027-01-01", *four, *more)[0][3], want, more)
+        self.assertEqual(check.typical([10, 20, 30.05, 40.1, 90, 95]), 35.08)
+
+    def test_two_years_are_kept(self):
+        days = {"K": [["2024-01-01", 5.0], ["2024-06-01", 6.0], ["2024-12-01"]], "GONE": [["2024-01-01", 5.0], ["2024-02-01"]]}
+        self.assertEqual(self.day(days, "2026-12-31", ("A", 7.0)), [["2024-06-01", 6.0], ["2024-12-01"], ["2026-12-31", 7.0, "A", None, 1]])  # the first still holds at the start
+        self.assertNotIn("GONE", days)
+
+    def test_better_matching(self):
+        now = lambda key, price, store="A", status="in": (key, {"price": price, "store": store, "status": status})
+        first = lambda: {"K": [["2027-01-01", 9.0], ["2027-01-02", 4.0], ["2027-01-03", 4.0, "A", None, 1], ["2027-01-04", 4.0, "B", None, 1]], "OLD": [["2027-01-01", 3.0, "A", None, 1]]}
+        for moves, want in [
+            ({"K": [now("K", 9.0), now("NEW", 4.0)]}, {"K": [["2027-01-01", 9.0], ["2027-01-04", 4.0, "B", None, 1]], "OLD": first()["OLD"]}),  # only that shop's price
+            ({"K": [now("K", 9.0), now(None, 4.0, status="sold")]}, first()),  # a sold out price was never in the record
+            ({"K": [now("NEW", 9.0), now("NEW", 4.0), now("OTHER", 5.0)]}, {"NEW": first()["K"], "OLD": first()["OLD"]}),  # a new name for the same product
+            ({"K": [now("OLD", 9.0)]}, {"K": first()["K"][1:], "OLD": first()["OLD"]}),  # that product has a record of its own
+            ({"OLD": [now(None, 3.0)], "NEVER": [now("K", 1.0)]}, {"K": first()["K"]}),
+        ]:
+            days = first()
+            check.rematch(days, moves)
+            self.assertEqual(days, want, moves)
+
+    def test_the_short_history(self):
+        self.assertEqual(check.changes([["2027-01-01", 9.0], ["2027-01-02", 9.0, "A", None, 1], ["2027-01-03"], ["2027-01-04", 9.0, "B", None, 1], ["2027-01-05", 8.0, "B", None, 1]]), [["2027-01-01", 9.0], ["2027-01-05", 8.0]])
+        self.assertEqual(len(check.changes([[f"day {n}", n] for n in range(1, 200)])), 90)
+
+    def test_days_start_at_midnight_in_brisbane(self):
+        self.assertEqual([check.local_day(t) for t in (1798639199, 1798639200)], ["2026-12-30", "2026-12-31"])
+
+
 class WholeCheck(unittest.TestCase):
     """One run of the checker against pretend shops, then another."""
 
@@ -322,6 +382,24 @@ class WholeCheck(unittest.TestCase):
         self.assertEqual({i["url"][-1]: i["price"] for i in data["items"] if i["store"] == "broken.au"}, {"1": 90.0, "4": None})
         history = json.loads((self.root / "docs/history.json").read_text(encoding="utf8"))[key]
         self.assertEqual([p for _, p in history], [95.0, 90.0])  # never 40, and no 9,999 or 12,000
+
+    def test_the_daily_record(self):
+        key, record, days = "English|Booster Bundle|Pok\u00e9mon 151", self.root / "docs/days.json.gz", lambda: json.loads(gzip.decompress(record.read_bytes()))
+        old = {"status": "in", "title": "Pokemon 151 Booster Bundle", "price": 50.0, "image": "", "since": 1, "store": "broken.au", "url": "https://broken.au/1", "key": key}
+        self.save("docs/data.json", {"items": [old], "stores": {}})
+        self.save("docs/history.json", {key: [["2026-12-01", 55.0]], "Gone": [["2026-12-01", 5.0]]})
+        data, today = self.run_once(), check.local_day(time.time())
+        self.assertEqual(data["days"], today)
+        self.assertEqual({k: days()[k] for k in (key, "Gone")}, {key: [["2026-12-01", 55.0], [today, 50.0, "broken.au", None, 1]], "Gone": [["2026-12-01", 5.0], [today]]})  # it starts from the short history
+        self.assertEqual(json.loads((self.root / "docs/history.json").read_text(encoding="utf8"))["Gone"], [["2026-12-01", 5.0]])
+
+        self.save("docs/history.json", {})
+        before = days()
+        self.assertEqual(self.run_once()["days"], today)
+        self.assertEqual(days(), before)  # and from then on it only follows its own
+        record.unlink()
+        with self.assertRaises(SystemExit):  # never quietly starts again
+            self.run_once()
 
     def test_follows_what_each_shop_asks(self):
         data = self.run_once()

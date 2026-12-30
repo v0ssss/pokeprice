@@ -23,6 +23,7 @@ jobs:
             git fetch --depth 1 origin data
             git show FETCH_HEAD:data.json > docs/data.json
             git show FETCH_HEAD:history.json > docs/history.json
+            git show FETCH_HEAD:days.json.gz > docs/days.json.gz || rm docs/days.json.gz  # the record of daily prices. check.py stops if it should be there and isn't
             git show FETCH_HEAD:names.json > docs/names.json || rm docs/names.json  # the record of product addresses. The first check has none
             cp docs/data.json before.json
           fi
@@ -37,7 +38,7 @@ jobs:
       - name: Split them into small files for the website
         run: |
           node split.mjs docs small before.json
-          cp docs/data.json docs/history.json small
+          cp docs/data.json docs/history.json docs/days.json.gz small
       - name: Hand over the new prices
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with: {name: prices, path: small, if-no-files-found: error, retention-days: 1, overwrite: true}

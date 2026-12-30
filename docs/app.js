@@ -7,8 +7,8 @@ import * as account from './account.js';
 import * as pages from './account-pages.js';
 import * as alerts from './alert-pages.js';
 import * as legal from './legal.js';
-import * as count from './count.js';
 window.ppStarted = true; // see the end of theme.js
+const count = import('./count.js').catch(() => null); // an ad blocker can stop this one, and the site works without it
 
 const $ = id => document.getElementById(id);
 const main = $('main'), dialog = $('compare');
@@ -401,7 +401,7 @@ function product({name, id}) {
   document.title = productHead(g).title;
   if (!opened.has(g.key)) opened.set(g.key, {});
   const open = opened.get(g.key);
-  put(main, productView(g, {hist: g.history || past[g.key], checked: before => checked(before, g.checked), notice: oldNotice(g.checked),
+  put(main, productView(g, {hist: g.history || past[g.key], at: g.checked || data.checked, checked: before => checked(before, g.checked), notice: oldNotice(g.checked),
     watch: account.on && watchButton(asItem(g), g, true), watching: account.on && watchingAll(g), bookmark: i => shopWatch(g, i), alert: account.on && alerts.panel(g, asItem(g), open), open}));
   arrange();
 }
@@ -505,7 +505,7 @@ function show(moved) {
   if (needsLogin) pages.login({asked: page}); else ALL[page](r);
   drawn = true;
   canonical();
-  if (!lost) count.page(needsLogin ? '/login' : location.pathname);
+  if (!lost) { const path = needsLogin ? '/login' : location.pathname; count.then(c => c?.page(path)); }
   mend();
   if (LISTS[page] && account.state === 'ready') account.refresh(); // it may have changed in another tab
   if (moved) {

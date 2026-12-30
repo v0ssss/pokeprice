@@ -16,8 +16,9 @@ The same booster box can be sold by dozens of shops, each with its own price, st
 - **Filters.** Language (English, Japanese, Chinese, Korean), availability, product type, set, shop and highest price. They all work on phones, and the page address keeps them, so a search can be shared as a link.
 - **Sorting.** Most shops, just restocked, cheapest or dearest.
 - **Homepage.** Popular and upcoming products take turns, with the newest sets and open pre-orders below. Popular means the most shops have it.
-- **Product pages.** The cheapest price, every shop, details, and the price history once a price has changed. Phones show the first five shops until you ask for the rest, and sold-out shops are folded away behind a count. Tracking began on 28 December 2026.
+- **Product pages.** The cheapest price, every shop, price history and details. Phones show the first five shops until you ask for the rest, and sold-out shops are folded away behind a count.
 - **Typical price.** The middle price across the shops with a product in stock, beside the cheapest, so you can see how good the cheapest is. It shows when 5 or more shops have it in stock.
+- **Price history.** A chart of the cheapest and typical price each day, over 30 days, 90 days, 1 year or all of it, with gaps for days when nothing was in stock. Point, touch or use the arrow keys to read a day, or show it as a table. Tracking began on 28 December 2026, and about two years are kept.
 - **An address for every page.** Each product, set, product type and shop has its own, such as `/product/delta-reign-booster-box-english` or `/set/delta-reign`. They show prices without JavaScript, and older links still open the same page.
 - **Accounts.** Optional, and only needed to keep a watchlist. Searching and comparing never need one.
 - **Watching.** Watch a product at every shop, or tap the bookmark beside one shop to follow only that one. The watchlist shows each product once, with every way you watch it inside.
@@ -43,9 +44,10 @@ flowchart LR
 
 1. GitHub Actions runs a check about every 15 minutes. Most shops are read about every 30 minutes, and very large ones about every 90. The checker follows each shop's `robots.txt`, reads it again once a day, and leaves out any shop that asks not to be read.
 2. `catalog.py` works out each listing's set, product type and language from its title. `corrections.json` puts right the ones it gets wrong.
-3. `split.mjs` gives each product an address that lasts and makes the small files the website reads: one for each product, and a light index for searching. If better matching changes a product, its old address leads to the new one.
-4. All of it is saved to the `data` branch.
-5. Cloudflare sends each page with its prices already in it. From then on the browser reads the small files itself.
+3. `check.py` adds the day to each product's record: the cheapest price and its shop, the typical price, and how many shops have stock.
+4. `split.mjs` gives each product an address that lasts and makes the small files the website reads: one for each product, and a light index for searching. If better matching changes a product, its old address leads to the new one.
+5. All of it is saved to the `data` branch.
+6. Cloudflare sends each page with its prices already in it. From then on the browser reads the small files itself.
 
 Built with Python, plain HTML, CSS and JavaScript, GitHub Actions and Cloudflare.
 
@@ -61,7 +63,7 @@ Built with Python, plain HTML, CSS and JavaScript, GitHub Actions and Cloudflare
 
 | File | What it does |
 |---|---|
-| `check.py` | Reads the shops and saves the prices |
+| `check.py` | Reads the shops, saves the prices and keeps the record of every day |
 | `catalog.py` | Works out set, type and language, and matches products |
 | `split.mjs` | Splits the prices into small files, and keeps the record of product addresses |
 | `corrections.json` | Wrong matches, preferred names and split products, put right by hand |
@@ -72,6 +74,7 @@ Built with Python, plain HTML, CSS and JavaScript, GitHub Actions and Cloudflare
 | `docs/app.js` | Home, Browse, Compare, and moving between pages |
 | `docs/views.js` | The product page and product tiles, for the browser and Cloudflare alike |
 | `docs/data.js` | Matching, search, filters, addresses and price history |
+| `docs/chart.js` | The price history chart and table |
 | `docs/ui.js` | Small parts the pages share, such as buttons and pictures |
 | `docs/account.js`, `docs/account-pages.js`, `docs/alert-pages.js`, `docs/forms.js` | Accounts, watchlists and alert settings |
 | `docs/count.js` | Sends each page view and shop click to be added to the day's totals |
@@ -123,7 +126,7 @@ pip install -r requirements.txt
 python3 check.py
 ```
 
-It writes `data.json` and `history.json` in `docs/`. Don't commit them. `node split.mjs docs small` then makes the small files.
+It writes `data.json`, `history.json` and `days.json.gz` in `docs/`. Don't commit them. `node split.mjs docs small` then makes the small files.
 
 ## Looking after it
 

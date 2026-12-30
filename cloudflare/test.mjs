@@ -3,7 +3,7 @@ import test from 'node:test';
 import {deepEqual, equal, match, doesNotMatch, ok} from 'node:assert/strict';
 import {gunzipSync} from 'node:zlib';
 import {addresses, split} from '../split.mjs';
-import {group, fromIndex, fromFile, search, results, firstLook, newFilters, browseLink, pageFilters, readFilters, slug, PLURAL, TYPES, typeOf, typical} from '../docs/data.js';
+import {group, fromIndex, fromFile, search, results, firstLook, newFilters, browseLink, pageFilters, readFilters, slug, PLURAL, TYPES, typeOf, typical, today, stretches} from '../docs/data.js';
 
 const NOW = Math.floor(Date.now() / 1000);
 let n = 0;
@@ -96,6 +96,14 @@ test('the typical price is the middle one across shops with stock, each counted 
   deepEqual(look(...four, ['E', 90], ['A', 95], ['A', 96], ['A', 97]), {shops: 5, price: 30}, 'a shop’s dearer listings don’t count');
   deepEqual(look(['A', 10], ['B', 20], ['C', 30.05], ['D', 40.1], ['E', 90], ['F', 95]), {shops: 6, price: 35.08}, 'to the cent');
 });
+test('days start at midnight in Brisbane, the same as in the price checker', () => {
+  deepEqual([1798639199, 1798639200].map(t => new Date(today(t * 1000) * 864e5).toISOString().slice(0, 10)), ['2026-12-30', '2026-12-31']);
+});
+test('the record of every day opens out into stretches, and stops at the last check', () => {
+  const days = [['2027-01-01', 9], ['2027-01-04', 8, 'Shop A', null, 2], ['2027-01-06'], ['2027-01-08', 7, 'Shop B', 9, 5]], at = d => Date.parse(d) / 864e5, look = (from, to) => stretches(days, at(from), at(to)).map(r => [r.from - at('2027-01-01') + 1, r.to - at('2027-01-01') + 1, r.price, r.shop, r.typical, r.shops]);
+  deepEqual(look('2027-01-01', '2027-01-10'), [[1, 3, 9, undefined, undefined, undefined], [4, 5, 8, 'Shop A', null, 2], [6, 7, undefined, undefined, undefined, undefined], [8, 10, 7, 'Shop B', 9, 5]]);
+  deepEqual(look('2027-01-05', '2027-01-07').map(r => r.slice(0, 3)), [[5, 5, 8], [6, 7, undefined]], 'only the days asked for');
+});
 test('the sitemap has the pages search engines are asked to list, and no others', () => {
   const five = ['A', 'B', 'C', 'D', 'E'].map(s => listing({store: 'Shop ' + s})), map = run([...five, loose('Rare Box')]).get('sitemap.xml'), links = [...map.matchAll(/<loc>([^<]*)<\/loc>/g)].map(m => m[1].replace('https://pokeprice.org', ''));
   deepEqual(links, ['/', '/browse', '/type/booster-boxes', '/type/collection-boxes', '/set/delta-reign', '/product/delta-reign-booster-box-english']);
@@ -161,6 +169,21 @@ test('a product page is in the order phones show it, with sold out shops folded 
   doesNotMatch(none, /<details|Typical price/); // nothing to fold them behind
   equal(count(none, 'class="own"'), 3);
   files.delete('product/many.json');
+});
+test('the price history has a line that breaks when nothing was in stock, a typical line, and the same as a table', async () => {
+  const day = n => new Date((today() - n) * 864e5).toISOString().slice(0, 10), key = 'English|Booster Box|Delta Reign';
+  const view = async days => { files.set('product/kept.json', run([listing()], {days: {[key]: days}, past: {[key]: [[day(9), 300]]}}).get('product/delta-reign-booster-box-english.json')); return (await open('/product/kept')).main; };
+  const page = await view([[day(9), 100], [day(7), 100, NASTY, 120, 5], [day(5)], [day(3), 50, 'Shop A', null, 1]]), path = kind => new RegExp(`class="${kind}" d="([^"]*)"`).exec(page)?.[1];
+  equal(path('trend'), 'M0.0 120.0H120.0H240.0M360.0 240.0H600.0'); // ten days: four with stock, two without, then four more. The scale is $50 to $150
+  equal(path('usually'), 'M120.0 72.0H240.0'); // only the two days with five shops
+  for (const words of ['Lowest seen: $50.00', 'Nothing in stock', 'Not saved', '<details', 'Show as table', 'There are days without stock.', 'we only saved the cheapest price']) ok(page.includes(words), words);
+  doesNotMatch(page, /<img src=x|<button|<input/);
+  deepEqual(JSON.parse(files.get('product/kept.json')).days, [[day(9), 100], [day(7), 100, null, 120, 5], [day(5)], [day(3), 50, 'Shop A', null, 1]], 'a shop that has come off the site isn’t named on old days either');
+  const plain = await view([[day(9), 100, 'Shop A', null, 1]]);
+  doesNotMatch(plain, /usually|Typical/); // under five shops there's no typical price to draw
+  match(await view([[day(0), 100, 'Shop A', null, 1]]), /We started tracking this on [^<]*\$100\.00\. The chart starts the day after\./);
+  match(await view(undefined), /class="trend"/); // before the record began there's still the short history
+  files.delete('product/kept.json');
 });
 test('a shop’s words can’t become part of the page', async () => {
   for (const path of ['/product/delta-reign-booster-box-english', '/product/' + record(files).names[[...Object.keys(record(files).names)].find(k => k.startsWith('https://'))], '/type/collection-boxes']) {

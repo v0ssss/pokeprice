@@ -151,7 +151,8 @@ export function results(groups, f, sets) {
 
 // ---------- price history: [date, cheapest in-stock price], added only when the price changes ----------
 export const dayOf = d => Date.parse(d + 'T00:00Z') / 864e5;
-export const today = () => Math.floor(Date.now() / 864e5);
+// A day here starts at midnight in Brisbane, so it's close to midnight for all of Australia. local_day() in check.py does the same: change both together.
+export const today = (at = Date.now()) => Math.floor((at + 36e6) / 864e5);
 export const inStock = g => g.items.find(i => i.status === 'in');
 export const preorder = g => g.items.find(i => i.status === 'preorder');
 // The listing that meets a watch's target price, if there is one. Pre-orders only count when the watch says so. `fits` can rule listings out.
@@ -159,6 +160,7 @@ export const meets = (g, w, fits = () => true) => w.target ? g.items.find(i => (
 // the product as only these shops have it. They're ids, such as heaps-good-cards, and it can end up with no listings
 export const atShops = (g, ids) => ({...g, items: g.items.filter(i => ids.includes(i.shop))});
 // The typical price: the middle one across the shops that have it in stock, each counted once at its cheapest. Under 5 shops it says too little.
+// check.py saves the same figure each day: change both together.
 export function typical(g) {
   const cheapest = new Map(); // listings come cheapest first
   for (const i of g.items) if (i.status === 'in' && !cheapest.has(i.store)) cheapest.set(i.store, i.price);
@@ -172,6 +174,8 @@ export function weekChange(g, past, days = 7) {
   const now = inStock(g), was = span(past) >= days ? priceOn(past, today() - days) : null;
   return now && was ? {was, now: now.price, percent: Math.round((now.price - was) / was * 100)} : null;
 }
+// The record of every day (see check.py) as stretches where nothing changed, between two days. One without a price had nothing in stock.
+export const stretches = (days, from, end) => days.map(([date, price, shop, typical, shops], n) => ({from: Math.max(dayOf(date), from), to: Math.min(n + 1 < days.length ? dayOf(days[n + 1][0]) - 1 : end, end), price, shop, typical, shops})).filter(r => r.from <= r.to);
 // the line for the last `days` days, as [day, price], starting from the price that applied back then
 export function line(g, past, days) {
   const start = Math.max(today() - days, dayOf(past[0][0])), now = inStock(g);

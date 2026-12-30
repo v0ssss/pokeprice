@@ -97,7 +97,12 @@ Screens: `browse-logged-out`, `browse-compare-open`, `browse-filters-open` (phon
 - **Typical price:** the middle price across the shops with it in stock, each counted once at its cheapest. Only with 5 or more shops. It says how much less the cheapest is, and how many shops it comes from.
 - Change since last week: only with at least 7 days of history.
 - Good-price bar (90-day low to high): only with at least 30 days of history and more than one price. Label it with the real number of days until 90 exist.
-- Price history as a stepped line, since shop prices jump. Ranges 7D, 30D, 90D, 1Y; offer only those the data covers. With one point, say "We started tracking this on 28 December".
+- **Price history** starts the day after a product is first seen in stock. Until then it says when tracking started.
+  - The cheapest price is a solid stepped line, since shop prices jump. The typical price is a dashed one in another colour, on days when 5 or more shops had stock. Both stay open on days without stock.
+  - Ranges are 30 days, 90 days, 1 year and All. Offer only those the record covers, and start with 90 days, or everything if there's less.
+  - Pointing, touching or the arrow keys show one day: the date, the cheapest price and its shop, the typical price, and how many shops had stock. A touch stays until they touch somewhere else, and the page still scrolls from the chart.
+  - "Show as table" has the same numbers, newest first, with days that didn't change put together.
+  - The first days only have a price, and the note under the chart says so. Never fill in what wasn't saved.
 - Compare shops table. On phones each shop becomes a block. Leave out the "This week" column until per-shop history exists.
 - **First five:** one column shows five shops, then "Show all 18 shops". Focus moves to the sixth. Sold-out shops are folded into "Show 16 sold-out shops" at every width, unless nobody has it. It says "listings" instead when a shop has more than one. What someone opened stays open when prices refresh and when they come back.
 - **Email me when** is one line in one column until it's tapped, showing the alert that's on. Saving folds it away again.

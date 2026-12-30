@@ -2,7 +2,7 @@
 //     node split.mjs folder-with-the-prices folder-for-the-small-files [the price file from before this check]
 // The products come from the website's own code, so these files always agree with the site. They are:
 //     search.json.gz      every product, with what a list or a search needs
-//     product/NAME.json   one product, with every shop's listing and its price history, or {"to": "NAME"} for an old address
+//     product/NAME.json   one product, with every shop's listing and its record of every day, or {"to": "NAME"} for an old address
 //     set/, type/, shop/  the first products on those pages, for the page Cloudflare sends before anything else loads
 //     browse.json         every set and type page
 //     sitemap.xml         the pages search engines are asked to read
@@ -10,7 +10,7 @@
 import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {dirname} from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {gzipSync} from 'node:zlib';
+import {gunzipSync, gzipSync} from 'node:zlib';
 import {STOCK, LANGS, TYPES, PLURAL, group, newFilters, usualSlug, plainWords, browseLink, firstLook} from './docs/data.js';
 
 export const SITE = 'https://pokeprice.org', MANY = 5; // search engines are asked to list a product once this many shops sell it
@@ -43,7 +43,7 @@ export function addresses(groups, before = [], old = {}) {
 }
 
 // ---------- the files ----------
-export function split({data, past = {}, before = [], old = {}}) {
+export function split({data, past = {}, days = {}, before = [], old = {}}) {
   const groups = group(data), {names, moved, end} = addresses(groups, before, old), files = new Map(), add = (path, what) => files.set(path, JSON.stringify(what));
   const stores = Object.keys(data.stores), status = Object.keys(STOCK), types = Object.keys(TYPES), sets = data.sets || [], setNames = [...new Set([...groups.values()].map(g => g.set || ''))].sort();
   for (const g of groups.values()) g.slug = names[g.key];
@@ -56,10 +56,12 @@ export function split({data, past = {}, before = [], old = {}}) {
     if (names[key] && names[key] !== to.slug) add(`product/${names[key]}.json`, {to: to.slug});
   }
 
+  // a shop that has come off the site isn't named on old days either
+  const listed = new Set(data.items.map(i => i.store)), named = rows => rows.map(([day, price, shop, ...more]) => shop && !listed.has(shop) ? [day, price, null, ...more] : [day, price, shop, ...more].filter(v => v !== undefined));
   for (const g of groups.values()) add(`product/${g.slug}.json`, {
     slug: g.slug, key: g.key, name: g.name, type: g.type, set: g.set, lang: g.lang, kind: g.kind, image: g.image, checked: data.checked,
     items: g.items.map(i => ({url: i.url, store: i.store, ...(i.shop ? {shop: i.shop} : {}), title: i.title, price: i.price < Infinity ? i.price : null, status: i.status, ...(i.late ? {late: true} : {})})),
-    history: past[g.key] || [], ...(was[g.key] ? {was: was[g.key]} : {})});
+    history: past[g.key] || [], ...(days[g.key] ? {days: named(days[g.key])} : {}), ...(was[g.key] ? {was: was[g.key]} : {})});
 
   const index = {checked: data.checked, sets, stores: data.stores, types, setNames, moved: Object.fromEntries(Object.entries(was).flatMap(([to, keys]) => keys.map(k => [k, to]))),
     products: [...groups.values()].map(g => [g.slug === usualSlug(g) ? 0 : g.slug, g.key === [g.lang, g.type, g.set].join('|') ? 0 : g.key, g.name, types.indexOf(g.type), setNames.indexOf(g.set || ''), LANGS.indexOf(g.lang), g.image || '', extras(g),
@@ -97,7 +99,7 @@ export function save(files, folder) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [, , from, to, last] = process.argv, read = (path, none) => existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : none;
-  const files = split({data: read(from + '/data.json'), past: read(from + '/history.json', {}), before: last ? read(last, {}).items : [], old: read(from + '/names.json', {})});
+  const files = split({data: read(from + '/data.json'), past: read(from + '/history.json', {}), days: existsSync(from + '/days.json.gz') ? JSON.parse(gunzipSync(readFileSync(from + '/days.json.gz'))) : {}, before: last ? read(last, {}).items : [], old: read(from + '/names.json', {})});
   save(files, to);
   console.log(files.size, 'small files');
 }
