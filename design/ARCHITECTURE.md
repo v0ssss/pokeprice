@@ -5,11 +5,11 @@
 - `stores.json`: 119 shops, each with an `id` that never changes. Shopify, WooCommerce, and some big retailers' category pages. Product feeds work too, but no shop uses one yet.
 - `catalog.py`: works out set, type, language and a product `key` from each title, so shops can be matched. `norm()` is copied in `docs/data.js`; keep the two the same. `how_many()` tells several sold together from a number that counts what's in the box, and `LEFTOVER` lists what isn't new and sealed.
 - `corrections.json`: the owner's corrections, applied by `classify()`. The README explains it.
-- `check.py`: reads shops that are due, compares with the last result, writes `data.json` and `history.json`.
+- `check.py`: reads shops that are due, compares with the last result, writes `data.json`, `days.json.gz` and `history.json`.
 - `.github/workflows/check.yml`: each run starts the next about 15 minutes later. It calls `prices.yml`, where one job reads the shops with no right to change this repository, and another saves the prices. Each shop is read about every 30 minutes, very large ones about every 90. It runs on `main`.
-- `split.mjs`: turns those two files into the small ones the site reads. See "Addresses and small files" below.
+- `split.mjs`: turns those files into the small ones the site reads. See "Addresses and small files" below.
 - `docs/`: the whole site. It reads the small files from the `data` branch through `raw.githubusercontent.com`.
-- `docs/data.json`, `docs/history.json` and `docs/names.json` exist only while a check runs. Don't commit them: everything in `docs/` is published.
+- `docs/data.json`, `docs/history.json`, `docs/days.json.gz` and `docs/names.json` exist only while a check runs. Don't commit them: everything in `docs/` is published.
 
 Pushing changes to `check.py`, `catalog.py`, `corrections.json` or `stores.json` on `main` starts a check. Avoid touching them in phase 1.
 
@@ -32,13 +32,23 @@ One listing in `data.json`:
 - `price`: `null` on a sold-out listing whose last price can't be right. `believable()` in `check.py` has the rules. `group()` in `docs/data.js` turns it into `Infinity`, so it sorts last, and the site shows "No price".
 - Top level also has `checked` (seconds), `sets` (newest first), `stores` (each shop's health).
 
-`history.json` maps a product key to `[date, cheapest in-stock price]`, added only when the price changes, up to 90 entries. When better matching moves a listing to another product, its price comes out of the old product's history.
+**The record of every day** is `days.json.gz` on the `data` branch. It can't be made again, so **never delete it**.
+- Each product key has rows of `[date, cheapest price, its shop, typical price, shops with stock]`. `note()` adds one only when something changes, so a row holds until the next. A date on its own means nothing was in stock. The typical price is `null` under 5 shops.
+- When the cheapest price changes more than once in a day, the lowest is kept. The rest is from the day's last check that found stock. When a check can't read a shop, its last known price counts, the same as on the site.
+- The first rows are only `[date, price]`, from the shorter history kept before. The site says so instead of guessing.
+- Days start at midnight in Brisbane (UTC+10). `local_day()` in `check.py` and `today()` in `docs/data.js` have to agree, and so do the two `typical()` rules.
+- About two years are kept (`KEEP`). When better matching gives a product a new key, `rematch()` moves its record there. When a listing was never that product, its price comes out.
+- A shop whose listings have come off the site isn't named on old days either: `split.mjs` leaves its name out of the product files. Its prices stay.
+- `data.json` says when the record began, in `days`. If it's there and the record isn't, the check stops, and nothing is saved over what's there.
+- Older code doesn't know about the record and would drop it. Before going back to a version from before phase 2d, keep a copy of the file.
+
+`history.json` is made from it: `[date, cheapest in-stock price]`, only when the price changes, up to 90 entries. Lists, the watchlist and alert emails use it, because it's small.
 
 **Things the design's sample data hides:**
 - 2,254 listings have no `key`. Group those by `url`.
 - 7,138 have no set, and 626 have no photo.
-- `history.json` held one day of prices, so charts and drops will be empty at first.
-- History has no gaps for out-of-stock periods, and nothing per shop. The 90-entry cap is changes, not days, so a year's chart may need it raised.
+- Prices go back to 28 December 2026, so long ranges and price drops fill in over time.
+- The record has the cheapest shop each day, and nothing about the others.
 - Matching works on titles, so mistakes happen. Showing each shop's title in Compare lets people spot them.
 - `data.json` is 8.8 MB, and GitHub sends it uncompressed. The price check saves a 1 MB `data.json.gz` beside it, which the site reads first. `data.json` stays for older browsers, the alert emails and the next check.
 
@@ -124,9 +134,11 @@ To switch it off, turn it off in Supabase first.
 
 - **Pages:** `/`, `/browse?…`, `/product/NAME`, `/set/NAME`, `/type/NAME`, `/shop/ID` and the account pages. `browseLink()` and `pageFilters()` in `docs/data.js` turn filters into addresses and back. One set, type or shop with nothing else chosen has a page of its own; anything more is a `/browse` address.
 - **Names:** `split.mjs` names a product from its words and language, and adds a number if another product has that name. `names.json` on the `data` branch is the record. **Never delete it.** A name is never given to a different product. When better matching gives a product a new key, the old key points to wherever most of its listings went. Its old address then redirects, and watches and older emails follow it too.
-- **Files on the `data` branch:** `product/NAME.json` (one product, or `{"to": NAME}` for an old address), `search.json.gz` (every product, without listing titles or links), `set/`, `type/` and `shop/` (the first 48 products), `browse.json`, `sitemap.xml` and `names.json`. `data.json`, `data.json.gz` and `history.json` stay for the next check, the alert emails, and as the site's fallback.
+- **Files on the `data` branch:** `product/NAME.json` (one product, or `{"to": NAME}` for an old address), `search.json.gz` (every product, without listing titles or links), `set/`, `type/` and `shop/` (the first 48 products), `browse.json`, `sitemap.xml` and `names.json`. `data.json`, `data.json.gz`, `history.json` and `days.json.gz` stay for the next check, the alert emails, and as the site's fallback.
 - **The first page** comes from `cloudflare/worker.mjs` and `pages.mjs`, for every address that isn't a file. They run the site's own `docs/views.js` through `html.mjs`, which escapes everything, so the browser and Cloudflare can't show different things. A product page carries its own small file inside it, so `app.js` can take over without asking for anything. The worker keeps the last copy of each file for a day in case GitHub doesn't answer. Without one it sends an empty page with status 503, and the browser tries for itself.
 - **The product page's order:** `productView()` writes it in the one-column order, which is what Cloudflare sends. On wide screens `arrange()` in `docs/app.js` moves the parts, so the keyboard and screen readers follow what's on screen. `open` remembers which lists someone opened, for as long as the tab is open. The page Cloudflare sends has no "Show all" button, so it leaves out the shops past the fifth only where scripts can run (`.tb.still`).
+- **The price history chart** is `docs/chart.js`. It draws without scripts too, and `reader()` adds the reading of one day: a real slider for the keyboard and screen readers, with a layer above it for pointing and touch.
+- **`docs/count.js` is loaded on its own**, because an ad blocker could stop a file with that name. The site works without it.
 - **While a release goes out**, a browser can get some old scripts and some new ones for a few seconds, and then none of them run. `theme.js` notices and loads the page again, three times at most. `app.js` sets `ppStarted` once it's running.
 - **Search engines** are asked to list products sold by 5 or more shops, sets and types. Everything else has `noindex`. The number is `MANY`, in both `split.mjs` and `pages.mjs`.
 - **Older links** still work, and `route()` in `docs/app.js` translates them: `#/page?…`, `#q=…` from before that, and the logins Supabase's standard emails add. Codes from emails stay after a `#`, because browsers never send that part to a server. Supabase still only needs `https://pokeprice.org/` as its allowed address.

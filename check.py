@@ -2,9 +2,10 @@
 
 It only reads public product lists and pages. It never logs in, adds to a cart or buys.
 """
-import csv, html, json, os, pathlib, re, subprocess, sys, time
+import csv, gzip, html, json, os, pathlib, re, subprocess, sys, time
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 from statistics import median
 from urllib.parse import urljoin, urlsplit
 import requests
@@ -376,6 +377,75 @@ def attempt(store, said):
         return None, reason(e), said
 
 
+# ---------- the record of every day ----------
+# days.json.gz has each product's days: [date, cheapest price, its shop, typical price, shops with stock]. A row is only added when something
+# changes, so it holds until the next one. A date on its own means no shop had it in stock. The first rows are [date, price], because that's
+# all that was kept until then.
+
+KEEP = 800  # days, a bit over two years
+
+
+def local_day(now):
+    """The date in Brisbane, so a day starts close to midnight for all of Australia. today() in docs/data.js does the same: change both together."""
+    return datetime.fromtimestamp(now, timezone(timedelta(hours=10))).date().isoformat()
+
+
+def typical(prices):
+    """The middle price, or None under 5 shops, because that says too little. typical() in docs/data.js does the same: change both together."""
+    return int(median(prices) * 100 + .5) / 100 if len(prices) >= 5 else None
+
+
+def note(days, items, today):
+    """Adds today's prices to the record. The cheapest is the day's lowest. The rest is from the last check of the day that found stock."""
+    cheapest, shops = {}, {}
+    for i in sorted((i for i in items if i.get("key") and i["status"] == "in"), key=lambda i: (i["price"], i["url"])):  # the order the site uses
+        cheapest.setdefault(i["key"], i)
+        shops.setdefault(i["key"], {}).setdefault(i["store"], i["price"])  # each shop once, at its cheapest
+    oldest = (date.fromisoformat(today) - timedelta(days=KEEP)).isoformat()
+    for key in days.keys() | cheapest.keys():
+        rows, new = days.setdefault(key, []), [today]
+        if key in cheapest:
+            new += [cheapest[key]["price"], cheapest[key]["store"], typical(shops[key].values()), len(shops[key])]
+        if rows and rows[-1][0] == today:
+            seen = rows[-1][1:3]
+            if seen and len(new) == 1:
+                continue  # it sold out during the day
+            if seen and seen[0] < new[1]:
+                new[1:3] = seen[0], seen[1] if len(seen) > 1 else None
+            rows[-1] = new
+        elif not rows or rows[-1][1:] != new[1:]:
+            rows.append(new)
+        while len(rows) > 1 and rows[1][0] <= oldest:
+            del rows[0]
+        if not any(len(r) > 1 for r in rows):
+            del days[key]
+
+
+def rematch(days, moves):
+    """Puts the record right after better matching. `moves` has each product's listings from last time, as (the product it is now, the listing)."""
+    for was, listings in moves.items():
+        now, home = Counter(key for key, _ in listings if key), was
+        if was not in days:
+            continue
+        if now and was not in now and now.most_common(1)[0][0] not in days:  # the same product under a new key
+            home = now.most_common(1)[0][0]
+            days[home] = days.pop(was)
+        for key, i in listings:
+            if key != home and i["status"] == "in":  # it was never this product, so its price comes out
+                days[home] = [r for r in days[home] if r[1:2] != [i["price"]] or r[2:3] not in ([], [None], [i["store"]])]
+        if not any(len(r) > 1 for r in days[home]):
+            del days[home]
+
+
+def changes(rows):
+    """What history.json has: [date, cheapest price], only when it changes, and nothing about days without stock."""
+    found = []
+    for r in rows:
+        if len(r) > 1 and (not found or found[-1][1] != r[1]):
+            found.append(r[:2])
+    return found[-90:]
+
+
 # ---------- one full check ----------
 
 TOO_HIGH = 9999  # shops type this in for things they aren't selling
@@ -408,7 +478,13 @@ def believable(items):
 def main():
     force = os.environ.get("FULL") == "yes"  # "Run workflow" checks everything
     data = read("docs/data.json", {"items": [], "stores": {}})
-    history, shops = read("docs/history.json", {}), read("stores.json", [])
+    shops, record = read("stores.json", []), ROOT / "docs/days.json.gz"
+    if record.exists():
+        days = json.loads(gzip.decompress(record.read_bytes()))
+    elif data.get("days"):
+        raise SystemExit("Stopped: the record of daily prices is missing, and starting again would lose it")
+    else:  # the first time
+        days = read("docs/history.json", {})
     health, now = data.get("stores", {}), int(time.time())
     feeds = dict(line.split(None, 1) for line in os.environ.get("FEEDS", "").splitlines() if len(line.split(None, 1)) == 2)
 
@@ -418,16 +494,14 @@ def main():
         shops = [s for s in shops if allowed(s)]
         if not shops:
             raise SystemExit("Stopped: PERMITTED_ONLY is on but no shop has permission recorded, so the site would be empty")
-    before = {}
+    before, moves = {}, {}
     for i in data["items"]:
         c = classify(i["title"], i["url"])  # again each time, so better matching rules reach every shop straight away
         if c is not None:
             before[i["url"]] = {**i, **c}
-        was = i.get("key")
-        if was in history and i["status"] == "in" and (c is None or c["key"] != was):  # it was never that product, so its price comes out of that product's history
-            history[was] = [h for h in history[was] if h[1] != i["price"]]
-            if not history[was]:
-                del history[was]
+        if i.get("key"):
+            moves.setdefault(i["key"], []).append((c and c["key"], i))
+    rematch(days, moves)
 
     def due(s):
         h = health.get(s["name"], {})
@@ -465,24 +539,15 @@ def main():
 
     items = believable(items)
 
-    # cheapest price each product has been in stock for, kept only when it changes
-    best = {}
-    for i in items.values():
-        if i.get("key") and i["status"] == "in":
-            best[i["key"]] = min(i["price"], best.get(i["key"], 1e9))
-    for key, price in best.items():
-        h = history.setdefault(key, [])
-        today = date.today().isoformat()
-        if h and h[-1][0] == today:
-            h[-1][1] = min(price, h[-1][1])
-        elif not h or h[-1][1] != price:
-            h.append([today, price])
-        del h[:-90]
+    today = local_day(now)
+    note(days, items.values(), today)
 
-    out = {"checked": now, "sets": list(SETS), "stores": {k: {**v, "id": names[k]} for k, v in health.items() if k in names}}
+    out = {"checked": now, "days": data.get("days") or today, "sets": list(SETS), "stores": {k: {**v, "id": names[k]} for k, v in health.items() if k in names}}
     body = ",\n".join(json.dumps(i, ensure_ascii=False, separators=(",", ":")) for i in sorted(items.values(), key=lambda i: i["url"]))
     (ROOT / "docs/data.json").write_text(json.dumps(out, ensure_ascii=False)[:-1] + ', "items": [\n' + body + "\n]}\n", encoding="utf8", errors="replace")
-    (ROOT / "docs/history.json").write_text("{" + ",\n".join(f"{json.dumps(k, ensure_ascii=False)}:{json.dumps(v)}" for k, v in sorted(history.items())) + "}\n", encoding="utf8", errors="replace")
+    listed = lambda rows: "{" + ",\n".join(f"{json.dumps(k, ensure_ascii=False)}:{json.dumps(v, ensure_ascii=False)}" for k, v in sorted(rows.items())) + "}\n"
+    record.write_bytes(gzip.compress(listed(days).encode("utf8", "replace"), mtime=0))
+    (ROOT / "docs/history.json").write_text(listed({k: h for k, rows in days.items() if (h := changes(rows))}), encoding="utf8", errors="replace")
     print(len(items), "listings")
 
 

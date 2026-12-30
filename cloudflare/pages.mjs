@@ -47,7 +47,7 @@ export async function answer(path, search, {shell, read}) {
     if (g.to) return {to: '/product/' + g.to};
     fromFile(g);
     // app.js reads the same file from the page, so it doesn't have to ask for it again. Text in a script like this never runs.
-    return {status: 200, page: build(shell, {...productHead(g), path: productLink(g), index: g.total >= MANY}, productView(g, {hist: g.history, checked: checked(g.checked), still: true}),
+    return {status: 200, page: build(shell, {...productHead(g), path: productLink(g), index: g.total >= MANY}, productView(g, {hist: g.history, at: g.checked, checked: checked(g.checked), still: true}),
       `<script type="application/json" id="first">${text.replace(/</g, '\\u003c')}</script>`)};
   }
 
