@@ -1,6 +1,6 @@
 // Decides what to email about. There is no network and no clock in here, so test.mjs can check every rule.
 // Products come from the website's own code, so an email always gives the same price as the site.
-import {inStock, goodPrice, weekChange, atShops} from '../docs/data.js';
+import {inStock, preorder, meets, goodPrice, weekChange, atShops} from '../docs/data.js';
 
 const HOUR = 3600e3, GUARD = 3 * HOUR;
 // The same as the defaults in supabase/migrations and docs/account.js: change all three together.
@@ -43,15 +43,15 @@ export function plan(person, facts, now, {hold = true} = {}) {
   function look(w) {
     const {g, view} = sees(w, facts), was = person.seen[w.id];
     if (!view?.items.length) return {w, g, next: was}; // no shop lists it, or not this one: remember how it was
-    const best = view.items[0], buy = inStock(view), price = buy ? buy.price : null, pre = view.items.find(i => i.status === 'preorder');
+    const best = view.items[0], buy = inStock(view), price = buy ? buy.price : null, pre = preorder(view);
     const rule = [w.alert, w.alert === 'percent' && Number(w.percent)].filter(Boolean).join(' ');
-    const want = w.alert === 'any' ? {drops: true, rises: true, stock: true, pre: true, sold: true} : w.alert === 'percent' ? {percent: Number(w.percent)} : w.alert === 'stock' ? {stock: true}
+    const want = w.alert === 'any' ? {drops: true, rises: true, stock: true, pre: true, sold: true} : w.alert === 'percent' ? {percent: Number(w.percent)} : w.alert === 'stock' ? {stock: true, pre: true}
       : w.alert === 'target' ? {} : {drops: s.drops, rises: s.rises, percent: s.percent_on && Number(s.percent), stock: s.back_in_stock, pre: s.preorders};
     const wait = daily && (today(Date.parse(person.price_at)) || today(was?.at)); // was.at: this item's last email, about anything
     let event = null, held = false;
 
-    const cheap = w.alert === 'target' && s.targets && view.items.find(i => i.status === 'in' && recent(i));
-    if (s.email_on && cheap && cheap.price <= Number(w.target)) event = {why: 'target', from: cheap, target: Number(w.target), ...(was?.price > cheap.price ? {was: was.price} : {})};
+    const met = w.alert === 'target' && s.targets && s.email_on && meets(view, w, recent); // the remembered price is of stock, so a pre-order isn't compared with it
+    if (met) event = {why: 'target', from: met, target: Number(w.target), ...(met.status === 'in' && was?.price > met.price ? {was: was.price} : {})};
     if (!recent(best) && !event) return {w, g, next: was};
 
     if (!event && was && s.email_on) {

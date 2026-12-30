@@ -19,9 +19,9 @@ const STATUS = {in: 'In stock', listed: 'Check with shop', preorder: 'Pre-order'
 const and = list => list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0];
 
 // one product's news: the heading when it's alone, the subject, and a short reason for lists. `one` means it's from a watch of one shop
-const there = i => i.one ? ` at ${i.store}` : '';
+const there = i => i.one ? ` at ${i.store}` : '', ahead = i => i.status === 'preorder' ? ' on pre-order' : '';
 const NEWS = {
-  target: i => ['It hit your price', `${i.name} is ${money(i.price)} at ${i.store}`, `Reached your ${money(i.target)}`],
+  target: i => ['It hit your price', `${i.name} is ${money(i.price)}${ahead(i)} at ${i.store}`, `Reached your ${money(i.target)}${ahead(i)}`],
   drop: i => ['The price dropped', `${i.name} is down to ${money(i.price)} at ${i.store}`, `Was ${money(i.was)}`],
   rise: i => ['The price went up', `${i.name} is up to ${money(i.price)}${there(i)}`, `Was ${money(i.was)}`],
   percent: i => [`The price moved ${move(i.price, i.was).p}%`, `${i.name} is ${i.price < i.was ? 'down' : 'up'} ${move(i.price, i.was).p}% to ${money(i.price)}${there(i)}`, `Was ${money(i.was)}`],
@@ -43,10 +43,10 @@ function reasons(i) {
   const listing = x => x.listing ? ` The listing is “${x.listing}”.` : '';
   const also = a => {
     const m = move(a.price, a.was), way = a.price < a.was ? 'down' : 'up', of = `at ${a.store}, for ${money(a.price)}`;
-    if (a.why === 'target') return a.same ? `It also reached your target of ${money(a.target)}.` : `It also reached your target of ${money(a.target)} ${of}.`;
+    if (a.why === 'target') return a.same ? `It also reached your target of ${money(a.target)}.` : `It also reached your target of ${money(a.target)}${ahead(a)} ${of}.`;
     if (PRICES.includes(a.why)) return a.same ? `That’s ${way}${m ? ` ${m.text.slice(2)}` : ''} from ${money(a.was)}.` : `It’s also ${way} to ${money(a.price)} at ${a.store}, from ${money(a.was)}.`;
     if (a.why === 'stock') return a.same ? 'It’s in stock again there.' : `It’s also in stock again ${of}.`;
-    if (a.why === 'pre') return `Pre-orders are also open ${of}.`;
+    if (a.why === 'pre') return a.same ? 'Pre-orders have just opened there.' : `Pre-orders are also open ${of}.`;
     return a.why === 'listed' ? `It’s also listed again at ${a.store}, so check the stock with them.` : `It’s ${a.status === 'sold' ? 'sold out' : 'not in stock any more'} at ${a.store}.`;
   };
   return (listing(i) + (i.also || []).map(a => ` ${also(a)}${listing(a)}`).join('') + (i.watching ? ` You watch ${and(i.watching)}.` : '')).trim();

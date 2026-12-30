@@ -132,7 +132,7 @@ export async function deleteAccount(password, captchaToken) {
 
 // ---------- the watchlist ----------
 // A watch with no shop_id is for every shop.
-const FIELDS = 'id,kind,term,shop_id,label,links,alert,target,percent,hit_at,created_at';
+const FIELDS = 'id,kind,term,shop_id,label,links,alert,target,percent,count_preorders,hit_at,created_at';
 export async function refresh() {
   const who = user?.id;
   if (!who) return;
@@ -153,8 +153,8 @@ export async function refresh() {
 }
 export const find = (kind, term, shop = null) => watches.find(w => w.kind === kind && w.term === term && w.shop_id === shop);
 
-export async function add({kind, term, shop_id = null, label, links = [], alert, target, percent, created_at}) {
-  const row = {kind, term, label: label.slice(0, 200), links, ...(shop_id ? {shop_id} : {}), ...(alert ? {alert} : {}), ...(target ? {target} : {}), ...(percent ? {percent} : {}), ...(created_at ? {created_at} : {})};
+export async function add({kind, term, shop_id = null, label, links = [], alert, target, percent, count_preorders, created_at}) {
+  const row = {kind, term, label: label.slice(0, 200), links, ...(shop_id ? {shop_id} : {}), ...(alert ? {alert} : {}), ...(target ? {target} : {}), ...(percent ? {percent} : {}), ...(count_preorders ? {count_preorders} : {}), ...(created_at ? {created_at} : {})};
   await ask(c => c.from('watches').upsert(row, {onConflict: 'user_id,kind,term,shop_id', ignoreDuplicates: true}));
   await refresh();
   return find(kind, term, shop_id);
@@ -198,7 +198,7 @@ export const waiting = {
       const good = w && Date.now() - w.at < 864e5 && ['product', 'search'].includes(w.kind) && [w.term, w.label, w.path].every(v => typeof v === 'string') && /^(#\/|\/(?![/\\]))/.test(w.path);
       const alert = good && w.kind === 'product' && (w.alert === 'target' && w.target > 0 || w.alert === 'percent' && w.percent > 0 || ['stock', 'any'].includes(w.alert));
       const shop = good && w.kind === 'product' && /^[a-z0-9-]{1,60}$/.test(w.shop_id) && typeof w.shop === 'string';
-      if (good) return {...w, ...(shop ? {} : {shop_id: null, shop: null}), ...(alert ? {} : {alert: null, target: null, percent: null})};
+      if (good) return {...w, ...(shop ? {} : {shop_id: null, shop: null}), ...(alert ? {} : {alert: null, target: null, percent: null}), count_preorders: Boolean(alert) && w.alert === 'target' && w.count_preorders === true};
     } catch { /* not ours */ }
     return null;
   },

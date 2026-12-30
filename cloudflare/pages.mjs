@@ -4,7 +4,7 @@
 import {html, esc} from './html.mjs'; // must come first: the site's display code needs it
 import {h, money, plural, productLink} from '../docs/ui.js';
 import {fromFile, typeOf} from '../docs/data.js';
-import {productView, productHead, listHead, tile, compareWords} from '../docs/views.js';
+import {productView, productHead, listHead, tile, compareWords, preNote} from '../docs/views.js';
 
 const SITE = 'https://pokeprice.org', MANY = 5; // the same as in split.mjs: search engines are asked to list a product once this many shops sell it
 // the pages docs/app.js draws by itself. Search engines are asked to leave out the ones about someone's account
@@ -54,12 +54,12 @@ export async function answer(path, search, {shell, read}) {
   if (['set', 'type', 'shop'].includes(first) && name) {
     const text = tidy && await read(`${first}/${name}.json`);
     if (!text) return nothing();
-    const {name: about, checked: at, count, products} = JSON.parse(text), info = listHead(first, first === 'type' ? typeOf[name] : about);
+    const {name: about, checked: at, count, pre, products} = JSON.parse(text), info = listHead(first, first === 'type' ? typeOf[name] : about);
     // laid out like the finished page, so the products don't jump when the search and filters arrive
     return {status: 200, page: build(shell, {...info, path, index: first !== 'shop'}, [h('h1', {class: 'mid', tabindex: -1}, info.name), h('div', {class: 'side'},
       h('div', {class: 'bar-top'}, h('p', {class: 'count'}, h('strong', null, plural(count, 'product')), ' ', h('span', {class: 'mut'}, checked(at)()))),
       h('div', {class: 'filt'}, h('a', {class: 'see', href: '/browse'}, 'All products')),
-      h('div', {class: 'res col'}, h('div', {class: 'tiles'}, products.map(g => tile(g, {...g.best, price: g.best.price ?? Infinity}, {from: first === 'shop' ? 'At ' + g.best.store : '', button: h('a', {class: 'b', href: productLink(g)}, compareWords(g))}))),
+      h('div', {class: 'res col'}, preNote(pre, count), h('div', {class: 'tiles'}, products.map(g => tile(g, {...g.best, price: g.best.price ?? Infinity}, {from: first === 'shop' ? 'At ' + g.best.store : '', button: h('a', {class: 'b', href: productLink(g)}, compareWords(g))}))),
         count > products.length && h('p', {class: 'mut'}, `These are the first ${products.length}.`)))])};
   }
 

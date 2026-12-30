@@ -71,6 +71,7 @@ Screens: `browse-logged-out`, `browse-compare-open`, `browse-filters-open` (phon
 - "Compare 5 shops" counts every shop for that product.
 - The name opens the product page.
 - Show 48, then a Show more button.
+- **Nothing in stock:** when someone is looking for stock and nothing that matches has any, pre-orders that match are shown too, with a line that says so. The filters stay as they were. When everything that matches is sold out, it says that and offers to show them.
 
 **Compare** is a dialog on desktop and a bottom sheet on phones. It lists every shop, sold out included, in the same order. Each availability has its own heading, such as "In stock, 36 shops, cheapest first", because prices start again from the cheapest in each part. The product page does the same. Mark the first one Cheapest if it's in stock and there is more than one shop. Show the shop's own listing title, since shops word things differently. Buttons: Buy, Check stock, Pre-order, View. Links open in a new tab. If a shop's last check failed, say its price may be out of date. The list scrolls inside the window, with the product's name above it and the way to the product page below it, both always in view. The photo, the name and a "View product page and price history" button all open the product page. Closing returns to the same place in the results.
 
@@ -121,6 +122,8 @@ Built on the `redesign` branch and not switched on. What differs from the sectio
 - **Every product counts once.** Alerts are about the lowest in-stock price and whether any shop has it, not about each shop.
 - **One email a day** covers prices. It holds everything that changed since the last one, and an item that was just in a target or stock email waits its own day.
 - **Shops that flick in and out of stock** cause at most one of each stock email per item every 3 hours. Prices from a shop that hasn't answered for 6 hours cause none.
+- **In stock or pre-order opens** replaced Back in stock as an item's own alert in phase 2b. The general settings keep the two apart, with pre-orders off at first.
+- **Count pre-orders too** is a tick box beside an item's target price, off at first. Without it, only stock counts.
 - **Back in stock** also covers an item going from pre-order to in stock, and a sold out item a big retailer lists again, worded "check stock".
 - **Summaries** go out at 7 am Sydney time. The weekly one needs a week of price history.
 - **Send me a test email** goes out after the next price check, at most one an hour. "See what the emails look like" is left out, because a sample would need made-up prices.

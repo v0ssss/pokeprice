@@ -1,7 +1,7 @@
 // Log in, Create account, Reset, Dashboard, Watchlist and Settings.
 import * as account from './account.js';
 import {h, put, svg, tick, cross, letter, money, amount, plural, picture, productLink, status} from './ui.js';
-import {inStock, atShops, shops, weekChange, line, readFilters, search, STOCK} from './data.js';
+import {inStock, atShops, meets, shops, weekChange, line, readFilters, results, STOCK} from './data.js';
 import {form, field, stop} from './forms.js';
 import {edit, menu, recent, says} from './alert-pages.js';
 import {guard} from './guard.js';
@@ -148,6 +148,7 @@ export function confirm(params) {
 
 // ---------- the watchlist's numbers ----------
 // Each product once, however many ways it's watched. `lines` has a line for every shop, if they watch that, then one for each single shop.
+// A line's `met` is the listing at its target price, and a product's `hit` is the line with the cheapest one.
 function items() {
   const all = new Map();
   for (const w of account.watches) {
@@ -155,14 +156,14 @@ function items() {
     const g = site.groups.get(w.term), shop = w.shop_id && site.shopName(w.shop_id), paused = Boolean(shop) && !site.checks(w.shop_id);
     const view = !g || paused ? null : shop ? atShops(g, [w.shop_id]) : g, best = view?.items[0], now = view && inStock(view);
     if (!all.has(w.term)) all.set(w.term, {g, label: g?.name || w.label, lines: []});
-    all.get(w.term).lines.push({w, shop, paused, best, now, hit: Boolean(w.target && now && now.price <= Number(w.target))});
+    all.get(w.term).lines.push({w, shop, paused, best, now, met: view ? meets(view, w) : undefined});
   }
   return [...all.values()].map(i => {
     i.lines.sort((a, b) => Boolean(a.shop) - Boolean(b.shop) || a.shop.localeCompare(b.shop));
     const [first] = i.lines, every = !first.shop, cost = l => l.best ? l.best.price : Infinity, past = i.g && every && site.past[i.g.key] || [];
     // Its price is the cheapest anywhere for someone watching every shop, or else at the shops they watch. The price history is for every shop, so it says nothing about one.
     const {best, now} = every ? first : [...i.lines].sort((a, b) => !a.now - !b.now || (cost(a) === cost(b) ? 0 : cost(a) - cost(b)))[0];
-    return {...i, every, best, now, past, change: i.g && every ? weekChange(i.g, past) : null, hit: i.lines.filter(l => l.hit).sort((a, b) => a.now.price - b.now.price)[0]};
+    return {...i, every, best, now, past, change: i.g && every ? weekChange(i.g, past) : null, hit: i.lines.filter(l => l.met).sort((a, b) => a.met.price - b.met.price)[0]};
   });
 }
 const total = list => list.reduce((sum, i) => sum + (i.now ? i.now.price : 0), 0);
@@ -201,14 +202,14 @@ const SORTS = {drop: ['Biggest drop', (a, b) => pct(a) - pct(b)], rise: ['Bigges
 let tab = 'all', sort = 'drop';
 
 // what one line says: the price now, when we'd email, and its button
-function now({g}, {shop, paused, best}) {
+function now({g}, {shop, paused, best: first, met: best = first}) {
   if (paused) return PAUSED;
   if (!g) return 'No shop we check lists it now';
   if (!best) return 'Not listed there now';
   const cost = h('strong', {class: 'num'}, amount(best.price)), at = shop ? '' : ` at ${best.store}`;
   return best.status === 'sold' ? best.price < Infinity ? ['Sold out, was ', cost, at] : 'Sold out' : [cost, at, best.status === 'in' && !shop ? '' : `, ${STOCK[best.status].toLowerCase()}`];
 }
-const when = l => l.paused ? null : l.hit && l.w.alert ? h('span', {class: 'dn'}, `${says(l.w)}, reached`) : says(l.w) || 'My general settings';
+const when = l => l.paused ? null : l.met && l.w.alert ? h('span', {class: 'dn'}, `${says(l.w)}, reached`) : says(l.w) || 'My general settings';
 const change = (i, l) => l.paused ? h('button', {class: 'b q', type: 'button', onclick: () => site.unwatch(l.w)}, 'Remove', h('span', {class: 'hide'}, ` ${i.label} at ${l.shop}`))
   : h('button', {class: 'b q', type: 'button', 'aria-haspopup': 'dialog', 'data-target': l.w.id, onclick: () => edit(l.w)}, 'Edit', h('span', {class: 'hide'}, ` ${i.label} at ${l.shop || 'all shops'}`));
 // "English, in stock at 36 shops"
@@ -251,8 +252,8 @@ export function watchlist() {
         h('label', {class: 'sort'}, h('span', {class: 'mut sm'}, 'Sort'), order)),
       shown.length ? h('ul', {class: 'col'}, shown.map(card)) : h('p', {class: 'panel mut'}, NONE[tab])),
     searches.length > 0 && h('section', {class: 'panel'}, h('h2', null, 'Watched searches'), h('ul', {class: 'lines'}, searches.map(w => {
-      const n = search(site.groups, readFilters(new URLSearchParams(w.term)), site.data.sets).length;
-      return h('li', null, h('div', {class: 'grow'}, h('h3', null, w.label), h('p', {class: 'mut sm'}, n ? `${plural(n, 'product')} ${n === 1 ? 'matches' : 'match'} now` : 'Nothing matches now')),
+      const {found: {length: n}, pre} = results(site.groups, readFilters(new URLSearchParams(w.term)), site.data.sets);
+      return h('li', null, h('div', {class: 'grow'}, h('h3', null, w.label), h('p', {class: 'mut sm'}, n ? pre === n ? `${plural(n, 'product')} on pre-order, none in stock` : `${plural(n, 'product')} ${n === 1 ? 'matches' : 'match'} now${pre ? ', none in stock' : ''}` : 'Nothing matches now')),
         h('div', {class: 'row'}, h('a', {class: 'b q', href: '/browse?' + w.term}, 'View results', h('span', {class: 'hide'}, ` for ${w.label}`)), h('button', {class: 'b q ic', type: 'button', 'aria-label': `Remove the search ${w.label}`, onclick: () => site.unwatch(w)}, cross())));
     }))));
 }
@@ -261,7 +262,7 @@ export function watchlist() {
 export function dashboard() {
   if (!ready('Dashboard')) return;
   title('Dashboard');
-  const list = items(), near = ({now, w}) => now.price / w.target, hits = list.filter(i => i.hit).sort((a, b) => near(a.hit) - near(b.hit));
+  const list = items(), near = ({met, w}) => met.price / w.target, hits = list.filter(i => i.hit).sort((a, b) => near(a.hit) - near(b.hit));
   const mover = list.filter(i => i.change?.percent).sort((a, b) => Math.abs(b.change.percent) - Math.abs(a.change.percent))[0];
   const news = hits.length ? `${plural(hits.length, 'item')} hit your price` : mover ? `${mover.g.name} is ${mover.change.percent < 0 ? 'down' : 'up'} ${Math.abs(mover.change.percent)}% this week` : `Hi, ${account.displayName()}`;
   const head = h('div', {class: 'row sp'}, h('div', null, h1(news), h('p', {class: 'mut'}, site.checked('Prices '))), list.length > 0 && h('a', {class: 'b q', href: '/browse'}, 'Add something to watch'));
@@ -275,8 +276,8 @@ export function dashboard() {
   const news5 = recent(), known = list.filter(i => i.change), saved = known.reduce((sum, i) => sum + i.change.now - i.change.was, 0);
   put(site.main, head,
     hits.length > 0 && h('section', {class: 'g2'}, h('h2', {class: 'hide'}, 'At your price'), hits.map(i => h('div', {class: 'panel col hit'},
-      h('div', {class: 'row'}, picture(i.g, 's'), h('div', {class: 'grow'}, h('a', {class: 'nm', href: productLink(i.g)}, h('h3', null, i.g.name)), h('p', {class: 'mut sm'}, `At ${i.hit.now.store}. Your target is ${money(Number(i.hit.w.target))}.`)), h('span', {class: 'pr'}, money(i.hit.now.price))),
-      h('div', {class: 'two'}, site.shopLink(i.g, i.hit.w.shop_id), h('button', {class: 'b q', type: 'button', 'aria-haspopup': 'dialog', onclick: () => site.compare(i.g)}, 'See all shops'))))),
+      h('div', {class: 'row'}, picture(i.g, 's'), h('div', {class: 'grow'}, h('a', {class: 'nm', href: productLink(i.g)}, h('h3', null, i.g.name)), h('p', {class: 'mut sm'}, `${i.hit.met.status === 'preorder' ? 'On pre-order at' : 'At'} ${i.hit.met.store}. Your target is ${money(Number(i.hit.w.target))}.`)), h('span', {class: 'pr'}, money(i.hit.met.price))),
+      h('div', {class: 'two'}, site.shopLink(i.g, full => meets(i.hit.w.shop_id ? atShops(full, [i.hit.w.shop_id]) : full, i.hit.w)), h('button', {class: 'b q', type: 'button', 'aria-haspopup': 'dialog', onclick: () => site.compare(i.g)}, 'See all shops'))))),
     h('div', {class: news5 ? 'dash' : null}, h('section', {class: 'panel'}, h('div', {class: 'row sp'}, h('h2', null, 'Your watchlist'), h('a', {class: 'see', href: '/watchlist'}, 'Open watchlist')),
       h('p', {class: 'mut'}, `${plural(list.length, 'item')}. `, cost(list), Math.abs(saved) >= .01 && [' ', h('span', {class: saved < 0 ? 'dn' : 'up'}, `${saved < 0 ? '▼' : '▲'} ${money(Math.abs(saved))}`), ' since last week.']),
       h('ul', {class: 'lines'}, [...list].sort((a, b) => !a.hit - !b.hit || pct(a) - pct(b)).slice(0, 8).map(i => h('li', null, i.g && picture(i.g, 's'),

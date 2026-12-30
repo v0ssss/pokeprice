@@ -89,6 +89,32 @@ test('pre-orders and selling out', () => {
   deepEqual(story([[listing(100)], sold]), ['', '']);
   deepEqual(story([[listing(100)], sold, [listing(100)]], {alert: 'any'}), ['', 'sold', 'stock']);
 });
+test('“In stock or pre-order opens” on one item covers both, whatever the general settings say', () => {
+  const sold = [listing(100, 'sold')], pre = [listing(100, 'preorder')], only = {alert: 'stock', settings: {preorders: false, back_in_stock: false}};
+  deepEqual(story([sold, pre, pre, [listing(100)], [listing(100)]], only), ['', 'pre', '', 'stock', ''], 'each once');
+  deepEqual(story([pre, pre, [listing(100)]], only), ['', '', 'stock'], 'pre-orders that were open already aren’t news');
+  deepEqual(story([[listing(100)], [listing(100), listing(90, 'preorder', 'Shop B')], sold], only), ['', '', ''], 'nor is one while it’s in stock');
+  deepEqual(story([sold, pre, sold, pre, sold, pre], only).filter(Boolean).length, 1, 'opening and closing sends one email in 3 hours');
+  deepEqual(several([{...ONE, alert: 'stock'}], [[A(9, 'sold'), B(9)], [A(9, 'preorder'), B(9)]]), ['', 'pre 9 Shop A (Shop A)'], 'one shop’s pre-orders count while another has it in stock');
+});
+test('a target only counts pre-orders when it’s told to', () => {
+  const T = {alert: 'target', target: 85}, both = {...T, count_preorders: true}, pre = (price, store) => listing(price, 'preorder', store);
+  deepEqual(story([[pre(100)], [pre(80)], [pre(80)]], T), ['', '', '']);
+  deepEqual(story([[pre(100)], [pre(80)], [pre(79)]], both), ['', 'target', ''], 'once, then it’s off');
+  deepEqual(story([[pre(80)]], both), ['target'], 'already there');
+  deepEqual(story([[listing(80, 'sold')], [listing(80, 'listed')]], both), ['', ''], 'sold out and “check with shop” never count');
+  deepEqual(story([[listing(80)]], both), ['target'], 'stock still counts');
+  deepEqual(story([[pre(80)]], {...both, settings: {targets: false}}), ['']);
+  deepEqual(story([[pre(80)]], {...both, settings: {email_on: false}}), ['']);
+  const first = (items, w = both) => plan({id: 'p', settings: null, seen: {1: {price: 120, told: 120, stock: 'in', rule: 'target'}}, watches: [watch(w)]}, facts(items), NOW).items[0];
+  const [a, b] = [first([listing(84), pre(70, 'Shop B')]), first([listing(99), pre(70, 'Shop B')])];
+  deepEqual([a.store, a.status, a.was], ['Shop A', 'in', 120], 'stock at the price beats a cheaper pre-order');
+  deepEqual([b.store, b.status, b.price, b.was], ['Shop B', 'preorder', 70, undefined], 'a pre-order isn’t compared with the last price in stock');
+  equal(first([pre(70, 'Shop B')], {...both, shop_id: 'shop-a'}), undefined, 'only at the watched shop');
+  deepEqual(several([{...ALL, ...both}, {...ONE, alert: 'stock'}], [[A(80, 'sold')], [A(80, 'preorder')]]), ['', 'target 80 Shop A + pre 80 Shop A (all shops, Shop A)'], 'one line, both reasons');
+  const old = {...facts([pre(80)]), checked: NOW / 1000 - 7 * 3600, stores: {'Shop A': {id: 'shop-a', last_ok: NOW / 1000 - 7 * 3600}}};
+  equal(plan({id: 'p', settings: null, seen: {}, watches: [watch(both)]}, old, NOW).items.length, 0, 'a price from hours ago isn’t news');
+});
 test('nothing goes out while emails are off, and nothing piles up', () => {
   const on = {...SET}, off = {...SET, email_on: false};
   const first = plan({settings: off, seen: {}, watches: [watch({alert: 'target', target: 90})]}, facts([listing(100)]), NOW);
@@ -267,6 +293,14 @@ test('emails about one shop name it and give every reason', () => {
   equal(mail([item({why: 'pre', status: 'preorder', one: true})]).subject, 'Pre-orders are open for X & Y Tin at Shop A');
   doesNotMatch(mail([item({watching: ['<b>x'], also: [{why: 'stock', store: '<b>y', price: 1, status: 'in', listing: '<b>z'}]}), item()]).html, /<b>/);
 });
+test('a target met by a pre-order says it’s a pre-order', () => {
+  const pre = item({status: 'preorder'}), e = mail([pre]);
+  equal(e.subject, 'X & Y Tin is $79.00 on pre-order at Shop A');
+  match(e.text, /On pre-order at Shop A when we checked at .* Your target was \$85\.00\./);
+  match(mail([pre, item({why: 'drop', was: 90})]).text, /Reached your \$85\.00 on pre-order, at Shop A/);
+  match(mail([item({why: 'stock', watching: ['Shop B'], also: [{why: 'target', target: 85, store: 'Shop B', price: 80, status: 'preorder'}]})]).text, /It also reached your target of \$85\.00 on pre-order at Shop B, for \$80\.00\./);
+  match(mail([item({status: 'preorder', watching: ['Shop A'], also: [{why: 'pre', same: true, store: 'Shop A', price: 79, status: 'preorder'}]})]).text, /Pre-orders have just opened there\. You watch Shop A\./);
+});
 test('shop wording can’t break out of an email', () => {
   const bad = '<img src=x onerror=alert(1)>"\'&\r\nBcc: x', e = mail([item({name: bad, store: bad, image: 'javascript:alert(1)'})]), many = mail([item({name: bad, store: bad}), item({why: 'drop', name: bad, was: 90})]);
   for (const m of [e, many]) { doesNotMatch(m.html, /<img src=x|javascript:/); doesNotMatch(m.subject, /[\r\n]/); }
@@ -278,7 +312,7 @@ test('every kind of news reads properly', () => {
       const e = mail(list);
       for (const part of [e.subject, e.html, e.text]) doesNotMatch(part, /undefined|NaN|null|\[object/, why);
     }
-  for (const why of ['target', 'drop', 'rise', 'percent', 'stock', 'listed', 'pre', 'sold']) for (const same of [true, undefined]) for (const status of ['in', 'sold', 'listed']) {
+  for (const why of ['target', 'drop', 'rise', 'percent', 'stock', 'listed', 'pre', 'sold']) for (const same of [true, undefined]) for (const status of ['in', 'sold', 'listed', 'preorder']) {
     const {text, html} = mail([item({one: true, watching: ['Shop A', 'Shop B', 'Shop C'], also: [{why, same, status, store: 'Shop B', price: 80, was: 90, target: 85}]})]);
     for (const part of [text, html]) { doesNotMatch(part, /undefined|NaN|null|\[object/, why); match(part, /You watch Shop A, Shop B and Shop C\./); }
   }

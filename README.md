@@ -12,7 +12,7 @@ The same booster box can be sold by dozens of shops, each with its own price, st
 
 - **One result per product.** Listings from different shops are matched, even when the titles are worded differently.
 - **Compare shops.** See each shop's price and stock, from cheapest to dearest, with a link to buy from the shop. Shops with it in stock come first, and sold out ones have their own list below. From there you can open the product's own page for its price history and details.
-- **Search.** Finds products by name, set, type or a shop's own wording. "etb" finds Elite Trainer Boxes.
+- **Search.** Finds products by name, set, type or a shop's own wording. "etb" finds Elite Trainer Boxes. If nothing that matches is in stock, it shows what's on pre-order and says so.
 - **Filters.** Language (English, Japanese, Chinese, Korean), availability, product type, set, shop and highest price. They all work on phones, and the page address keeps them, so a search can be shared as a link.
 - **Sorting.** Most shops, just restocked, cheapest or dearest.
 - **Homepage.** Popular and upcoming products take turns, with the newest sets and open pre-orders below. Popular means the most shops have it.
@@ -20,7 +20,7 @@ The same booster box can be sold by dozens of shops, each with its own price, st
 - **An address for every page.** Each product, set, product type and shop has its own, such as `/product/delta-reign-booster-box-english` or `/set/delta-reign`. They show prices without JavaScript, and older links still open the same page.
 - **Accounts.** Optional, and only needed to keep a watchlist. Searching and comparing never need one.
 - **Watching.** Watch a product at every shop, or tap the bookmark beside one shop to follow only that one. The watchlist shows each product once, with every way you watch it inside.
-- **Email alerts.** For price drops, target prices, restocks and pre-orders on what you watch, with a daily or weekly summary if you want one. If something matches several of your watches, it's one line in one email, with every reason.
+- **Email alerts.** For price drops, target prices, restocks and pre-orders on what you watch, with a daily or weekly summary if you want one. A target price only counts stock, unless you tick "Count pre-orders too". If something matches several of your watches, it's one line in one email, with every reason.
 - **Counts, not tracking.** The site keeps daily totals of pages opened, visits and clicks to each shop. It uses no cookies and keeps nothing about who made them.
 - **Second-hand links.** The same search on eBay and Facebook Marketplace.
 - **Light and dark themes.** Auto is light from 7 am to 7 pm. The switch is at the top of every page.

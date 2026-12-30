@@ -3,7 +3,7 @@ import test from 'node:test';
 import {deepEqual, equal, match, doesNotMatch, ok} from 'node:assert/strict';
 import {gunzipSync} from 'node:zlib';
 import {addresses, split} from '../split.mjs';
-import {group, fromIndex, fromFile, search, newFilters, browseLink, pageFilters, readFilters, slug, PLURAL, TYPES, typeOf} from '../docs/data.js';
+import {group, fromIndex, fromFile, search, results, firstLook, newFilters, browseLink, pageFilters, readFilters, slug, PLURAL, TYPES, typeOf} from '../docs/data.js';
 
 const NOW = Math.floor(Date.now() / 1000);
 let n = 0;
@@ -71,6 +71,21 @@ test('the search index and the product files say the same as the full price file
   }
   for (const q of ['', 'acrylic case', 'pikachu', 'booster boxes', 'japanese', 'acrylic gift', 'nothing'])
     for (const f of [{}, {stock: []}, {type: 'Accessories & merch', stock: []}, {store: 'Shop C', stock: []}, {sort: 'new'}]) deepEqual(search(light, {...newFilters(), ...f, q}, index.sets).map(x => [x.g.key, x.best.price, x.n]), search(full, {...newFilters(), ...f, q}, index.sets).map(x => [x.g.key, x.best.price, x.n]), q);
+});
+test('a search with nothing in stock shows pre-orders, and says how many', () => {
+  const thing = (key, status, price, store = 'Shop A') => listing({key, name: key, title: key, status, price, store, set: key.split(' ')[0]});
+  const groups = group({items: [thing('Red Tin', 'preorder', 30), thing('Red Box', 'sold', 90), thing('Blue Tin', 'listed', 20), thing('Blue Box', 'preorder', 80), thing('Green Tin', 'in', 25), thing('Green Box', 'preorder', 85), thing('Grey Tin', 'sold', 9)], stores: {}});
+  const show = f => { const {found, pre} = results(groups, {...newFilters(), sort: 'low', ...f}, []); return [found.map(x => x.g.key).join(), pre]; };
+  deepEqual(show({q: 'red'}), ['Red Tin', 1], 'without the sold out one');
+  deepEqual(show({q: 'blue'}), ['Blue Tin,Blue Box', 1], 'beside what needs checking with the shop');
+  deepEqual(show({q: 'green'}), ['Green Tin', 0], 'something is in stock, so nothing is added');
+  deepEqual(show({q: 'grey'}), ['', 0]);
+  deepEqual(show({q: 'red', stock: ['in']}), ['Red Tin', 1]);
+  for (const stock of [['listed'], ['sold']]) equal(show({q: 'blue', stock})[1], 0, 'only for someone looking for stock');
+  deepEqual(show({q: 'red', stock: []}), ['Red Tin,Red Box', 0], 'they’re asked for already');
+  deepEqual(show({q: 'blue', max: '50'}), ['Blue Tin', 0], 'the other filters still count');
+  deepEqual(show({q: 'red', max: '50'}), ['Red Tin', 1]);
+  deepEqual([firstLook(groups, {...newFilters(), set: 'Red'}, []).pre, firstLook(groups, {...newFilters(), set: 'Grey'}, []).found.length], [1, 1], 'a set’s page does the same, and shows a sold out set as it is');
 });
 test('the sitemap has the pages search engines are asked to list, and no others', () => {
   const five = ['A', 'B', 'C', 'D', 'E'].map(s => listing({store: 'Shop ' + s})), map = run([...five, loose('Rare Box')]).get('sitemap.xml'), links = [...map.matchAll(/<loc>([^<]*)<\/loc>/g)].map(m => m[1].replace('https://pokeprice.org', ''));
@@ -142,7 +157,8 @@ test('sets, types and shops list their products', async () => {
   match(set.head, /<title>Delta Reign: Pokémon TCG prices in Australia \| PokePrice<\/title>/);
   match(set.main, /<h1[^>]*>Delta Reign<\/h1>.*href="\/product\/delta-reign-booster-box-english".*Compare 5 shops/);
   match(shop.main, /At Shop A/);
-  match(next.main, /Flowing Fists Booster Box.*Pre-order/); // nobody has it in stock yet, so its page shows what's on pre-order
+  match(next.main, /Nothing that matches is in stock, so here’s a pre-order\..*Flowing Fists Booster Box.*Pre-order/); // nobody has it in stock yet, so its page shows what's on pre-order
+  doesNotMatch(set.main + shop.main, /Nothing that matches/);
   for (const link of ['/type/booster-boxes', '/set/delta-reign', '/set/flowing-fists']) ok(all.main.includes(`href="${link}"`), link);
 });
 test('old and untidy addresses lead to the right one', async () => {
