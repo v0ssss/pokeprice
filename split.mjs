@@ -67,8 +67,8 @@ export function split({data, past = {}, before = [], old = {}}) {
   files.set('search.json.gz', gzipSync(JSON.stringify(index), {level: 9}));
 
   const list = (path, f, name) => {
-    const {found} = firstLook(groups, f, sets);
-    if (found.length) add(path + '.json', {name, checked: data.checked, count: found.length, products: found.slice(0, FIRST).map(({g, best}) => ({slug: g.slug, name: g.name, type: g.type, set: g.set, lang: g.lang, image: g.image, total: g.total,
+    const {found, pre} = firstLook(groups, f, sets);
+    if (found.length) add(path + '.json', {name, checked: data.checked, count: found.length, ...(pre ? {pre} : {}), products: found.slice(0, FIRST).map(({g, best}) => ({slug: g.slug, name: g.name, type: g.type, set: g.set, lang: g.lang, image: g.image, total: g.total,
       best: {store: best.store, status: best.status, price: best.price < Infinity ? best.price : null}}))});
     return found.length;
   };

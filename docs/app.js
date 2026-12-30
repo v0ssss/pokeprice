@@ -1,7 +1,7 @@
-import {STOCK, LANGS, TYPES, group, fromIndex, fromFile, shops, search, newFilters, noFilters, readFilters, writeFilters, maxPrice,
-  pageFilters, browseLink, firstLook, inStock, atShops, weekChange} from './data.js';
+import {STOCK, LANGS, TYPES, group, fromIndex, fromFile, shops, search, results, newFilters, noFilters, readFilters, writeFilters, maxPrice,
+  pageFilters, browseLink, firstLook, inStock, weekChange} from './data.js';
 import {h, put, icon, cross, mark, lens, money, amount, plural, ago, productLink, status, picture, shopLink} from './ui.js';
-import {productView, productHead, listHead, tile as card, compareWords, parts, partTitle, isCheapest, lateNote, secondHand, named} from './views.js';
+import {productView, productHead, listHead, tile as card, compareWords, parts, partTitle, isCheapest, lateNote, preNote, secondHand, named} from './views.js';
 import * as config from './config.js';
 import * as account from './account.js';
 import * as pages from './account-pages.js';
@@ -320,7 +320,7 @@ function browse() {
     h('button', {class: 'b q', type: 'button', onclick: clear}, 'Clear all filters'), done);
   const sort = h('select', {class: 'in', 'aria-label': 'Sort', autocomplete: 'off', onchange: () => change(() => f.sort = sort.value)},
     [['shops', 'Most shops first'], ['new', 'Just restocked'], ['low', 'Cheapest first'], ['high', 'Dearest first']].map(([v, t]) => h('option', {value: v}, t)));
-  const count = h('strong', {role: 'status'}), pills = h('div', {class: 'row g8'}), list = h('div', {class: 'tiles', id: 'results'}), empty = h('div', {class: 'panel col'});
+  const count = h('strong', {role: 'status'}), pills = h('div', {class: 'row g8'}), list = h('div', {class: 'tiles', id: 'results'}), empty = h('div', {class: 'panel col'}), instead = h('div', {class: 'instead', role: 'status'});
   const more = h('button', {class: 'b q', type: 'button', onclick: () => { const n = shown; shown += PAGE; update(); list.children[n]?.querySelector('a').focus({preventScroll: true}); }}, 'Show more');
   const links = h('div', {class: 'col'});
 
@@ -334,8 +334,12 @@ function browse() {
 
   function nothing() {
     const asked = f.q.trim(), without = search(groups, {...f, ...noFilters()}, data.sets).length;
+    // the right products, but not the right availability: say which, because taking off one stock filter alone wouldn't help
+    const other = f.stock.length ? search(groups, {...f, stock: []}, data.sets) : [], n = other.length;
+    if (n) return put(empty, h('h2', null, 'No products match'), h('p', {class: 'mut'}, `${plural(n, 'product')} would match, but ${other.every(x => x.best.status === 'sold') ? n === 1 ? 'it’s sold out' : 'they’re all sold out' : 'not with the availability you chose'}.`),
+      h('div', null, h('button', {class: 'b', type: 'button', onclick: () => { change(() => f.stock = []); list.querySelector('a')?.focus({preventScroll: true}); }}, n === 1 ? 'Show it' : 'Show them')));
     // which filters, taken off one at a time, would bring something back?
-    const blocking = on.filter(a => search(groups, {...f, [a.k]: noFilters()[a.k]}, data.sets).length);
+    const blocking = on.filter(a => results(groups, {...f, [a.k]: noFilters()[a.k]}, data.sets).found.length);
     const names = list => new Intl.ListFormat('en-AU').format([...new Set(list.map(a => a.label))]);
     put(empty, h('h2', null, 'No products match'), h('p', {class: 'mut'},
       !without && asked ? `No shop we check lists “${asked}”. Check the spelling or try fewer words.`
@@ -345,7 +349,7 @@ function browse() {
   }
 
   function update() {
-    const found = search(groups, f, data.sets), n = plural(found.length, 'product');
+    const {found, pre} = results(groups, f, data.sets), n = plural(found.length, 'product');
     on = active();
     const p = writeFilters(f), url = landed?.as === p ? landed.path : browseLink(f, data), kind = /^\/(set|type|shop)\//.exec(url)?.[1], about = kind && listHead(kind, f[kind === 'shop' ? 'store' : kind]);
     title.textContent = f.q.trim() ? `Results for “${f.q.trim()}”` : about ? about.name : 'All products';
@@ -363,6 +367,7 @@ function browse() {
       (pills.children[Math.min(i, pills.children.length - 1)] || q).focus({preventScroll: true});
     }}, a.label, cross())));
     list.replaceChildren(...found.slice(0, shown).map(({g, best}) => tile(g, best, {from: f.store ? 'At ' + best.store : ''})));
+    if (instead.dataset.for !== `${pre} ${found.length}`) { instead.dataset.for = `${pre} ${found.length}`; put(instead, preNote(pre, found.length)); } // it's read out each time it changes
     more.hidden = found.length <= shown;
     empty.hidden = found.length > 0;
     if (!found.length) nothing();
@@ -382,7 +387,7 @@ function browse() {
     h('div', {class: 'side'},
       h('div', {class: 'bar-top row sp'}, toggle, h('p', {class: 'count'}, count, ' ', h('span', {class: 'mut'}, checked())), h('label', {class: 'sort'}, h('span', {class: 'mut sm'}, 'Sort'), sort)),
       panel,
-      h('div', {class: 'res col'}, h('h2', {class: 'hide'}, 'Products'), pills, list, empty, more, links)));
+      h('div', {class: 'res col'}, h('h2', {class: 'hide'}, 'Products'), pills, instead, list, empty, more, links)));
   update();
 }
 
@@ -534,7 +539,7 @@ async function arrive() {
   if (!w) return;
   try {
     const row = await account.add({...w, links: (w.links || []).filter(u => typeof u === 'string').slice(0, 5)});
-    if (w.alert && row && !row.alert) await account.edit(row, {alert: w.alert, target: w.target, percent: w.percent}); // it was on the list already
+    if (w.alert && row && !row.alert) await account.edit(row, {alert: w.alert, target: w.target, percent: w.percent, count_preorders: w.count_preorders}); // it was on the list already
     toast(`Added ${w.label}${w.shop_id ? ` at ${w.shop}` : ''} to your watchlist.${w.alert ? ' Your alert is on.' : ''}`, row && w.kind === 'product' && !w.alert && {label: 'Set an alert', run: () => alerts.edit(row)});
   } catch (e) { toast(account.explain(e)); }
 }
@@ -639,9 +644,10 @@ setInterval(() => {
   if (loadedAt && Date.now() - loadedAt > 10 * 60e3 && !document.hidden && !busy()) renew();
 }, 60e3);
 // Where a list only knows a product's shops, its link to the shop comes a moment later. Until then the button opens the product.
-function laterLink(g, shop) {
+// `pick` chooses the listing. Without it, that's the cheapest in stock.
+function laterLink(g, pick = full => inStock(full) || full.items[0]) {
   const a = h('a', {class: 'b', href: productLink(g)}, 'See the shop', h('span', {class: 'hide'}, ` for ${g.name}`));
-  details(g).then(full => { const i = shop ? inStock(atShops(full, [shop])) : inStock(full) || full.items[0]; a.replaceWith(i && shopLink(i) || a); }, () => { /* the product page still works */ });
+  details(g).then(full => { const i = pick(full); a.replaceWith(i && shopLink(i) || a); }, () => { /* the product page still works */ });
   return a;
 }
 const shared = {main, header, load, go, known, arrive, ask, watchPrompt, closeAsk: () => asking.close(), toast, unwatch, compare, checked, lens, shopLink: laterLink, shopName, checks,

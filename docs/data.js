@@ -96,10 +96,10 @@ export function browseLink(f, d) {
   if (only === 'store' && d?.stores?.[f.store]?.id) return '/shop/' + d.stores[f.store].id;
   return '/browse' + (p ? '?' + p : '');
 }
-// What one of those pages shows first: what can be bought, or everything if nothing can, such as a set that's only on pre-order.
+// What one of those pages shows first: what can be bought or pre-ordered, or everything if nothing can.
 export function firstLook(groups, f, sets) {
-  const found = search(groups, f, sets);
-  return found.length ? {f, found} : {f: {...f, stock: []}, found: search(groups, {...f, stock: []}, sets)};
+  const {found, pre} = results(groups, f, sets);
+  return found.length ? {f, found, pre} : {f: {...f, stock: []}, found: search(groups, {...f, stock: []}, sets), pre: 0};
 }
 
 // ---------- filters ----------
@@ -141,10 +141,21 @@ export function search(groups, f, sets = []) {
     low: (a, b) => a.best.price - b.best.price || most(a, b), high: (a, b) => dear(b) - dear(a) || most(a, b)}[f.sort]);
 }
 
+// What a search shows. If someone wants what's in stock and nothing is, it shows pre-orders as well, and `pre` is how many. Pages must say so.
+export function results(groups, f, sets) {
+  const found = search(groups, f, sets), just = {found, pre: 0};
+  if (!f.stock.includes('in') || f.stock.includes('preorder') || found.some(x => x.best.status === 'in')) return just;
+  const more = search(groups, {...f, stock: [...f.stock, 'preorder']}, sets), pre = more.filter(x => x.best.status === 'preorder').length;
+  return pre ? {found: more, pre} : just;
+}
+
 // ---------- price history: [date, cheapest in-stock price], added only when the price changes ----------
 export const dayOf = d => Date.parse(d + 'T00:00Z') / 864e5;
 export const today = () => Math.floor(Date.now() / 864e5);
 export const inStock = g => g.items.find(i => i.status === 'in');
+export const preorder = g => g.items.find(i => i.status === 'preorder');
+// The listing that meets a watch's target price, if there is one. Pre-orders only count when the watch says so. `fits` can rule listings out.
+export const meets = (g, w, fits = () => true) => w.target ? g.items.find(i => (i.status === 'in' || w.count_preorders && i.status === 'preorder') && i.price <= Number(w.target) && fits(i)) : undefined;
 // the product as only these shops have it. They're ids, such as heaps-good-cards, and it can end up with no listings
 export const atShops = (g, ids) => ({...g, items: g.items.filter(i => ids.includes(i.shop))});
 export const span = past => past.length ? today() - dayOf(past[0][0]) : 0;

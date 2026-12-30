@@ -152,6 +152,13 @@ To switch it off, turn it off in Supabase first.
 - **History:** the price history is the cheapest price across every shop. So a one-shop watch shows no weekly change, and its email says "lowest in 90 days" only when no shop was cheaper.
 - **A shop we stop checking** is missing from the price file's `stores`. Its watches are kept but say nothing, and carry on if it comes back. Its name isn't saved anywhere, so the watchlist makes one from the id.
 
+### Pre-orders
+
+- **Searches:** `results()` in `docs/data.js` adds pre-orders when someone wants stock and nothing that matches has any. It gives back how many as `pre`, and `preNote()` in `docs/views.js` says so. The search page, watched searches, and the set, type and shop pages all use it, so `split.mjs` saves `pre` in those pages' files.
+- **`watches.count_preorders`** lets a pre-order meet a target price. `meets()` in `docs/data.js` is the one rule for that, and the site and the emails both use it. Stock at the price wins over a cheaper pre-order. A pre-order's price is never compared with the last price in stock.
+- **An item's own `stock` alert** covers both stock and pre-orders opening. The saved word is still `stock`, so older alerts have this rule too.
+- **To go live:** apply `20261231030000_count_preorders.sql`, then merge. The site before it isn't affected, and the new one can't load watchlists without it.
+
 ### Draft database (from the design, before phases 2 and 3 were built)
 
 ```sql

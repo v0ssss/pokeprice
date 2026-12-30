@@ -128,6 +128,8 @@ summary{display:flex;align-items:center;min-height:44px;width:fit-content;color:
 .note{background:var(--tint);border-radius:14px;padding:6px 16px;column-gap:20px}
 .note a{display:inline-flex;align-items:center;min-height:44px}
 .note span{padding:6px 0}
+.note.say{padding:14px 16px}
+.instead:empty{position:absolute} /* it has to stay on the page to be read out, but must not leave a gap */
 
 /* home */
 .hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:56px;align-items:center}
@@ -287,6 +289,7 @@ dialog::backdrop{background:rgba(8,9,22,.72)}
 .wc .wl tbody th{font-weight:650;overflow-wrap:anywhere}
 .wc thead th:nth-child(2){width:36%}
 .wc .wl :is(th,td):first-child{padding-left:0}.wc .wl :is(th,td):last-child{padding-right:0}
+.wc .dn,.wl .dn{white-space:normal}
 .week{display:block}
 .nm .ttl{text-decoration:underline;text-decoration-color:var(--field);text-underline-offset:3px}
 .nm:has(>.ttl){min-height:0;padding:3px 0}
