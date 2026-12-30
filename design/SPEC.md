@@ -145,8 +145,9 @@ Opens only when a logged-out visitor taps Watch or Watch this search. Shows the 
 
 ## Log in, Create account, Reset (phase 2)
 
-- Log in: email, password, show password, stay logged in, forgot password, Google. Errors never reveal which half was wrong.
-- Create account: display name, email, password (at least 12 characters), optional weekly summary, unticked at first.
+- Log in: an emailed link comes first. "Use a password instead" swaps to email, password, show password, stay logged in and forgot password, and keeps the address already typed. Errors never reveal which half was wrong. Google is left for later.
+- Create account: display name, email, optional weekly summary, unticked at first. No password: it can be added in Settings, at least 12 characters.
+- The link opens "Log in to PokePrice", with "Stay logged in on this device" and a Log in button. If the first page is still open in the same browser, it moves on by itself.
 - The waiting item shows above the form when there is one.
 - Reset: ask, check your email, choose a new password. Same message whether or not the account exists.
 - With nowhere to return to, land on the Dashboard.
@@ -170,7 +171,8 @@ Opens only when a logged-out visitor taps Watch or Watch this search. Shows the 
 
 - Profile: display name, email (new address must be confirmed), theme.
 - Security: password, two-step login, devices, log out.
-- Your data: download watchlist as CSV, delete account with password.
+- Your data: download watchlist as CSV, delete account.
+- Setting a password and deleting the account both check who's asking, with an emailed link or the current password. The link comes first for someone who logged in with one, and the password for someone who used that. Straight after opening a link, neither is asked for.
 - Alerts and emails: one main switch, then price drops, price increases, target reached, percentage changes (with amount), back in stock, pre-orders open. Summary off, daily or weekly. How often. Alerts on single items. Send a test email.
 
 ## Emails (phase 3)

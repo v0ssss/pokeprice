@@ -29,44 +29,58 @@ const why = (heading, points) => h('aside', {class: 'panel why col g20'}, h('h2'
 const narrow = (...parts) => put(site.main, h('div', {class: 'auth one'}, h('div', {class: 'col g20'}, ...parts)));
 
 // ---------- log in, create account, reset ----------
-export function login({asked} = {}) {
+// With an emailed link, unless they say they'd rather type a password.
+let byPassword = false;
+const keepBox = () => h('input', {type: 'checkbox', checked: true}), keepLine = keep => h('label', {class: 'ck'}, keep, 'Stay logged in on this device');
+export function login({asked, typed = ''} = {}) {
   title('Log in');
-  const email = emailField(), pass = password('Password', true, '', h('a', {class: 'see', href: '/reset'}, 'Forgot password?')), bot = guard();
-  const keep = h('input', {type: 'checkbox', checked: true});
+  const email = emailField(), pass = password('Password', true, '', h('a', {class: 'see', href: '/reset'}, 'Forgot password?')), bot = guard(), keep = keepBox();
+  email.input.value = typed;
+  const other = () => {
+    byPassword = !byPassword;
+    login({asked, typed: email.input.value});
+    site.main.querySelector(byPassword && email.input.value ? '[name=password]' : '[name=email]').focus();
+  };
   put(site.main, h('div', {class: 'auth'},
     h('div', {class: 'col g20'},
       h('div', {class: 'col g8'}, h1(asked ? `Log in to see your ${asked}` : 'Log in'), h('p', {class: 'mut'}, 'New here? ', h('a', {href: '/register'}, 'Create a free account'))),
       waitingItem('Added to your watchlist when you log in'),
-      form('Log in', async () => {
-        const address = email.input.value.trim();
-        try { await account.logIn(address, pass.input.value, keep.checked, await bot.token()); } catch (e) {
-          if (e.code !== 'email_not_confirmed') throw e;
-          throw stop('Confirm your email first. ', h('button', {class: 'link', type: 'button', onclick: () => sendAgain(address, bot)}, 'Send the link again'));
+      byPassword ? form('Log in', async () => {
+        try { await account.logIn(email.input.value.trim(), pass.input.value, keep.checked, await bot.token()); } catch (e) {
+          throw e.code === 'email_not_confirmed' ? stop('Confirm your email first. ', h('button', {class: 'link', type: 'button', onclick: other}, 'Email me a link')) : e;
         }
-      }, email.box, pass.box, h('label', {class: 'ck'}, keep, 'Stay logged in on this device'), bot.box)),
+      }, email.box, pass.box, keepLine(keep), bot.box) : form('Email me a login link', async () => {
+        const address = email.input.value.trim(), send = pass => account.sendLogin(address, pass);
+        await send(await bot.token());
+        checkEmail(address, 'login', send);
+      }, h('p', {class: 'mut'}, 'We’ll email you a link that logs you in. You don’t need a password.'), email.box, bot.box),
+      h('button', {class: 'b q full', type: 'button', onclick: other}, byPassword ? 'Email me a link instead' : 'Use a password instead')),
     why('Pick up where you left off', [['Your watchlist, on every device', 'Saved to your account, not this browser.'], ['Back to the page you came from', 'Log in from an item and you return to that item.']])));
 }
 
 export function register() {
   title('Create account');
-  const name = field('Display name', {name: 'nickname', autocomplete: 'nickname', maxlength: 40, pattern: '.*\\S.*', title: 'Type a name'}, 'Only you see this.'), email = emailField(), pass = password('Password', false, LONG);
+  const name = field('Display name', {name: 'nickname', autocomplete: 'nickname', maxlength: 40, pattern: '.*\\S.*', title: 'Type a name'}, 'Only you see this.'), email = emailField();
   const weekly = h('input', {type: 'checkbox', name: 'weekly'}), bot = guard(), read = (label, href) => h('a', {href, target: '_blank'}, label, h('span', {class: 'hide'}, ' (opens in a new tab)'));
   put(site.main, h('div', {class: 'auth'},
     h('div', {class: 'col g20'},
       h('div', {class: 'col g8'}, h1('Create your account'), h('p', {class: 'mut'}, 'Have one already? ', h('a', {href: '/login'}, 'Log in'))),
       waitingItem('Added to your watchlist when you finish'),
       form('Create account', async () => {
-        const address = email.input.value.trim();
-        await account.register(name.input.value.trim(), address, pass.input.value, weekly.checked, await bot.token());
-        checkEmail(address, 'confirm');
-      }, name.box, email.box, pass.box, h('div', {class: 'col g8'}, h('p', {class: 'mut sm'}, 'We email you when something you watch drops in price or comes back in stock. You can change that or unsubscribe at any time.'),
+        const address = email.input.value.trim(), send = pass => account.register(name.input.value.trim(), address, weekly.checked, pass);
+        await send(await bot.token());
+        checkEmail(address, 'confirm', send);
+      }, name.box, email.box, h('p', {class: 'mut sm'}, 'You don’t need a password. We’ll email you a link each time you log in. If you’d rather have one, add it later in Settings.'), h('div', {class: 'col g8'}, h('p', {class: 'mut sm'}, 'We email you when something you watch drops in price or comes back in stock. You can change that or unsubscribe at any time.'),
         h('label', {class: 'ck'}, weekly, 'Also send me a weekly summary of my watchlist')),
       h('p', {class: 'mut sm'}, 'By creating an account you agree to the ', read('terms', '/terms'), ' and confirm you’re 16 or older. The ', read('privacy policy', '/privacy'), ' says what we keep.'), bot.box)),
     why('What your free account does', [['Watch any product', 'See every price you care about in one list.'], ['Name your price', 'Set a target and we’ll email you when a shop reaches it.'], ['Use it anywhere', 'Your list is the same on your phone and computer.']])));
 }
 
 // The same message whether or not the address has an account, so nobody can use it to find out who does.
-function checkEmail(address, kind) {
+// `send` sends the same email again.
+const SENT = {confirm: to => ['We sent a link to ', to, '. Open it to finish creating your account.'], login: to => ['If ', to, ' has an account, a login link is on its way.'], reset: to => ['If ', to, ' has an account, a reset link is on its way.']};
+const MORE = {confirm: () => ' If you already have an account, the link logs you in.', login: () => [' New here? ', h('a', {href: '/register'}, 'Create a free account'), '.']};
+function checkEmail(address, kind, send) {
   const again = h('button', {class: 'b q full', type: 'button'}), note = h('p', {class: 'mut sm', role: 'status'}), bot = guard();
   let left = 0;
   const wait = () => {
@@ -76,34 +90,31 @@ function checkEmail(address, kind) {
   };
   again.addEventListener('click', async () => {
     again.disabled = true;
-    try { await (kind === 'confirm' ? account.sendConfirmation : account.sendReset)(address, await bot.token()); note.textContent = 'Sent. It can take a minute to arrive.'; wait(); } catch (e) { note.textContent = account.explain(e); again.disabled = false; }
+    try { await send(await bot.token()); note.textContent = 'Sent. It can take a minute to arrive.'; wait(); } catch (e) { note.textContent = account.explain(e); again.disabled = false; }
   });
   title('Check your email');
   const head = h1('Check your email');
-  narrow(head, h('p', null, kind === 'confirm' ? ['We sent a link to ', h('strong', null, address), '. Open it to finish creating your account.'] : ['If ', h('strong', null, address), ' has an account, a reset link is on its way.']),
+  narrow(head, h('p', null, SENT[kind](h('strong', null, address))),
     h('div', {class: 'note waits'}, h('span', {class: 'post'}, letter()), h('div', null, h('strong', null, 'Waiting for you to open the link', h('span', {class: 'dots', 'aria-hidden': 'true'}, h('i'), h('i'), h('i'))),
-      h('p', {class: 'mut sm'}, 'Open it in this browser and this page moves on by itself.'))),
-    h('p', {class: 'mut'}, 'The link works once and expires in 30 minutes. If you can’t see it, check your spam folder.', kind === 'confirm' && ' If you already have an account, log in instead.'),
+      h('p', {class: 'mut sm'}, 'Open it in this browser and this page moves on by itself.', kind !== 'reset' && ' On another device, it logs in that device instead.'))),
+    h('p', {class: 'mut'}, 'The link works once and expires in 30 minutes. If you can’t see it, check your spam folder.', MORE[kind]?.()),
     bot.box, again, note, h('p', null, h('a', {class: 'see', href: '/login'}, 'Back to log in')));
   wait();
   scrollTo(0, 0);
   head.focus({preventScroll: true});
-}
-async function sendAgain(address, bot) {
-  try { await account.sendConfirmation(address, await bot.token()); checkEmail(address, 'confirm'); } catch (e) { site.toast(account.explain(e)); }
 }
 
 export function reset() {
   title('Reset your password');
   const email = emailField(), bot = guard();
   narrow(h('div', {class: 'col g8'}, h1('Reset your password'), h('p', {class: 'mut'}, 'We’ll email you a link to choose a new one.')),
-    form('Send the link', async () => { const address = email.input.value.trim(); await account.sendReset(address, await bot.token()); checkEmail(address, 'reset'); }, email.box, bot.box),
+    form('Send the link', async () => { const address = email.input.value.trim(), send = pass => account.sendReset(address, pass); await send(await bot.token()); checkEmail(address, 'reset', send); }, email.box, bot.box),
     h('p', null, h('a', {class: 'see', href: '/login'}, 'Back to log in')));
 }
 
 const badLink = () => { narrow(h1('This link doesn’t work'), h('p', {class: 'mut'}, 'It may be incomplete. Open the newest email from us and tap its button again.'), h('p', null, h('a', {class: 'see', href: '/login'}, 'Go to log in'))); };
 const expiredLink = () => narrow(h1('This link has expired or was already used'),
-  h('p', null, h('strong', null, 'Confirming your email? '), h('a', {href: '/login'}, 'Log in'), '. If you still need to confirm, we’ll offer to send a new link.'),
+  h('p', null, h('strong', null, 'Logging in, or confirming your email? '), h('a', {href: '/login'}, 'Get a new link'), '.'),
   h('p', null, h('strong', null, 'Forgotten your password? '), h('a', {href: '/reset'}, 'Get a new reset link'), '.'),
   h('p', null, h('strong', null, 'Changing your email? '), h('a', {href: '/settings'}, 'Start again in Settings'), '.'));
 const halfDone = head => narrow(head, h('p', {class: 'mut'}, 'Now open the email we sent to your other address and confirm it there too.'));
@@ -127,23 +138,27 @@ export function newPassword(params) {
   }, pass.box));
 }
 export function confirm(params) {
-  title('Confirm your email');
-  const type = params.get('type'), token = params.get('token_hash'), change = type === 'email_change', link = account.finishedLink(change ? 'email_change' : 'email');
+  const type = params.get('type'), token = params.get('token_hash'), change = type === 'email_change', login = type === 'login', link = account.finishedLink(change || login ? type : 'email');
+  const toDelete = params.get('go') === 'delete', keep = keepBox(); // they asked for the link to delete their account
+  title(login ? 'Log in' : 'Confirm your email');
   if (type === 'expired') return expiredLink();
   if (type === 'half') return halfDone(h1('One more to go'));
   if (!token && !link) return badLink();
-  narrow(h('div', {class: 'col g8'}, h1(change ? 'Confirm your new email' : 'Confirm your email'), h('p', {class: 'mut'}, change ? 'Your email changes once both addresses are confirmed.' : 'One tap and your account is ready.'), link && forWhom(link)),
-    form('Confirm', async () => {
+  narrow(h('div', {class: 'col g8'}, h1(change ? 'Confirm your new email' : login ? 'Log in to PokePrice' : 'Confirm your email'),
+      h('p', {class: 'mut'}, change ? 'Your email changes once both addresses are confirmed.' : toDelete ? 'Next, you can delete your account.' : login ? 'One tap and you’re in.' : 'One tap and your account is ready.'), link && forWhom(link)),
+    form(login ? 'Log in' : 'Confirm', async () => {
       let done;
-      try { done = await account.useLink(change ? 'email_change' : 'email', token); } catch (e) {
-        throw e.code === 'otp_expired' ? stop('That link has expired or was already used. ', h('a', {href: change ? '/settings' : '/login'}, change ? 'Open settings to try again' : 'Log in to get a new one')) : e;
+      try { done = await account.useLink(change || login ? type : 'email', token, !login || keep.checked); } catch (e) {
+        const again = change || toDelete || account.user;
+        throw e.code === 'otp_expired' ? stop('That link has expired or was already used. ', h('a', {href: again ? '/settings' : '/login'}, again ? 'Open settings' : 'Get a new one')) : e;
       }
+      if (toDelete) return site.go('/settings?go=delete', true);
       if (!change) return site.arrive();
       const head = h1(done.session ? 'Your email is changed' : 'One more to go');
       if (!done.session) halfDone(head);
       else narrow(head, h('p', {class: 'mut'}, 'Log in with ', h('strong', null, done.user.email), ' from now on.'), h('div', null, h('a', {class: 'b', href: '/settings'}, 'Open settings')));
       head.focus({preventScroll: true});
-    }));
+    }, login && keepLine(keep)));
 }
 
 // ---------- the watchlist's numbers ----------
@@ -294,7 +309,7 @@ export function settings(params) {
   const go = (label, fn, cls = 'b q') => h('button', {class: cls, type: 'button', onclick: fn}, label);
   const part = params?.get('go');
   put(site.main, h1('Settings'),
-    h('div', {class: 'set'}, menu(['security', 'data'].includes(part) ? part : 'profile'), h('div', {class: 'col g24'},
+    h('div', {class: 'set'}, menu(part === 'delete' ? 'data' : ['security', 'data'].includes(part) ? part : 'profile'), h('div', {class: 'col g24'},
       h('section', {class: 'panel col g20'}, h('h2', null, 'Profile'),
         form('Save name', async () => { await account.setName(name.input.value.trim()); site.header(); site.toast('Name saved.'); }, name.box)),
       h('section', {class: 'panel', id: 'security'}, h('h2', {tabindex: -1}, 'Security'), h('ul', {class: 'lines'},
@@ -307,30 +322,50 @@ export function settings(params) {
             settings();
             site.toast('Sent. Open the link in both emails to finish.');
           }, email.box), go('Cancel', () => site.closeAsk(), 'b q full')))),
-        line('Password', 'Changing it logs you out on your other devices.', go('Change', changePassword)),
+        line('Password', 'You don’t need one, because you can always log in with an emailed link. Changing it logs you out on your other devices.', go('Set or change', () => changePassword())),
         line('Other devices', 'Log out everywhere except here.', go('Log them out', async () => { try { await account.logOutOthers(); site.toast('Your other devices are logged out.'); } catch (e) { site.toast(account.explain(e)); } })))),
       h('section', {class: 'panel', id: 'data'}, h('h2', {tabindex: -1}, 'Your data'), h('ul', {class: 'lines'},
         line('Download your watchlist', 'A CSV file with every item, shop, alert and date added.', go('Download', download)),
-        line('Delete account', 'Removes your watchlist and login for good. You confirm with your password.', go('Delete account', remove, 'b q danger')))),
+        line('Delete account', 'Removes your watchlist and login for good. We check it’s you first.', go('Delete account', () => remove(), 'b q danger')))),
       h('div', null, go('Log out', async () => { try { await account.logOut(); } catch (e) { site.toast(account.explain(e)); } })))));
+  if (part === 'delete') remove(); // from the emailed link
 }
-function changePassword() {
-  const old = password('Current password', true), next = password('New password', false, LONG), bot = guard();
+// Both of these check who's asking: with a link we email them, or their password if they have one. Someone who opened a link here
+// a moment ago has already shown it. `byEmail` says which way to offer first.
+const close = label => h('button', {class: 'b q full', type: 'button', onclick: () => site.closeAsk()}, label);
+const other = (label, fn) => h('button', {class: 'b q full bare', type: 'button', onclick: () => { site.closeAsk(); fn(); }}, label);
+function linkSent(then) {
+  site.closeAsk();
+  site.ask('Check your email', h('p', null, 'We sent a link to ', h('strong', null, account.user.email), `. ${then}`),
+    h('p', {class: 'mut'}, 'It works once and expires in 30 minutes. If you can’t see it, check your spam folder.'), close('Close'));
+}
+function changePassword(byEmail = !account.usedPassword()) {
+  const old = password('Current password', true), next = password('New password', false, LONG), bot = guard(), fresh = account.fresh();
   const user = h('input', {type: 'text', autocomplete: 'username', value: account.user.email, hidden: true}); // tells password managers whose password this is
-  site.ask('Change your password', form('Save password', async () => {
-    try { await account.changePassword(next.input.value, old.input.value, await bot.token()); } catch (e) { throw e.code === 'invalid_credentials' ? stop('Your current password isn’t right.') : e; }
+  if (byEmail && !fresh) return site.ask('Set or change your password', h('p', {class: 'mut'}, 'We’ll email you a link to choose one.'),
+    form('Email me a link', async () => { await account.sendReset(account.user.email, await bot.token()); linkSent('Open it to choose your password.'); }, bot.box),
+    other('Use my current password instead', () => changePassword(false)), close('Cancel'));
+  site.ask(fresh ? 'Choose a password' : 'Change your password', form('Save password', async () => {
+    if (fresh) await account.setPassword(next.input.value);
+    else try { await account.changePassword(next.input.value, old.input.value, await bot.token()); } catch (e) { throw e.code === 'invalid_credentials' ? stop('Your current password isn’t right.') : e; }
     site.closeAsk();
-    site.toast('Password changed. Your other devices are logged out.');
-  }, user, old.box, next.box, bot.box), h('button', {class: 'b q full', type: 'button', onclick: () => site.closeAsk()}, 'Cancel'));
+    site.toast('Password saved. Your other devices are logged out.');
+  }, user, !fresh && old.box, next.box, bot.box), !fresh && other('Email me a link instead', () => changePassword(true)), close('Cancel'));
 }
-function remove() {
-  const pass = password('Password', true), bot = guard();
-  site.ask('Delete your account?', h('p', {class: 'mut'}, 'This removes your login and everything on your watchlist. It can’t be undone.'), form('Delete my account', async () => {
-    try { await account.deleteAccount(pass.input.value, await bot.token()); } catch (e) { throw e.code === 'invalid_credentials' ? stop('That password isn’t right.') : e; }
+function remove(byEmail = !account.usedPassword()) {
+  const pass = password('Password', true), bot = guard(), fresh = account.fresh();
+  const ask = (...parts) => site.ask('Delete your account?', h('p', {class: 'mut'}, 'This removes your login and everything on your watchlist. It can’t be undone.'), ...parts, close('Keep my account'));
+  if (byEmail && !fresh) return ask(h('p', {class: 'mut'}, 'To check it’s you, we’ll email you a link that brings you back here.'),
+    form('Email me a link', async () => { await account.sendLogin(account.user.email, await bot.token(), '?go=delete'); linkSent('Open it to finish deleting your account.'); }, bot.box),
+    other('Use my password instead', () => remove(false)));
+  ask(form('Delete my account', async () => {
+    try { await account.deleteAccount(fresh ? '' : pass.input.value, fresh ? undefined : await bot.token()); } catch (e) {
+      throw e.code === 'invalid_credentials' ? stop('That password isn’t right.') : e.code === 'PT403' ? stop('It’s been a while since you opened that link. ', h('button', {class: 'link', type: 'button', onclick: () => { site.closeAsk(); remove(true); }}, 'Get a new one')) : e;
+    }
     site.closeAsk();
     site.go('/');
     site.toast('Your account is deleted.');
-  }, pass.box, bot.box), h('button', {class: 'b q full', type: 'button', onclick: () => site.closeAsk()}, 'Keep my account'));
+  }, !fresh && pass.box, bot.box), !fresh && other('Email me a link instead', () => remove(true)));
 }
 async function download() {
   await site.load();

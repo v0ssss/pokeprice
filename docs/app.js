@@ -446,7 +446,8 @@ function modern(hash) {
 function route() {
   const {pathname, search, hash} = location, old = hash.startsWith('#/') || pathname === '/' && hash.includes('=');
   if (old) { // for a login from an email, this also takes it out of the address bar straight away
-    history.replaceState(null, '', !hash.startsWith('#/') && account.on && account.openLink(hash) || modern(hash));
+    const to = !hash.startsWith('#/') && account.on && account.openLink(hash) || modern(hash);
+    history.replaceState(null, '', to + (to.startsWith('/confirm#') && search === '?go=delete' ? '&go=delete' : '')); // see remove() in account-pages.js
     return route();
   }
   const [first = 'home', name = '', ...more] = pathname.split('/').filter(Boolean), params = new URLSearchParams(HIDDEN.includes(first) ? hash.slice(1) : search);

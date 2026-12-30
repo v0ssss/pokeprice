@@ -54,6 +54,7 @@ function connect() {
 function changed(next) {
   const before = user?.id;
   user = next;
+  if (!next) linkAt = 0;
   if (before === next?.id) { if (next && state !== 'ready' && state !== 'loading') refresh(); return; }
   watches = [];
   settings = null;
@@ -77,26 +78,26 @@ async function ask(call) {
 }
 const home = () => location.origin + '/'; // the only address Supabase may send people back to
 
-// `captchaToken` is the pass from guard.js. Everything that takes a password or sends an email to a stranger needs one.
+// `captchaToken` is the pass from guard.js. Everything that takes a password or sends an email to someone who isn't logged in needs one.
 export function logIn(email, password, keep, captchaToken) {
   stay = keep;
   return ask(c => c.auth.signInWithPassword({email, password, options: {captchaToken}}));
 }
-export function register(name, email, password, weekly, captchaToken) {
-  stay = true;
-  return ask(c => c.auth.signUp({email, password, options: {data: {display_name: name, ...(weekly ? {weekly: true} : {})}, emailRedirectTo: home(), captchaToken}}));
-}
-export const sendConfirmation = (email, captchaToken) => ask(c => c.auth.resend({type: 'signup', email, options: {emailRedirectTo: home(), captchaToken}}));
+// Emails a link that logs them in. It never makes an account, and it's silent when there isn't one, because the page mustn't say who has one.
+export const sendLogin = (email, captchaToken, next = '') => ask(c => c.auth.signInWithOtp({email, options: {shouldCreateUser: false, emailRedirectTo: home() + next, captchaToken}})).catch(e => { if (e.code !== 'otp_disabled') throw e; });
+// Emails a link that makes the account. Don't ask for a password here: it can only be trusted once the address is confirmed, so it's added later in Settings.
+export const register = (name, email, weekly, captchaToken) => ask(c => c.auth.signInWithOtp({email, options: {data: {display_name: name, ...(weekly ? {weekly: true} : {})}, emailRedirectTo: home(), captchaToken}}));
 export const sendReset = (email, captchaToken) => ask(c => c.auth.resetPasswordForEmail(email, {redirectTo: home(), captchaToken}));
 // Links in our own emails carry a code (token_hash). Supabase's standard emails, used until we have an email service, check the link
 // first and then open the site with a finished login, a message or an error in the address. openLink reads that and says which page to show.
 let finished = null; // that login. Nobody is logged in with it until they press the button
+const claims = token => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))));
 export function openLink(hash) {
   const p = new URLSearchParams(hash.slice(1)), access_token = p.get('access_token'), refresh_token = p.get('refresh_token');
   if (access_token && refresh_token) {
-    const type = ['recovery', 'email_change'].includes(p.get('type')) ? p.get('type') : 'email';
+    const sent = p.get('type'), type = ['recovery', 'email_change'].includes(sent) ? sent : sent === 'magiclink' ? 'login' : 'email';
     let email = '';
-    try { email = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(access_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)))).email; } catch { /* the button will say it doesn't work */ }
+    try { email = claims(access_token).email; } catch { /* the button will say it doesn't work */ }
     finished = {type, email: String(email || ''), access_token, refresh_token};
     return type === 'recovery' ? '/new-password' : `/confirm#type=${type}`;
   }
@@ -104,16 +105,25 @@ export function openLink(hash) {
   return p.has('message') ? '/confirm#type=half' : null; // a new email address, confirmed from one of the two so far
 }
 export const finishedLink = type => finished?.type === type ? finished : null;
-export async function useLink(type, token_hash) {
-  stay = true;
-  if (token_hash) return ask(c => c.auth.verifyOtp({type, token_hash}));
+export async function useLink(type, token_hash, keep = true) {
+  stay = keep;
+  const done = await (token_hash ? ask(c => c.auth.verifyOtp({type: type === 'login' ? 'email' : type, token_hash})) : useFinished());
+  if (done.session) linkAt = Date.now(); // a new email address needs two links, and the first one logs nobody in
+  return done;
+}
+async function useFinished() {
   const {access_token, refresh_token} = finished;
   let done;
   try { done = await ask(c => c.auth.setSession({access_token, refresh_token})); } catch (e) { throw offline(e) ? e : Object.assign(new Error('The link is no good'), {code: 'otp_expired'}); }
   finished = null;
   return done;
 }
-export const setPassword = password => ask(c => c.auth.updateUser({password})); // straight after a reset link
+// Someone who opened a link from their email here a moment ago has just shown the account is theirs. The database allows 5 minutes.
+let linkAt = 0;
+export const fresh = () => Date.now() - linkAt < 4 * 60e3;
+// Did they log in here with a password? If not, they may not have one, so offer them the emailed link first.
+export const usedPassword = () => { try { return claims(JSON.parse(storage.getItem(SAVED)).access_token).amr.some(a => a.method === 'password'); } catch { return false; } };
+export const setPassword = password => ask(c => c.auth.updateUser({password})); // straight after an emailed link
 export async function changePassword(password, current_password, captchaToken) {
   // The database doesn't check the current password of someone who came in through an emailed link, so log in with it first.
   await ask(c => c.auth.signInWithPassword({email: user.email, password: current_password, options: {captchaToken}}));
@@ -124,8 +134,8 @@ export const setName = display_name => ask(c => c.auth.updateUser({data: {displa
 export const setEmail = email => ask(c => c.auth.updateUser({email}, {emailRedirectTo: home()})).then(saved);
 export const logOut = () => ask(c => c.auth.signOut({scope: 'local'}));
 export const logOutOthers = () => ask(c => c.auth.signOut({scope: 'others'}));
-export async function deleteAccount(password, captchaToken) {
-  await ask(c => c.auth.signInWithPassword({email: user.email, password, options: {captchaToken}})); // the database checks that this just happened
+export async function deleteAccount(password, captchaToken) { // no password: straight after an emailed link
+  if (password) await ask(c => c.auth.signInWithPassword({email: user.email, password, options: {captchaToken}})); // the database checks that this, or an emailed link, just happened
   await ask(c => c.rpc('delete_my_account'));
   await logOut().catch(() => changed(null)); // the login is already gone, so only this browser needs clearing
 }
@@ -208,12 +218,12 @@ export const waiting = {
 const WORDS = {
   invalid_credentials: 'That email and password don’t match. Check both, or reset your password.',
   signup_disabled: 'New accounts aren’t open yet. You can still search and compare prices without one.',
+  otp_disabled: 'New accounts aren’t open yet. You can still search and compare prices without one.',
   weak_password: `Choose a longer password, at least ${MIN_PASSWORD} characters.`,
   same_password: 'That’s already your password. Choose a different one.',
   otp_expired: 'That link has expired or was already used.',
   email_exists: 'That email can’t be used. Try a different one.',
   email_address_invalid: 'That email address doesn’t look right.',
-  user_already_exists: 'That email can’t be used. Try a different one.',
   captcha_failed: 'We couldn’t check that you’re not a bot. Try again.',
   bot_check: 'The check that keeps bots out didn’t finish. Pause any ad blocker for this page, then try again.',
   23505: 'That’s already on your watchlist.',
