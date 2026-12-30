@@ -22,7 +22,7 @@ writeFileSync(FILE, JSON.stringify(world));
 let now = Date.now();
 if (what === 'summary') while (sydney(now).day !== 'Sun' || sydney(now).hour !== 7) now += 3600e3;
 data = {...data, checked: now / 1000, stores: Object.fromEntries(Object.entries(data.stores).map(([k, s]) => [k, {...s, ok: true, last_ok: now / 1000}])),
-  items: data.items.map(i => ({...i, price: Math.round(i.price * world.times * 100) / 100, status: world.stock || i.status}))};
+  items: data.items.filter(i => i.price).map(i => ({...i, price: Math.round(i.price * world.times * 100) / 100, status: world.stock || i.status}))};
 if (what === 'summary') {
   const start = new Date(Date.now() - 10 * 864e5).toISOString().slice(0, 10);
   past = {};

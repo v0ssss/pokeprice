@@ -21,7 +21,7 @@ export const words = s => (norm(s).match(/[a-z0-9]+/g) || []).map(single);
 const hasWords = (i, list) => list.every(w => i.text.includes(' ' + w));
 
 // ---------- one entry per product, with every shop's listing inside ----------
-const tidy = t => t.replace(/^\s*(?:pok[eé]mon)?[\s:–—-]*(?:tcg|trading card game)?[\s:–—-]*/i, '').trim() || t;
+const tidy = t => t.replace(/^\s*(?:pok[eé]mon)?[\s:–—-]*(?:tcg|trading card game)?[\s:–—-]*/i, '').replace(/(?:\s*[([](?:new|fs|mi|sealed|unopened)[)\]])+$/i, '').trim() || t;
 export const shops = items => new Set(items.map(i => i.store)).size;
 
 export function group(data) {
@@ -34,6 +34,7 @@ export function group(data) {
   for (const i of data.items) {
     if (!i.kind) continue;
     i.text = ' ' + norm([i.title, i.name, i.set, i.type, i.lang].filter(Boolean).join(' ')).replace(/[^a-z0-9]+/g, ' ');
+    i.price ??= Infinity; // sold out, and its last price can't be right. This way it sorts last and never fits under a highest price
     i.changed = i.since > first[i.store] ? i.since : 0;
     const key = i.key || i.url;
     if (!groups.has(key)) groups.set(key, {key, items: []});
@@ -83,8 +84,9 @@ export function search(groups, f, sets = []) {
     found.push({g, best: fits[0], n: shops(fits), changed: Math.max(...fits.map(i => i.status === 'sold' ? 0 : i.changed))});
   }
   const most = (a, b) => b.g.total - a.g.total || b.n - a.n || newest(a.g.set) - newest(b.g.set) || a.best.price - b.best.price;
+  const dear = x => x.best.price < Infinity ? x.best.price : 0;
   return found.sort({shops: most, new: (a, b) => b.changed - a.changed || most(a, b),
-    low: (a, b) => a.best.price - b.best.price || most(a, b), high: (a, b) => b.best.price - a.best.price || most(a, b)}[f.sort]);
+    low: (a, b) => a.best.price - b.best.price || most(a, b), high: (a, b) => dear(b) - dear(a) || most(a, b)}[f.sort]);
 }
 
 // ---------- price history: [date, cheapest in-stock price], added only when the price changes ----------

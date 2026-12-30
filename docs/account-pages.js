@@ -1,6 +1,6 @@
 // Log in, Create account, Reset, Dashboard, Watchlist and Settings.
 import * as account from './account.js';
-import {h, put, svg, tick, cross, letter, money, plural, picture, productLink, shopLink, status} from './ui.js';
+import {h, put, svg, tick, cross, letter, money, amount, plural, picture, productLink, shopLink, status} from './ui.js';
 import {inStock, weekChange, line, readFilters, search, STOCK} from './data.js';
 import {form, field, stop} from './forms.js';
 import {edit, menu, recent, says} from './alert-pages.js';
@@ -210,7 +210,7 @@ export function watchlist() {
           h('thead', {role: 'rowgroup'}, h('tr', {role: 'row'}, ['Item', 'Now', 'Last week', 'Change', '30 days', 'Target', 'Added'].map((t, n) => h('th', {scope: 'col', role: 'columnheader', class: n && n < 4 || n === 5 ? 'r' : n === 4 ? 'c30' : null}, t)), h('th', {scope: 'col', role: 'columnheader'}, h('span', {class: 'hide'}, 'Remove')))),
           h('tbody', {role: 'rowgroup'}, shown.map(i => h('tr', {role: 'row'},
             h('th', {scope: 'row', role: 'rowheader'}, h('div', {class: 'who'}, i.g && picture(i.g, 's'), h('div', null, i.g ? h('a', {class: 'nm', href: productLink(i.g)}, h('span', {class: 'ttl'}, i.g.name)) : h('span', {class: 'ttl'}, i.w.label), h('div', {class: 'mut sm'}, where(i))))),
-            cell('Now', i.best && h('strong', {class: 'num' + (i.now ? '' : ' mut')}, money(i.best.price)), 'r'),
+            cell('Now', i.best && h('strong', {class: 'num' + (i.now ? '' : ' mut')}, amount(i.best.price)), 'r'),
             cell('Last week', i.change && h('span', {class: 'mut num'}, money(i.change.was)), 'r'),
             cell('Change', moved(i.change), 'r'),
             cell('30 days', spark(i), 'c30'),
@@ -248,7 +248,7 @@ export function dashboard() {
       h('p', {class: 'mut'}, `${plural(list.length, 'item')}. `, cost(list), Math.abs(saved) >= .01 && [' ', h('span', {class: saved < 0 ? 'dn' : 'up'}, `${saved < 0 ? '▼' : '▲'} ${money(Math.abs(saved))}`), ' since last week.']),
       h('ul', {class: 'lines'}, [...list].sort((a, b) => b.hit - a.hit || pct(a) - pct(b)).slice(0, 8).map(i => h('li', null, i.g && picture(i.g, 's'),
         h('div', {class: 'grow'}, i.g ? h('a', {class: 'nm', href: productLink(i.g)}, h('span', {class: 'ttl'}, i.g.name)) : h('span', {class: 'ttl'}, i.w.label), h('div', {class: 'mut sm'}, where(i))),
-        spark(i), i.best && h('div', {class: 'rt'}, h('strong', {class: 'num' + (i.now ? '' : ' mut')}, money(i.best.price)), h('div', null, moved(i.change)))))),
+        spark(i), i.best && h('div', {class: 'rt'}, h('strong', {class: 'num' + (i.now ? '' : ' mut')}, amount(i.best.price)), h('div', null, moved(i.change)))))),
       list.length > 8 && h('p', null, h('a', {class: 'see', href: '#/watchlist'}, `See all ${list.length}`))), news5));
 }
 
@@ -307,7 +307,7 @@ async function download() {
   const all = new Map(items().map(i => [i.w.id, i])), at = location.origin + location.pathname;
   const rows = account.watches.map(w => {
     const i = all.get(w.id), b = i?.best;
-    return [w.kind === 'search' ? 'Search' : 'Product', w.label, b && b.price.toFixed(2), b && b.store, b && STOCK[b.status], w.target && Number(w.target).toFixed(2), says(w), new Date(w.created_at).toLocaleDateString('en-AU'),
+    return [w.kind === 'search' ? 'Search' : 'Product', w.label, b && (b.price < Infinity ? b.price.toFixed(2) : ''), b && b.store, b && STOCK[b.status], w.target && Number(w.target).toFixed(2), says(w), new Date(w.created_at).toLocaleDateString('en-AU'),
       at + (w.kind === 'search' ? '#/browse?' + w.term : productLink({key: w.term}))];
   });
   const csv = [['Kind', 'Name', 'Best price', 'Shop', 'Stock', 'Target', 'Email me when', 'Added', 'Link'], ...rows].map(r => r.map(safe).join(',')).join('\r\n');

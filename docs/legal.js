@@ -3,7 +3,7 @@
 import * as config from './config.js';
 import {h, put} from './ui.js';
 
-const UPDATED = '29 December 2026';
+const UPDATED = '30 December 2026';
 const main = document.getElementById('main');
 const draft = !config.CONTACT || !config.RUN_BY;
 const contact = () => config.CONTACT ? h('a', {href: 'mailto:' + config.CONTACT}, config.CONTACT) : '[contact address to come]';
@@ -51,7 +51,8 @@ export function privacy() {
 export function terms() {
   page('Terms of use',
     part('What PokePrice does', p('PokePrice lists prices and stock for sealed Pokémon TCG products from Australian shops, so you can compare them. We don’t sell anything. When you buy, you buy from the shop, and its terms, delivery and refunds apply.')),
-    part('Prices and stock can be wrong', p('A computer reads the shops’ websites, about every half hour at best. Prices and stock can change between checks, and products can be matched to the wrong listing. Prices don’t include postage. Check the shop’s own page before you pay.')),
+    part('Prices and stock can be wrong', p('A computer reads the shops’ websites, about every half hour at best. Prices and stock can change between checks, and products can be matched to the wrong listing. Prices don’t include postage. Check the shop’s own page before you pay.'),
+      p('We try to leave out loose cards, empty boxes, and stock a shop says is opened or damaged. When a sold-out item’s last price can’t be right, we show “No price”. A computer does this too, so it can miss things or leave out something it shouldn’t.')),
     part('Alerts', p('Alerts rely on those checks and on email. They can arrive late, or not at all, so don’t rely on them for something you can’t afford to miss.')),
     part('Your account',
       list('You need to be 16 or older.', 'Use an email address that belongs to you, and keep your password to yourself.', 'You can delete your account at any time in Settings.', 'We can limit or close an account that’s used to harm the site or other people. If we do, we’ll email you.')),

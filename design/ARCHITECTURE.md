@@ -3,13 +3,14 @@
 ## Current code
 
 - `stores.json`: 119 shops, each with an `id` that never changes. Shopify, WooCommerce, and some big retailers' category pages. Product feeds work too, but no shop uses one yet.
-- `catalog.py`: works out set, type, language and a product `key` from each title, so shops can be matched. `norm()` is copied in `docs/index.html`; keep the two the same.
+- `catalog.py`: works out set, type, language and a product `key` from each title, so shops can be matched. `norm()` is copied in `docs/data.js`; keep the two the same. `how_many()` tells several sold together from a number that counts what's in the box, and `LEFTOVER` lists what isn't new and sealed.
+- `corrections.json`: the owner's corrections, applied by `classify()`. The README explains it.
 - `check.py`: reads shops that are due, compares with the last result, writes `data.json` and `history.json`.
 - `.github/workflows/check.yml`: each run starts the next about 15 minutes later. It calls `prices.yml`, where one job reads the shops with no right to change this repository, and another saves the prices. Each shop is read about every 30 minutes, very large ones about every 90. It runs on `main`.
 - `docs/index.html`: the whole site. It reads both files from the `data` branch through `raw.githubusercontent.com`, so a local preview shows live prices.
 - `docs/data.json` and `docs/history.json` exist only while a check runs. Don't commit them: everything in `docs/` is published.
 
-Pushing changes to `check.py`, `catalog.py` or `stores.json` on `main` starts a check. Avoid touching them in phase 1.
+Pushing changes to `check.py`, `catalog.py`, `corrections.json` or `stores.json` on `main` starts a check. Avoid touching them in phase 1.
 
 ## Real data, 28 December 2026
 
@@ -27,9 +28,10 @@ One listing in `data.json`:
 - `status`: `in`, `listed` (check with shop), `preorder`, `sold`. The prototype uses `in`, `chk`, `pre`, `out`.
 - `kind`: `sealed` or `accessory`.
 - `since`: when the status last changed. 0 means unknown.
+- `price`: `null` on a sold-out listing whose last price can't be right. `believable()` in `check.py` has the rules. `group()` in `docs/data.js` turns it into `Infinity`, so it sorts last, and the site shows "No price".
 - Top level also has `checked` (seconds), `sets` (newest first), `stores` (each shop's health).
 
-`history.json` maps a product key to `[date, cheapest in-stock price]`, added only when the price changes, up to 90 entries.
+`history.json` maps a product key to `[date, cheapest in-stock price]`, added only when the price changes, up to 90 entries. When better matching moves a listing to another product, its price comes out of the old product's history.
 
 **Things the design's sample data hides:**
 - 2,254 listings have no `key`. Group those by `url`.
