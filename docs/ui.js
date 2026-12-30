@@ -35,7 +35,7 @@ export function ago(seconds) {
   const m = Math.max(0, Math.round((Date.now() / 1000 - seconds) / 60));
   return m < 1 ? 'just now' : m < 60 ? plural(m, 'minute') + ' ago' : m < 1440 ? plural(Math.floor(m / 60), 'hour') + ' ago' : plural(Math.floor(m / 1440), 'day') + ' ago';
 }
-export const productLink = g => '#/product?' + new URLSearchParams({id: g.key});
+export const productLink = g => g.slug ? '/product/' + g.slug : '/product?' + new URLSearchParams({id: g.key}); // the second is for when split.mjs hasn't named it
 export const status = s => h('span', {class: 'st s-' + s}, STOCK[s]);
 
 const SHAPE = {'Elite Trainer Box': 'etb', 'Pokémon Center ETB': 'etb', 'Booster Pack': 'pack', 'Sleeved Pack': 'pack', 'Booster Bundle': 'pack', 'Blister': 'pack', 'Tin': 'tin', 'Mini Tin': 'tin'};
@@ -50,7 +50,7 @@ export function picture(g, size = '') {
   box.classList.add('photo');
   const img = h('img', {alt: '', loading: size === 'l' ? null : 'lazy', decoding: 'async'});
   img.onerror = shape;
-  img.src = u.href;
+  img.setAttribute('src', u.href);
   box.append(img);
   return box;
 }

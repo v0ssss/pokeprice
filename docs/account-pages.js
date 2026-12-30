@@ -1,6 +1,6 @@
 // Log in, Create account, Reset, Dashboard, Watchlist and Settings.
 import * as account from './account.js';
-import {h, put, svg, tick, cross, letter, money, amount, plural, picture, productLink, shopLink, status} from './ui.js';
+import {h, put, svg, tick, cross, letter, money, amount, plural, picture, productLink, status} from './ui.js';
 import {inStock, weekChange, line, readFilters, search, STOCK} from './data.js';
 import {form, field, stop} from './forms.js';
 import {edit, menu, recent, says} from './alert-pages.js';
@@ -21,7 +21,7 @@ function password(label, now, hint, side) {
 const LONG = 'At least 12 characters. A few random words work well.';
 
 const waitingItem = text => {
-  const w = account.waiting.get(), g = w && w.kind === 'product' && site.groups.get(w.term);
+  const w = account.waiting.get(), g = w && w.kind === 'product' && site.known(w.term);
   return w && h('div', {class: 'note item-wait'}, g && picture(g, 's'), h('div', null, h('strong', null, w.kind === 'search' ? `Search: ${w.label}` : w.label), h('p', {class: 'mut sm'}, text)));
 };
 const why = (heading, points) => h('aside', {class: 'panel why col g20'}, h('h2', null, heading),
@@ -31,11 +31,11 @@ const narrow = (...parts) => put(site.main, h('div', {class: 'auth one'}, h('div
 // ---------- log in, create account, reset ----------
 export function login({asked} = {}) {
   title('Log in');
-  const email = emailField(), pass = password('Password', true, '', h('a', {class: 'see', href: '#/reset'}, 'Forgot password?')), bot = guard();
+  const email = emailField(), pass = password('Password', true, '', h('a', {class: 'see', href: '/reset'}, 'Forgot password?')), bot = guard();
   const keep = h('input', {type: 'checkbox', checked: true});
   put(site.main, h('div', {class: 'auth'},
     h('div', {class: 'col g20'},
-      h('div', {class: 'col g8'}, h1(asked ? `Log in to see your ${asked}` : 'Log in'), h('p', {class: 'mut'}, 'New here? ', h('a', {href: '#/register'}, 'Create a free account'))),
+      h('div', {class: 'col g8'}, h1(asked ? `Log in to see your ${asked}` : 'Log in'), h('p', {class: 'mut'}, 'New here? ', h('a', {href: '/register'}, 'Create a free account'))),
       waitingItem('Added to your watchlist when you log in'),
       form('Log in', async () => {
         const address = email.input.value.trim();
@@ -53,7 +53,7 @@ export function register() {
   const weekly = h('input', {type: 'checkbox', name: 'weekly'}), bot = guard(), read = (label, href) => h('a', {href, target: '_blank'}, label, h('span', {class: 'hide'}, ' (opens in a new tab)'));
   put(site.main, h('div', {class: 'auth'},
     h('div', {class: 'col g20'},
-      h('div', {class: 'col g8'}, h1('Create your account'), h('p', {class: 'mut'}, 'Have one already? ', h('a', {href: '#/login'}, 'Log in'))),
+      h('div', {class: 'col g8'}, h1('Create your account'), h('p', {class: 'mut'}, 'Have one already? ', h('a', {href: '/login'}, 'Log in'))),
       waitingItem('Added to your watchlist when you finish'),
       form('Create account', async () => {
         const address = email.input.value.trim();
@@ -61,7 +61,7 @@ export function register() {
         checkEmail(address, 'confirm');
       }, name.box, email.box, pass.box, h('div', {class: 'col g8'}, h('p', {class: 'mut sm'}, 'We email you when something you watch drops in price or comes back in stock. You can change that or unsubscribe at any time.'),
         h('label', {class: 'ck'}, weekly, 'Also send me a weekly summary of my watchlist')),
-      h('p', {class: 'mut sm'}, 'By creating an account you agree to the ', read('terms', '#/terms'), ' and confirm you’re 16 or older. The ', read('privacy policy', '#/privacy'), ' says what we keep.'), bot.box)),
+      h('p', {class: 'mut sm'}, 'By creating an account you agree to the ', read('terms', '/terms'), ' and confirm you’re 16 or older. The ', read('privacy policy', '/privacy'), ' says what we keep.'), bot.box)),
     why('What your free account does', [['Watch any product', 'See every price you care about in one list.'], ['Name your price', 'Set a target and we’ll email you when a shop reaches it.'], ['Use it anywhere', 'Your list is the same on your phone and computer.']])));
 }
 
@@ -84,7 +84,7 @@ function checkEmail(address, kind) {
     h('div', {class: 'note waits'}, h('span', {class: 'post'}, letter()), h('div', null, h('strong', null, 'Waiting for you to open the link', h('span', {class: 'dots', 'aria-hidden': 'true'}, h('i'), h('i'), h('i'))),
       h('p', {class: 'mut sm'}, 'Open it in this browser and this page moves on by itself.'))),
     h('p', {class: 'mut'}, 'The link works once and expires in 30 minutes. If you can’t see it, check your spam folder.', kind === 'confirm' && ' If you already have an account, log in instead.'),
-    bot.box, again, note, h('p', null, h('a', {class: 'see', href: '#/login'}, 'Back to log in')));
+    bot.box, again, note, h('p', null, h('a', {class: 'see', href: '/login'}, 'Back to log in')));
   wait();
   scrollTo(0, 0);
   head.focus({preventScroll: true});
@@ -98,14 +98,14 @@ export function reset() {
   const email = emailField(), bot = guard();
   narrow(h('div', {class: 'col g8'}, h1('Reset your password'), h('p', {class: 'mut'}, 'We’ll email you a link to choose a new one.')),
     form('Send the link', async () => { const address = email.input.value.trim(); await account.sendReset(address, await bot.token()); checkEmail(address, 'reset'); }, email.box, bot.box),
-    h('p', null, h('a', {class: 'see', href: '#/login'}, 'Back to log in')));
+    h('p', null, h('a', {class: 'see', href: '/login'}, 'Back to log in')));
 }
 
-const badLink = () => { narrow(h1('This link doesn’t work'), h('p', {class: 'mut'}, 'It may be incomplete. Open the newest email from us and tap its button again.'), h('p', null, h('a', {class: 'see', href: '#/login'}, 'Go to log in'))); };
+const badLink = () => { narrow(h1('This link doesn’t work'), h('p', {class: 'mut'}, 'It may be incomplete. Open the newest email from us and tap its button again.'), h('p', null, h('a', {class: 'see', href: '/login'}, 'Go to log in'))); };
 const expiredLink = () => narrow(h1('This link has expired or was already used'),
-  h('p', null, h('strong', null, 'Confirming your email? '), h('a', {href: '#/login'}, 'Log in'), '. If you still need to confirm, we’ll offer to send a new link.'),
-  h('p', null, h('strong', null, 'Forgotten your password? '), h('a', {href: '#/reset'}, 'Get a new reset link'), '.'),
-  h('p', null, h('strong', null, 'Changing your email? '), h('a', {href: '#/settings'}, 'Start again in Settings'), '.'));
+  h('p', null, h('strong', null, 'Confirming your email? '), h('a', {href: '/login'}, 'Log in'), '. If you still need to confirm, we’ll offer to send a new link.'),
+  h('p', null, h('strong', null, 'Forgotten your password? '), h('a', {href: '/reset'}, 'Get a new reset link'), '.'),
+  h('p', null, h('strong', null, 'Changing your email? '), h('a', {href: '/settings'}, 'Start again in Settings'), '.'));
 const halfDone = head => narrow(head, h('p', {class: 'mut'}, 'Now open the email we sent to your other address and confirm it there too.'));
 // Anyone can send someone a link, so say whose account it opens before they press the button.
 const forWhom = link => h('p', {class: 'mut'}, 'This is for ', h('strong', null, link.email || 'an unknown account'), '. If that isn’t you, close this page.');
@@ -118,7 +118,7 @@ export function newPassword(params) {
   let checked = false;
   narrow(h('div', {class: 'col g8'}, h1('Choose a new password'), link && forWhom(link)), form('Save and log in', async () => {
     if (!checked) {
-      try { await account.useLink('recovery', token); } catch (e) { throw e.code === 'otp_expired' ? stop('That link has expired or was already used. ', h('a', {href: '#/reset'}, 'Get a new one')) : e; }
+      try { await account.useLink('recovery', token); } catch (e) { throw e.code === 'otp_expired' ? stop('That link has expired or was already used. ', h('a', {href: '/reset'}, 'Get a new one')) : e; }
       checked = true;
     }
     await account.setPassword(pass.input.value);
@@ -136,12 +136,12 @@ export function confirm(params) {
     form('Confirm', async () => {
       let done;
       try { done = await account.useLink(change ? 'email_change' : 'email', token); } catch (e) {
-        throw e.code === 'otp_expired' ? stop('That link has expired or was already used. ', h('a', {href: change ? '#/settings' : '#/login'}, change ? 'Open settings to try again' : 'Log in to get a new one')) : e;
+        throw e.code === 'otp_expired' ? stop('That link has expired or was already used. ', h('a', {href: change ? '/settings' : '/login'}, change ? 'Open settings to try again' : 'Log in to get a new one')) : e;
       }
       if (!change) return site.arrive();
       const head = h1(done.session ? 'Your email is changed' : 'One more to go');
       if (!done.session) halfDone(head);
-      else narrow(head, h('p', {class: 'mut'}, 'Log in with ', h('strong', null, done.user.email), ' from now on.'), h('div', null, h('a', {class: 'b', href: '#/settings'}, 'Open settings')));
+      else narrow(head, h('p', {class: 'mut'}, 'Log in with ', h('strong', null, done.user.email), ' from now on.'), h('div', null, h('a', {class: 'b', href: '/settings'}, 'Open settings')));
       head.focus({preventScroll: true});
     }));
 }
@@ -191,7 +191,7 @@ export function watchlist() {
   title('Watchlist');
   const list = items(), searches = account.watches.filter(w => w.kind === 'search');
   if (!list.length && !searches.length) {
-    put(site.main, h('div', {class: 'panel col empty'}, h1('Nothing on your watchlist yet', true), h('p', {class: 'mut'}, 'Watch a product and its price and history show up here.'), h('a', {class: 'b', href: '#/browse'}, 'Browse products')));
+    put(site.main, h('div', {class: 'panel col empty'}, h1('Nothing on your watchlist yet', true), h('p', {class: 'mut'}, 'Watch a product and its price and history show up here.'), h('a', {class: 'b', href: '/browse'}, 'Browse products')));
     return;
   }
   const [, , keep] = TABS.find(t => t[0] === tab), shown = list.filter(keep).sort(SORTS[sort][1]);
@@ -201,7 +201,7 @@ export function watchlist() {
   // each cell carries its own label for phones, where a row becomes a card. Cells with nothing to say are left out there.
   const cell = (label, content, cls = '') => h('td', {role: 'cell', class: `${cls}${content ? '' : ' none'}`}, h('span', {class: 'lab mut sm'}, label), content || h('span', {class: 'mut'}, '–', h('span', {class: 'hide'}, ' not known yet')));
   put(site.main,
-    h('div', {class: 'row sp'}, h('div', null, h1('Watchlist'), list.length > 0 && h('p', {class: 'mut'}, `${plural(list.length, 'item')}. `, cost(list))), h('a', {class: 'b', href: '#/browse'}, 'Add an item')),
+    h('div', {class: 'row sp'}, h('div', null, h1('Watchlist'), list.length > 0 && h('p', {class: 'mut'}, `${plural(list.length, 'item')}. `, cost(list))), h('a', {class: 'b', href: '/browse'}, 'Add an item')),
     list.length > 0 && h('section', {class: 'col g20'},
       h('div', {class: 'row sp'}, h('div', {class: 'row g8', role: 'group', 'aria-label': 'Show'}, TABS.map(([id, name, fits]) => h('button', {class: 'chip', type: 'button', id: 'wl-' + id, 'aria-pressed': String(id === tab), onclick: () => { tab = id; again('wl-' + id); }}, `${name} (${list.filter(fits).length})`))),
         h('label', {class: 'sort'}, h('span', {class: 'mut sm'}, 'Sort'), order)),
@@ -220,7 +220,7 @@ export function watchlist() {
     searches.length > 0 && h('section', {class: 'panel'}, h('h2', null, 'Watched searches'), h('ul', {class: 'lines'}, searches.map(w => {
       const n = search(site.groups, readFilters(new URLSearchParams(w.term)), site.data.sets).length;
       return h('li', null, h('div', {class: 'grow'}, h('h3', null, w.label), h('p', {class: 'mut sm'}, n ? `${plural(n, 'product')} ${n === 1 ? 'matches' : 'match'} now` : 'Nothing matches now')),
-        h('div', {class: 'row'}, h('a', {class: 'b q', href: '#/browse?' + w.term}, 'View results', h('span', {class: 'hide'}, ` for ${w.label}`)), h('button', {class: 'b q ic', type: 'button', 'aria-label': `Remove the search ${w.label}`, onclick: () => site.unwatch(w)}, cross())));
+        h('div', {class: 'row'}, h('a', {class: 'b q', href: '/browse?' + w.term}, 'View results', h('span', {class: 'hide'}, ` for ${w.label}`)), h('button', {class: 'b q ic', type: 'button', 'aria-label': `Remove the search ${w.label}`, onclick: () => site.unwatch(w)}, cross())));
     }))));
 }
 
@@ -231,11 +231,11 @@ export function dashboard() {
   const list = items(), hits = list.filter(i => i.hit).sort((a, b) => a.now.price / a.w.target - b.now.price / b.w.target);
   const mover = list.filter(i => i.change?.percent).sort((a, b) => Math.abs(b.change.percent) - Math.abs(a.change.percent))[0];
   const news = hits.length ? `${plural(hits.length, 'item')} hit your price` : mover ? `${mover.g.name} is ${mover.change.percent < 0 ? 'down' : 'up'} ${Math.abs(mover.change.percent)}% this week` : `Hi, ${account.displayName()}`;
-  const head = h('div', {class: 'row sp'}, h('div', null, h1(news), h('p', {class: 'mut'}, site.checked('Prices '))), list.length > 0 && h('a', {class: 'b q', href: '#/browse'}, 'Add something to watch'));
+  const head = h('div', {class: 'row sp'}, h('div', null, h1(news), h('p', {class: 'mut'}, site.checked('Prices '))), list.length > 0 && h('a', {class: 'b q', href: '/browse'}, 'Add something to watch'));
   if (!list.length) {
     const q = h('input', {class: 'in', type: 'search', 'aria-label': 'Search products', placeholder: 'Try “elite trainer box”', autocomplete: 'off', enterkeyhint: 'search'});
     put(site.main, head, h('section', {class: 'panel col'}, h('h2', null, 'Find something to watch'), h('p', {class: 'mut'}, 'Tap the bookmark on any product and its price shows up here.'),
-      h('form', {class: 'find', role: 'search', 'aria-label': 'Find something to watch', onsubmit: e => { e.preventDefault(); location.hash = '#/browse?' + new URLSearchParams({q: q.value}); }}, h('div', {class: 'srch'}, site.lens(), q), h('button', {class: 'b', type: 'submit'}, 'Search'))),
+      h('form', {class: 'find', role: 'search', 'aria-label': 'Find something to watch', onsubmit: e => { e.preventDefault(); site.go('/browse?' + new URLSearchParams({q: q.value})); }}, h('div', {class: 'srch'}, site.lens(), q), h('button', {class: 'b', type: 'submit'}, 'Search'))),
     h('section', {class: 'col g20'}, h('h2', null, 'In stock at the most shops'), h('div', {class: 'g4'}, site.suggestions())));
     return;
   }
@@ -243,13 +243,13 @@ export function dashboard() {
   put(site.main, head,
     hits.length > 0 && h('section', {class: 'g2'}, h('h2', {class: 'hide'}, 'At your price'), hits.map(i => h('div', {class: 'panel col hit'},
       h('div', {class: 'row'}, picture(i.g, 's'), h('div', {class: 'grow'}, h('a', {class: 'nm', href: productLink(i.g)}, h('h3', null, i.g.name)), h('p', {class: 'mut sm'}, `At ${i.now.store}. Your target is ${money(Number(i.w.target))}.`)), h('span', {class: 'pr'}, money(i.now.price))),
-      h('div', {class: 'two'}, shopLink(i.now), h('button', {class: 'b q', type: 'button', 'aria-haspopup': 'dialog', onclick: () => site.compare(i.g)}, 'See all shops'))))),
-    h('div', {class: news5 ? 'dash' : null}, h('section', {class: 'panel'}, h('div', {class: 'row sp'}, h('h2', null, 'Your watchlist'), h('a', {class: 'see', href: '#/watchlist'}, 'Open watchlist')),
+      h('div', {class: 'two'}, site.shopLink(i.g), h('button', {class: 'b q', type: 'button', 'aria-haspopup': 'dialog', onclick: () => site.compare(i.g)}, 'See all shops'))))),
+    h('div', {class: news5 ? 'dash' : null}, h('section', {class: 'panel'}, h('div', {class: 'row sp'}, h('h2', null, 'Your watchlist'), h('a', {class: 'see', href: '/watchlist'}, 'Open watchlist')),
       h('p', {class: 'mut'}, `${plural(list.length, 'item')}. `, cost(list), Math.abs(saved) >= .01 && [' ', h('span', {class: saved < 0 ? 'dn' : 'up'}, `${saved < 0 ? '▼' : '▲'} ${money(Math.abs(saved))}`), ' since last week.']),
       h('ul', {class: 'lines'}, [...list].sort((a, b) => b.hit - a.hit || pct(a) - pct(b)).slice(0, 8).map(i => h('li', null, i.g && picture(i.g, 's'),
         h('div', {class: 'grow'}, i.g ? h('a', {class: 'nm', href: productLink(i.g)}, h('span', {class: 'ttl'}, i.g.name)) : h('span', {class: 'ttl'}, i.w.label), h('div', {class: 'mut sm'}, where(i))),
         spark(i), i.best && h('div', {class: 'rt'}, h('strong', {class: 'num' + (i.now ? '' : ' mut')}, amount(i.best.price)), h('div', null, moved(i.change)))))),
-      list.length > 8 && h('p', null, h('a', {class: 'see', href: '#/watchlist'}, `See all ${list.length}`))), news5));
+      list.length > 8 && h('p', null, h('a', {class: 'see', href: '/watchlist'}, `See all ${list.length}`))), news5));
 }
 
 // ---------- settings ----------
@@ -294,21 +294,21 @@ function remove() {
   site.ask('Delete your account?', h('p', {class: 'mut'}, 'This removes your login and everything on your watchlist. It can’t be undone.'), form('Delete my account', async () => {
     try { await account.deleteAccount(pass.input.value, await bot.token()); } catch (e) { throw e.code === 'invalid_credentials' ? stop('That password isn’t right.') : e; }
     site.closeAsk();
-    location.hash = '#/';
+    site.go('/');
     site.toast('Your account is deleted.');
   }, pass.box, bot.box), h('button', {class: 'b q full', type: 'button', onclick: () => site.closeAsk()}, 'Keep my account'));
 }
 async function download() {
-  await site.loaded;
+  await site.load();
   if (account.state !== 'ready') await account.refresh();
   if (account.state !== 'ready') return site.toast('We couldn’t load your watchlist. Try again in a minute.');
   // a cell starting with = + - or @ could run as a formula in a spreadsheet, and these names come from shops
   const safe = v => { const s = String(v ?? ''); return `"${(/^[=+\-@\t\r]/.test(s) ? "'" + s : s).replace(/"/g, '""')}"`; };
-  const all = new Map(items().map(i => [i.w.id, i])), at = location.origin + location.pathname;
+  const all = new Map(items().map(i => [i.w.id, i])), at = location.origin;
   const rows = account.watches.map(w => {
     const i = all.get(w.id), b = i?.best;
     return [w.kind === 'search' ? 'Search' : 'Product', w.label, b && (b.price < Infinity ? b.price.toFixed(2) : ''), b && b.store, b && STOCK[b.status], w.target && Number(w.target).toFixed(2), says(w), new Date(w.created_at).toLocaleDateString('en-AU'),
-      at + (w.kind === 'search' ? '#/browse?' + w.term : productLink({key: w.term}))];
+      at + (w.kind === 'search' ? '/browse?' + w.term : productLink(i.g || {key: w.term}))];
   });
   const csv = [['Kind', 'Name', 'Best price', 'Shop', 'Stock', 'Target', 'Email me when', 'Added', 'Link'], ...rows].map(r => r.map(safe).join(',')).join('\r\n');
   const a = h('a', {href: URL.createObjectURL(new Blob(['\ufeff' + csv], {type: 'text/csv'})), download: 'pokeprice-watchlist.csv'});

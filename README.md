@@ -17,6 +17,7 @@ The same booster box can be sold by dozens of shops, each with its own price, st
 - **Sorting.** Most shops, just restocked, cheapest or dearest.
 - **Homepage.** Popular and upcoming products take turns, with the newest sets and open pre-orders below. Popular means the most shops have it.
 - **Product pages.** Details, every shop, and the price history once a price has changed. Tracking began on 28 December 2026.
+- **An address for every page.** Each product, set, product type and shop has its own, such as `/product/delta-reign-booster-box-english` or `/set/delta-reign`. They show prices without JavaScript, and older links still open the same page.
 - **Accounts.** Optional, and only needed to keep a watchlist. Searching and comparing never need one.
 - **Email alerts.** For price drops, target prices, restocks and pre-orders on what you watch, with a daily or weekly summary if you want one.
 - **Second-hand links.** The same search on eBay and Facebook Marketplace.
@@ -32,14 +33,16 @@ Several of the same thing sold together, such as a 5-pack of Elite Trainer Boxes
 flowchart LR
   A[Shops in stores.json] --> B[check.py reads prices and stock]
   B --> C[catalog.py matches the same product]
-  C --> D[(data branch)]
+  C --> S[split.mjs makes a small file for each product]
+  S --> D[(data branch)]
   D --> E[Website]
 ```
 
 1. GitHub Actions runs a check about every 15 minutes. Most shops are read about every 30 minutes, and very large ones about every 90. The checker follows each shop's `robots.txt`, reads it again once a day, and leaves out any shop that asks not to be read.
 2. `catalog.py` works out each listing's set, product type and language from its title. `corrections.json` puts right the ones it gets wrong.
-3. Prices and history are saved to the `data` branch.
-4. The website loads a compressed copy of that data in the browser. There is no server to run.
+3. `split.mjs` gives each product an address that lasts and makes the small files the website reads: one for each product, and a light index for searching. If better matching changes a product, its old address leads to the new one.
+4. All of it is saved to the `data` branch.
+5. Cloudflare sends each page with its prices already in it. From then on the browser reads the small files itself.
 
 Built with Python, plain HTML, CSS and JavaScript, GitHub Actions and Cloudflare.
 
@@ -57,13 +60,15 @@ Built with Python, plain HTML, CSS and JavaScript, GitHub Actions and Cloudflare
 |---|---|
 | `check.py` | Reads the shops and saves the prices |
 | `catalog.py` | Works out set, type and language, and matches products |
+| `split.mjs` | Splits the prices into small files, and keeps the record of product addresses |
 | `corrections.json` | Wrong matches, preferred names and split products, put right by hand |
 | `test_check.py` | Tests the matching and price rules, and that the checker follows each shop's rules and copes with shops that misbehave, without contacting any |
 | `requirements.txt` | The exact versions of what the checker needs |
 | `stores.json` | The shops to check, with an id and a permission for each |
 | `docs/index.html` | The website's page |
-| `docs/app.js` | Home, Browse, Compare and the product pages |
-| `docs/data.js` | Matching, search, filters and price history |
+| `docs/app.js` | Home, Browse, Compare, and moving between pages |
+| `docs/views.js` | The product page and product tiles, for the browser and Cloudflare alike |
+| `docs/data.js` | Matching, search, filters, addresses and price history |
 | `docs/ui.js` | Small parts the pages share, such as buttons and pictures |
 | `docs/account.js`, `docs/account-pages.js`, `docs/alert-pages.js`, `docs/forms.js` | Accounts, watchlists and alert settings |
 | `docs/guard.js`, `docs/legal.js` | The bot check on account forms, and the privacy policy and terms |
@@ -71,8 +76,9 @@ Built with Python, plain HTML, CSS and JavaScript, GitHub Actions and Cloudflare
 | `docs/config.js` | Settings for accounts. It stays empty here, and Cloudflare fills it in when it publishes the site |
 | `docs/vendor/supabase.js` | [Supabase's](https://github.com/supabase/supabase-js) login library, only loaded when someone uses an account |
 | `supabase/` | The accounts database: its tables, access rules, tests and email wording |
-| `preview.py` | Previews the site with accounts on |
-| `wrangler.jsonc`, `cloudflare/` | Publishes the live site to Cloudflare |
+| `preview.py` | Previews the site, with or without accounts |
+| `wrangler.jsonc`, `cloudflare/` | Publishes the live site to Cloudflare, and makes the pages it sends first |
+| `docs/robots.txt`, `docs/share.png` | Where search engines find the list of pages, and the picture shown with a shared link |
 | `docs/theme.js`, `docs/style.css` | Light and dark themes, and the look |
 | `design/` | The design the website is built from |
 | `.github/workflows/check.yml`, `.github/workflows/prices.yml` | Start each check, then read the shops and save the prices |
@@ -80,15 +86,15 @@ Built with Python, plain HTML, CSS and JavaScript, GitHub Actions and Cloudflare
 
 ## Run it yourself
 
-**Preview the website.** It loads the latest live prices.
+**Preview the website.** It loads the latest live prices. This needs Python, and either Node or VS Code.
 
 ```bash
 git clone https://github.com/v0ssss/pokeprice.git
 cd pokeprice
-python3 -m http.server 8000 -d docs
+python3 preview.py --simple
 ```
 
-Then open <http://localhost:8000>.
+Then open <http://localhost:8000>. On Windows, type `python` instead of `python3`.
 
 **Preview it with accounts on.** This needs Docker and Node, and uses a test database on your own computer.
 
@@ -98,11 +104,11 @@ python3 preview.py
 
 It prints the address to open. Emails aren't really sent: read them at `/_mail` on the same address. That page also has buttons that pretend prices or stock changed, to see the alert emails.
 
-**Run the tests.** The first checks how the price checker treats shops, titles and prices, and needs `pip install -r requirements.txt`. The second checks the rules for alert emails. The third checks the database's access rules, and needs the preview's database running.
+**Run the tests.** The first checks how the price checker treats shops, titles and prices, and needs `pip install -r requirements.txt`. The second checks the rules for alert emails, the product addresses and the pages Cloudflare sends. The third checks the database's access rules, and needs the preview's database running.
 
 ```bash
 python3 test_check.py
-node --test alerts/test.mjs
+node --test alerts/test.mjs cloudflare/test.mjs
 npx supabase@3.8.0 test db
 ```
 
@@ -113,7 +119,7 @@ pip install -r requirements.txt
 python3 check.py
 ```
 
-It writes `data.json` and `history.json` in `docs/`. Don't commit them.
+It writes `data.json` and `history.json` in `docs/`. Don't commit them. `node split.mjs docs small` then makes the small files.
 
 ## Looking after it
 
@@ -169,7 +175,7 @@ Edit `corrections.json`, then run `python3 test_check.py`, which finds most slip
 | `names` | A product, then the name to show: `"English|Mini Tin|151 mini tin": "Pokémon 151 Mini Tin"` |
 | `split` | Two products that ended up as one: `{"product": "English|Tin|151 tin", "words": "mew", "name": "Pokémon 151 Mew Tin"}`. Listings with those words in the title become a product of their own |
 
-A product is written the way it is in its page's address, after `id=`, with `%7C` as `|` and `+` as a space. Corrections apply to every shop at the next check.
+To see how a product is written, open `https://raw.githubusercontent.com/v0ssss/pokeprice/data/product/NAME.json`, where `NAME` is the end of its page's address, and copy its `key`. Corrections apply to every shop at the next check.
 
 </details>
 

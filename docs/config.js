@@ -8,3 +8,4 @@ export const ALERTS = '';  // 'on' once alert emails are really being sent
 export const BOT_KEY = ''; // Cloudflare Turnstile's site key, for the bot check
 export const RUN_BY = '';  // who runs the site and where to write, for the privacy policy and terms
 export const CONTACT = '';
+export const PRICES = ''; // where to read prices. Empty: from GitHub. cloudflare/preview.mjs uses its own

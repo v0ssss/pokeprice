@@ -75,7 +75,7 @@ async function ask(call) {
   if (error) throw error;
   return data;
 }
-const home = () => location.origin + location.pathname;
+const home = () => location.origin + '/'; // the only address Supabase may send people back to
 
 // `captchaToken` is the pass from guard.js. Everything that takes a password or sends an email to a stranger needs one.
 export function logIn(email, password, keep, captchaToken) {
@@ -98,10 +98,10 @@ export function openLink(hash) {
     let email = '';
     try { email = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(access_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0)))).email; } catch { /* the button will say it doesn't work */ }
     finished = {type, email: String(email || ''), access_token, refresh_token};
-    return type === 'recovery' ? '#/new-password' : `#/confirm?type=${type}`;
+    return type === 'recovery' ? '/new-password' : `/confirm#type=${type}`;
   }
-  if (p.has('error') || p.has('error_code')) return '#/confirm?type=expired';
-  return p.has('message') ? '#/confirm?type=half' : null; // a new email address, confirmed from one of the two so far
+  if (p.has('error') || p.has('error_code')) return '/confirm#type=expired';
+  return p.has('message') ? '/confirm#type=half' : null; // a new email address, confirmed from one of the two so far
 }
 export const finishedLink = type => finished?.type === type ? finished : null;
 export async function useLink(type, token_hash) {
@@ -194,7 +194,7 @@ export const waiting = {
   get() {
     try {
       const w = JSON.parse(long.getItem(WAIT));
-      const good = w && Date.now() - w.at < 864e5 && ['product', 'search'].includes(w.kind) && [w.term, w.label, w.path].every(v => typeof v === 'string') && w.path.startsWith('#/');
+      const good = w && Date.now() - w.at < 864e5 && ['product', 'search'].includes(w.kind) && [w.term, w.label, w.path].every(v => typeof v === 'string') && /^(#\/|\/(?![/\\]))/.test(w.path);
       const alert = good && w.kind === 'product' && (w.alert === 'target' && w.target > 0 || w.alert === 'percent' && w.percent > 0 || ['stock', 'any'].includes(w.alert));
       if (good) return alert ? w : {...w, alert: null, target: null, percent: null};
     } catch { /* not ours */ }

@@ -39,7 +39,7 @@ function choices(g, item, done) {
     say.textContent = kind === 'stock' ? 'We email you when it can be bought again after selling out.' : 'We email you when the lowest price goes up or down, or it sells out, comes back or opens for pre-order.';
     const off = !s || !account.user ? '' : !s.email_on ? 'Your email alerts are all off, so this won’t be sent. ' : kind === 'target' && !s.targets ? 'Target price emails are off in your settings, so this won’t be sent. ' : '';
     note.hidden = !off;
-    put(note, off, off && h('a', {href: '#/alerts'}, 'Turn them on'));
+    put(note, off, off && h('a', {href: '/alerts'}, 'Turn them on'));
   }
   target.input.addEventListener('input', draw);
   percent.input.addEventListener('input', draw);
@@ -67,7 +67,7 @@ function choices(g, item, done) {
     }}, 'Remove this alert')];
 }
 const state = w => !w ? null : w.alert ? `On now: ${says(w).toLowerCase()}.` : w.hit_at && w.target ? `We emailed you on ${dayOf(w.hit_at)}, when it reached ${money(Number(w.target))}, so this alert is off. Save it again to hear about the next time.`
-  : ['Watching with your ', h('a', {href: '#/alerts'}, 'general alert settings'), '. Choose something here to use that instead.'];
+  : ['Watching with your ', h('a', {href: '/alerts'}, 'general alert settings'), '. Choose something here to use that instead.'];
 
 // on the product page
 export function panel(g, item) {
@@ -92,7 +92,7 @@ export function edit(w) {
 
 // ---------- the Alerts and emails page ----------
 export function menu(here) {
-  const nav = h('nav', {class: 'sn', 'aria-label': 'Settings'}, [['profile', 'Profile', '#/settings'], ['security', 'Security', '#/settings?go=security'], ['alerts', 'Alerts and emails', '#/alerts'], ['data', 'Your data', '#/settings?go=data']]
+  const nav = h('nav', {class: 'sn', 'aria-label': 'Settings'}, [['profile', 'Profile', '/settings'], ['security', 'Security', '/settings?go=security'], ['alerts', 'Alerts and emails', '/alerts'], ['data', 'Your data', '/settings?go=data']]
     .map(([id, name, href]) => h('a', {href, 'aria-current': id === here ? 'page' : null}, name)));
   queueMicrotask(() => { const a = nav.querySelector('[aria-current]'); nav.scrollLeft = a.offsetLeft - (nav.clientWidth - a.offsetWidth) / 2; }); // on phones it's a row that scrolls
   return nav;
@@ -168,9 +168,9 @@ const DID = {target: i => ['dn', '●', `reached ${money(i.price)}`, 'Target rea
   listed: i => ['mut', '●', `listed again at ${i.store}`, 'Check stock with the shop'], pre: () => ['mut', '●', 'open for pre-order', 'Pre-orders open'], sold: i => ['mut', '●', i.status === 'sold' ? 'sold out' : 'not in stock', 'Stock change']};
 export function recent() {
   const list = account.sent.flatMap(e => (e.detail?.items || []).filter(i => Object.hasOwn(DID, i.why)).map(i => ({...i, sent_at: e.sent_at}))).slice(0, 5);
-  return list.length > 0 && h('section', {class: 'panel recent'}, h('div', {class: 'row sp'}, h('h2', {class: 'sub2'}, 'Recent alerts'), h('a', {class: 'see', href: '#/alerts'}, 'Settings')), h('ul', {class: 'lines'}, list.map(i => {
+  return list.length > 0 && h('section', {class: 'panel recent'}, h('div', {class: 'row sp'}, h('h2', {class: 'sub2'}, 'Recent alerts'), h('a', {class: 'see', href: '/alerts'}, 'Settings')), h('ul', {class: 'lines'}, list.map(i => {
     const [cls, sign, text, why] = DID[i.why](i), when = dayOf(i.sent_at) === dayOf(new Date().toISOString()) ? `today, ${new Date(i.sent_at).toLocaleTimeString('en-AU', {hour: 'numeric', minute: '2-digit'})}` : dayOf(i.sent_at);
-    return h('li', null, h('span', {class: cls, 'aria-hidden': 'true'}, sign), h('div', {class: 'grow'}, h('a', {class: 'nm', href: productLink({key: i.key})}, h('span', {class: 'ttl'}, `${i.name} ${text}`)), h('p', {class: 'mut sm'}, `${why}, ${when}`)));
+    return h('li', null, h('span', {class: cls, 'aria-hidden': 'true'}, sign), h('div', {class: 'grow'}, h('a', {class: 'nm', href: productLink(site.groups.get(i.key) || {key: i.key})}, h('span', {class: 'ttl'}, `${i.name} ${text}`)), h('p', {class: 'mut sm'}, `${why}, ${when}`)));
   })));
 }
 
@@ -190,7 +190,7 @@ export async function unsubscribe(params) {
     }
     head.textContent = worked ? 'You’re unsubscribed' : 'This link doesn’t work';
     put(box, worked ? h('p', null, 'We won’t email you any more alerts or summaries. Your watchlist is still saved.') : h('p', {class: 'mut'}, 'It may be incomplete, or the account may be gone. You can turn emails off after logging in.'),
-      h('p', null, worked && 'Changed your mind? ', h('a', {class: worked ? null : 'see', href: '#/alerts'}, worked ? 'Turn them back on' : 'Open Alerts and emails')));
+      h('p', null, worked && 'Changed your mind? ', h('a', {class: worked ? null : 'see', href: '/alerts'}, worked ? 'Turn them back on' : 'Open Alerts and emails')));
     if (worked && account.user) account.refresh();
   };
   await go();

@@ -62,7 +62,7 @@ ${p(link(site, 'PokePrice', 'font-size:20px;font-weight:bold;text-decoration:non
 ${body}
 </td></tr></table>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;font:13px/1.6 Figtree,Arial,sans-serif;color:${MUT}"><tr><td align="center" style="padding:20px 12px 0">
-You get this because you watch products on PokePrice. ${link(site + '#/alerts', 'Change alerts')} or ${link(unsubscribe, 'unsubscribe')}. Prices don’t include postage.${contact ? `<br>Sent by PokePrice${runBy ? `, run by ${esc(runBy)}` : ''}. Questions? ${link('mailto:' + contact, esc(contact))}` : ''}
+You get this because you watch products on PokePrice. ${link(site + 'alerts', 'Change alerts')} or ${link(unsubscribe, 'unsubscribe')}. Prices don’t include postage.${contact ? `<br>Sent by PokePrice${runBy ? `, run by ${esc(runBy)}` : ''}. Questions? ${link('mailto:' + contact, esc(contact))}` : ''}
 </td></tr></table>
 </td></tr></table>
 </body></html>`;
@@ -70,7 +70,7 @@ You get this because you watch products on PokePrice. ${link(site + '#/alerts', 
 
 // ---------- the emails ----------
 function news({items}, site) {
-  const at = i => `${site}#/product?${new URLSearchParams({id: i.key})}`, [heading, subject] = NEWS[items[0].why](items[0]);
+  const at = i => i.slug ? `${site}product/${i.slug}` : `${site}product?${new URLSearchParams({id: i.key})}`, [heading, subject] = NEWS[items[0].why](items[0]);
   const off = items.filter(i => i.why === 'target');
   if (items.length === 1) {
     const [i] = items, m = move(i.price, i.was), test = i.why === 'now';
@@ -89,9 +89,9 @@ function news({items}, site) {
       [i.why === 'sold' ? '' : money(i.price) + (m ? `<div style="font-size:14px;color:${m.colour}">${m.text}</div>` : ''), RIGHT]]);
   });
   return {heading: title, subject: off.length ? `${subject}, and ${plural(items.length - 1, 'more change')}` : title,
-    body: table(rows) + (left ? p(`And ${left} more on your watchlist.`) : '') + button(site + '#/watchlist', 'Open your watchlist')
+    body: table(rows) + (left ? p(`And ${left} more on your watchlist.`) : '') + button(site + 'watchlist', 'Open your watchlist')
       + p(`Checked at ${esc(time(Math.min(...items.map(i => i.at))))} or later.${off.length ? ' The target alerts above are now off so you don’t get repeats.' : ''}`, `font-size:14px;color:${MUT};`),
-    text: [...shown.map(i => `${i.name}: ${i.why === 'sold' ? '' : `${money(i.price)} at ${i.store}. `}${NEWS[i.why](i)[2]}`), ...(left ? [`And ${left} more.`] : []), site + '#/watchlist']};
+    text: [...shown.map(i => `${i.name}: ${i.why === 'sold' ? '' : `${money(i.price)} at ${i.store}. `}${NEWS[i.why](i)[2]}`), ...(left ? [`And ${left} more.`] : []), site + 'watchlist']};
 }
 
 function digest({period, at, items}, site) {
@@ -103,15 +103,15 @@ function digest({period, at, items}, site) {
     + ' ' + [down && `${down} went down`, up && `${up} went up`].filter(Boolean).join(' and ') + '.';
   const shown = items.slice(0, SHOWN), left = items.length - shown.length;
   const rows = shown.map(i => { const m = move(i.price, i.was); return row([[esc(i.name)], [i.price ? money(i.price) : `<span style="color:${MUT};font-weight:normal">${STATUS[i.status]}</span>`, RIGHT], [m ? m.text : '', RIGHT + (m ? `color:${m.colour};` : '')]]); });
-  return {heading, subject: heading, body: p(cost) + table(rows) + (left ? p(`And ${left} more on your watchlist.`) : '') + button(site + '#/watchlist', 'Open your watchlist') + p(`Prices checked at ${esc(time(at))}.`, `font-size:14px;color:${MUT};`),
-    text: [cost, ...shown.map(i => { const m = move(i.price, i.was); return `${i.name}: ${i.price ? money(i.price) : STATUS[i.status]}${m ? ` (${m.text})` : ''}`; }), ...(left ? [`And ${left} more.`] : []), site + '#/watchlist']};
+  return {heading, subject: heading, body: p(cost) + table(rows) + (left ? p(`And ${left} more on your watchlist.`) : '') + button(site + 'watchlist', 'Open your watchlist') + p(`Prices checked at ${esc(time(at))}.`, `font-size:14px;color:${MUT};`),
+    text: [cost, ...shown.map(i => { const m = move(i.price, i.was); return `${i.name}: ${i.price ? money(i.price) : STATUS[i.status]}${m ? ` (${m.text})` : ''}`; }), ...(left ? [`And ${left} more.`] : []), site + 'watchlist']};
 }
 
 export function render({kind, detail}, {site, contact, runBy, token}) {
-  const unsubscribe = `${site}#/unsubscribe?token=${token}`;
+  const unsubscribe = `${site}unsubscribe#token=${token}`; // after the #, so opening the link doesn't send the code anywhere
   const e = kind === 'summary' ? digest(detail, site) : detail.items?.length ? news(detail, site)
-    : {heading: 'Your alerts are working', subject: 'Test: your PokePrice alerts are working', body: p('This is a test. Watch a product and we’ll email you about its price and stock.') + button(site + '#/browse', 'Browse products'), text: ['This is a test. Watch a product and we’ll email you about its price and stock.', site + '#/browse']};
+    : {heading: 'Your alerts are working', subject: 'Test: your PokePrice alerts are working', body: p('This is a test. Watch a product and we’ll email you about its price and stock.') + button(site + 'browse', 'Browse products'), text: ['This is a test. Watch a product and we’ll email you about its price and stock.', site + 'browse']};
   return {subject: plain(e.subject).slice(0, 200), html: page(e.heading, e.body, {site, contact, runBy, unsubscribe}),
-    text: [e.heading, ...e.text, `Change alerts: ${site}#/alerts`, `Unsubscribe: ${unsubscribe}`, 'Prices don’t include postage.', ...(contact ? [`Sent by PokePrice${runBy ? `, run by ${runBy}` : ''}. Questions? ${contact}`] : [])].map(plain).join('\n\n'),
+    text: [e.heading, ...e.text, `Change alerts: ${site}alerts`, `Unsubscribe: ${unsubscribe}`, 'Prices don’t include postage.', ...(contact ? [`Sent by PokePrice${runBy ? `, run by ${runBy}` : ''}. Questions? ${contact}`] : [])].map(plain).join('\n\n'),
     headers: {'List-Unsubscribe': `<${site}unsubscribe?token=${token}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click'}};
 }

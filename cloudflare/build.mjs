@@ -5,6 +5,7 @@
 // ALERTS is set to on once alert emails are really being sent, so the site stops saying they aren't.
 import {cpSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
+import {HEADERS, PAGE} from './headers.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url)), out = root + '.site/';
 const url = (process.env.SUPABASE_URL || '').trim().replace(/\/+$/, ''), key = (process.env.SUPABASE_PUBLISHABLE_KEY || '').trim();
@@ -18,26 +19,24 @@ if (bot && !/^\dx[\w-]{20,26}$/.test(bot)) stop('TURNSTILE_SITE_KEY must be the 
 if (contact && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact)) stop('CONTACT_EMAIL should be an email address.');
 if (alerts && alerts !== 'on') stop('ALERTS should be the word on, or left out.');
 
-rmSync(out, {recursive: true, force: true});
+try { rmSync(out, {recursive: true, force: true}); } catch { /* OneDrive can hold on to the folder during a preview. The files in it are replaced below */ }
 cpSync(root + 'docs', out, {recursive: true});
+let page = readFileSync(out + 'index.html', 'utf8');
+const swap = (from, to) => { if (page.split(from).length !== 2) stop(`Expected ${from} once in docs/index.html.`); page = page.replace(from, () => to); };
+// Pages have addresses like /product/NAME, so their files must be asked for from the top. docs/ can't do that itself, because the old
+// GitHub Pages address is a folder down, and theme.js has to load there to send people here.
+swap('src="theme.js"', 'src="/theme.js"');
+swap('href="style.css"', 'href="/style.css"');
+swap('src="app.js"', 'src="/app.js"');
+for (const part of ['head', 'main']) for (const end of ['', '/']) swap(`<!-- ${end}${part} -->`, `<!-- ${end}${part} -->`); // pages.mjs fills these in
 if (url) {
-  writeFileSync(out + 'config.js', Object.entries({API: url, KEY: key, ALERTS: alerts, BOT_KEY: bot, RUN_BY: by, CONTACT: contact}).map(([k, v]) => `export const ${k} = ${JSON.stringify(v)};\n`).join(''));
-  let page = readFileSync(out + 'index.html', 'utf8');
-  const swap = (from, to) => { if (page.split(from).length !== 2) stop(`Expected ${from} once in docs/index.html.`); page = page.replace(from, () => to); };
+  writeFileSync(out + 'config.js', Object.entries({API: url, KEY: key, ALERTS: alerts, BOT_KEY: bot, RUN_BY: by, CONTACT: contact, PRICES: ''}).map(([k, v]) => `export const ${k} = ${JSON.stringify(v)};\n`).join(''));
   swap('https://*.supabase.co', url); // the page may only talk to this one project
   if (bot) swap("script-src 'self'", "script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com");
-  writeFileSync(out + 'index.html', page);
 }
-// Told to every browser: other sites can't show this one inside theirs, which could trick someone into pressing a button. Always use
-// https here. Tell other sites which site someone came from, never which page. Nothing here needs a camera, microphone or location.
-// On the page itself, no-transform stops Cloudflare adding its visitor counting script, because the privacy policy says there isn't one.
+writeFileSync(out + 'index.html', page);
 writeFileSync(out + '_headers', `/*
-  Content-Security-Policy: frame-ancestors 'none'
-  X-Content-Type-Options: nosniff
-  Strict-Transport-Security: max-age=31536000
-  Referrer-Policy: strict-origin-when-cross-origin
-  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
-/
-  Cache-Control: public, max-age=0, must-revalidate, no-transform
+${Object.entries(HEADERS).map(([k, v]) => `  ${k}: ${v}\n`).join('')}/
+  Cache-Control: ${PAGE}
 `);
 console.log(`Site ready in .site/, accounts ${url ? 'on' : 'off'}, bot check ${url && bot ? 'on' : 'off'}, alert emails ${url && alerts ? 'on' : 'off'}.`);

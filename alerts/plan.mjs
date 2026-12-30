@@ -8,11 +8,14 @@ const DEFAULTS = {email_on: true, drops: true, rises: false, targets: true, perc
 export const settingsOf = person => person.settings || {...DEFAULTS, summary: person.weekly ? 'weekly' : 'off'};
 const ORDER = ['target', 'stock', 'listed', 'pre', 'drop', 'percent', 'rise', 'sold'];
 
-// Finds a watched product, through its shop pages if better title matching has changed its key.
-export function finder(groups) {
+// Finds a watched product. If better title matching has changed its key, split.mjs has recorded the new one in `moved`. Failing that, look
+// for one of the shop pages saved with the watch.
+export function finder(groups, moved = {}) {
   let byLink;
   return w => {
-    if (groups.has(w.term)) return groups.get(w.term);
+    let key = w.term;
+    for (const seen = new Set(); !groups.has(key) && moved[key] && !seen.has(key); key = moved[key]) seen.add(key);
+    if (groups.has(key)) return groups.get(key);
     byLink ??= new Map([...groups.values()].flatMap(g => g.items.map(i => [i.url, g])));
     return w.links.map(u => byLink.get(u)).find(Boolean);
   };
@@ -75,7 +78,7 @@ export function plan(person, {find, stores, past, checked}, now, {hold = true} =
 // everything an email says about one product
 export function describe(g, {why, from, was, target}, past = [], at) {
   const good = from.status === 'in' && goodPrice(g, past);
-  return {why, key: g.key, name: g.name, lang: g.lang, image: from.image || g.image || '', price: from.price, store: from.store, status: from.status, shops: g.total, at,
+  return {why, key: g.key, ...(g.slug ? {slug: g.slug} : {}), name: g.name, lang: g.lang, image: from.image || g.image || '', price: from.price, store: from.store, status: from.status, shops: g.total, at,
     ...(was ? {was} : {}), ...(target ? {target} : {}), ...(good && from.price <= good.low ? {lowest: good.days} : {})};
 }
 

@@ -1,6 +1,8 @@
-import {STOCK, LANGS, TYPES, ACCESSORIES, group, shops, search, newFilters, noFilters, readFilters, writeFilters, maxPrice,
-  dayOf, today, inStock, span, weekChange, line, goodPrice} from './data.js';
-import {h, put, svg, icon, cross, mark, lens, money, amount, plural, day, ago, productLink, status, picture, shopLink} from './ui.js';
+import {STOCK, LANGS, TYPES, group, fromIndex, fromFile, shops, search, newFilters, noFilters, readFilters, writeFilters, maxPrice,
+  pageFilters, browseLink, firstLook, inStock, weekChange} from './data.js';
+import {h, put, icon, cross, mark, lens, money, amount, plural, ago, productLink, status, picture, shopLink} from './ui.js';
+import {productView, productHead, listHead, tile as card, compareWords, parts, partTitle, isCheapest, lateNote, secondHand} from './views.js';
+import * as config from './config.js';
 import * as account from './account.js';
 import * as pages from './account-pages.js';
 import * as alerts from './alert-pages.js';
@@ -12,42 +14,43 @@ const main = $('main'), dialog = $('compare');
 const asking = h('dialog', {id: 'ask', tabindex: -1, 'aria-labelledby': 'ask-title'}), toastBox = h('div', {id: 'toast', role: 'status'});
 document.body.append(asking, toastBox);
 const PAGE = 48;
-let data = null, groups = new Map(), past = {}, failed = false, loadedAt = 0;
-let view = '', f = newFilters(), shown = PAGE, typing, updateBrowse;
+let data = null, groups = new Map(), past = {}, failed = false, loadedAt = 0; // every product, once a page needs them
+const files = new Map(), moves = new Map(); // products read from their own files, by address, and the products that old keys lead to now
+let view = '', f = newFilters(), landed = null, shown = PAGE, typing, updateBrowse;
 const SLIDE_SECONDS = 5; // how long each popular product shows on the homepage
 let rotating, slide = 0, paused = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ---------- small parts ----------
-const checked = (before = '') => h('span', {class: 'ago', 'data-before': before}, `${before}checked ${ago(data.checked)}`);
-const outOfDate = i => (data.stores[i.store] || {ok: true}).ok === false;
-const lateNote = () => h('span', {class: 'own warn'}, 'We couldn’t check this shop last time, so its price may be out of date.');
-
-function secondHand(text, find) {
-  const q = encodeURIComponent(find), a = (label, href) => h('a', {href, target: '_blank', rel: 'noopener'}, label, h('span', {class: 'hide'}, ' (opens in a new tab)'));
-  return h('div', {class: 'note row sp'}, h('span', null, text), h('div', {class: 'row'},
-    a('Search eBay', 'https://www.ebay.com.au/sch/i.html?_nkw=' + q), a('Search Facebook Marketplace', 'https://www.facebook.com/marketplace/search/?query=' + q)));
-}
-const oldNotice = () => Date.now() / 1000 - data.checked > 3 * 3600 && h('p', {class: 'warn', role: 'status'}, `Prices were last checked ${ago(data.checked)}, so they may be out of date.`);
+// `at` is for a product read from its own file. Without it, the time follows the search index.
+const checked = (before = '', at) => h('span', {class: 'ago', 'data-before': before, 'data-at': at}, `${before}checked ${ago(at || data.checked)}`);
+const oldNotice = (at = data.checked) => Date.now() / 1000 - at > 3 * 3600 && h('p', {class: 'warn', role: 'status'}, `Prices were last checked ${ago(at)}, so they may be out of date.`);
 
 // ---------- compare ----------
-// Shops you can buy from come first. Each part has its own heading, because the prices start again from the cheapest.
-const parts = g => Object.keys(STOCK).map(s => ({s, items: g.items.filter(i => i.status === s)})).filter(p => p.items.length);
-const partTitle = ({s, items}) => [h('span', {class: 'st s-' + s}, STOCK[s]), h('span', {class: 'mut sm'},
-  [plural(shops(items), 'shop'), items.length > 1 && 'cheapest first', s === 'sold' && 'last known prices'].filter(Boolean).join(', '))];
-const isCheapest = (g, i) => i === g.items[0] && i.status === 'in' && g.total > 1;
+// It opens straight away, and the shops' titles and links follow from the product's own file.
+let comparing;
 function compare(g) {
-  const close = h('button', {class: 'b q ic', type: 'button', 'aria-label': 'Close', onclick: () => dialog.close()}, cross());
-  dialog.replaceChildren(
-    h('div', {class: 'cmp-head'}, h('a', {class: 'nm', href: productLink(g)}, picture(g, 's'),
-      h('div', null, h('h2', {id: 'compare-name'}, g.name), h('p', {class: 'mut sm'}, `${g.lang}, ${plural(g.total, 'shop')}, `, checked()))), close),
-    h('div', {class: 'cmp-list'}, parts(g).map(p => h('section', null, h('h3', {class: 'part'}, partTitle(p)), h('ul', null, p.items.map(i => h('li', null,
-      h('div', null, h('h4', null, i.store), status(i.status), h('span', {class: 'own'}, i.title), outOfDate(i) && lateNote()),
+  const close = h('button', {class: 'b q ic', type: 'button', 'aria-label': 'Close', onclick: () => dialog.close()}, cross()), list = h('div', {class: 'cmp-list'}), about = h('p', {class: 'mut sm'});
+  const mine = comparing = {};
+  const fill = g => {
+    put(about, `${g.lang}, ${plural(g.total, 'shop')}, `, checked('', g.checked));
+    put(list, parts(g).map(p => h('section', null, h('h3', {class: 'part'}, partTitle(p)), h('ul', null, p.items.map(i => h('li', null,
+      h('div', null, h('h4', null, i.store), status(i.status), h('span', {class: 'own'}, i.title), i.late && lateNote()),
       h('div', {class: 'rt'}, h('div', {class: 'pr'}, amount(i.price)), isCheapest(g, i) && h('span', {class: 'dn'}, 'Cheapest')),
-      shopLink(i))))))),
+      shopLink(i)))))));
+  };
+  const get = () => {
+    if (g.items[0].url) return fill(g);
+    put(about, `${g.lang}, ${plural(g.total, 'shop')}`);
+    put(list, h('p', {class: 'mut', role: 'status'}, 'Loading the shops…'));
+    details(g).then(full => { if (comparing === mine && dialog.open) fill(full); }, () => { if (comparing === mine) put(list, h('div', {class: 'col'}, h('p', {class: 'mut', role: 'alert'}, 'The shops didn’t load. Check your connection, then try again.'), h('div', null, h('button', {class: 'b', type: 'button', onclick: get}, 'Try again')))); });
+  };
+  dialog.replaceChildren(
+    h('div', {class: 'cmp-head'}, h('a', {class: 'nm', href: productLink(g)}, picture(g, 's'), h('div', null, h('h2', {id: 'compare-name'}, g.name), about)), close), list,
     h('div', {class: 'cmp-foot'}, h('p', {class: 'mut sm'}, 'Prices don’t include postage.'),
       h('a', {class: 'b q full', href: productLink(g)}, 'View product page and price history')));
   open(dialog);
-  dialog.querySelector('.cmp-list').scrollTop = 0;
+  get();
+  list.scrollTop = 0;
 }
 function open(d) {
   document.documentElement.style.setProperty('--bar', innerWidth - document.documentElement.clientWidth + 'px'); // the page behind must not jump sideways
@@ -78,13 +81,14 @@ function toast(text, action) {
 
 // ---------- watching ----------
 // the item to save. Its shop pages go with it, so it can be found again if its key ever changes.
-const linksOf = g => [...new Map(g.items.map(i => [i.store, i.url])).values()].filter(u => u.length <= 500).slice(0, 5);
+const linksOf = g => [...new Map(g.items.map(i => [i.store, i.url])).values()].filter(u => u && u.length <= 500).slice(0, 5);
 const asItem = g => ({kind: 'product', term: g.key, label: g.name, links: linksOf(g)});
 async function toggleWatch(item, g) {
   const row = account.find(item.kind, item.term);
   if (row) return unwatch(row);
   if (!account.user) return watchPrompt(item, g);
   try {
+    if (g && !item.links.length) item.links = await linksFor(g);
     const added = await account.add(item);
     toast('Added to your watchlist.', added && item.kind === 'product' && {label: 'Set an alert', run: () => alerts.edit(added)});
   } catch (e) { toast(account.explain(e)); }
@@ -95,11 +99,12 @@ async function unwatch(row) {
   if (view === 'watchlist') toastBox.querySelector('button')?.focus({preventScroll: true}); // the button they pressed has gone
 }
 function watchPrompt(item, g) {
-  const wait = () => account.waiting.set({...item, path: location.hash || '#/'});
+  if (g && !item.links.length) linksFor(g).then(links => { item.links = links; }); // here long before anyone finishes logging in
+  const wait = () => account.waiting.set({...item, path: here()});
   ask(item.alert ? 'Log in to save this alert' : 'Log in to watch this',
     h('div', {class: 'row item-wait'}, g && picture(g, 's'), h('div', {class: 'grow'}, h('strong', null, g ? item.label : `Search: ${item.label}`), h('p', {class: 'mut sm'}, item.alert ? `Email me when: ${alerts.says(item).toLowerCase()}` : 'Ready to add to your watchlist'))),
     h('p', {class: 'mut'}, 'A free account keeps your watchlist on every device and emails you about price drops and restocks.'),
-    h('div', {class: 'col'}, h('a', {class: 'b full', href: '#/register', onclick: wait}, 'Create free account'), h('a', {class: 'b q full', href: '#/login', onclick: wait}, 'I have an account, log in'),
+    h('div', {class: 'col'}, h('a', {class: 'b full', href: '/register', onclick: wait}, 'Create free account'), h('a', {class: 'b q full', href: '/login', onclick: wait}, 'I have an account, log in'),
       h('button', {class: 'b q full bare', type: 'button', onclick: () => asking.close()}, 'Not now, keep browsing')));
 }
 // a button that shows whether the item is on the list, and flips it
@@ -114,31 +119,32 @@ function watchButton(item, g, big) {
   b.sync();
   return b;
 }
-// If better title matching changed a product's key, find it again through the shop pages saved with it.
-function mend() {
-  if (!data || account.state !== 'ready') return;
-  let byLink;
-  for (const w of account.watches.filter(w => w.kind === 'product')) {
-    let g = groups.get(w.term);
-    if (!g) {
-      byLink ??= new Map([...groups.values()].flatMap(x => x.items.map(i => [i.url, x])));
-      g = w.links.map(u => byLink.get(u)).find(Boolean);
-      if (!g) continue;
-      const {term, label, links} = asItem(g);
-      (account.find('product', term) ? account.remove(w) : account.edit(w, {term, label, links})).catch(() => { /* tried again next visit */ });
-    } else if (!w.links.some(u => g.items.some(i => i.url === u))) account.edit(w, {links: linksOf(g)}).catch(() => { /* as above */ });
-  }
+// The product's shop pages come from its own file. Without them it can still be watched, because split.mjs keeps track of changed keys.
+const linksFor = g => details(g).then(linksOf, () => []);
+// If better title matching changed a product's key, move the watch to the new one. split.mjs records most of these. For the rest, look for
+// one of the shop pages saved with the watch in the full price file, once, and only on a page that shows the watchlist.
+const mending = new Set();
+let lookedUp = false;
+async function mend() {
+  if (account.state !== 'ready') return;
+  const list = account.watches.filter(w => w.kind === 'product' && !groups.has(w.term) && !mending.has(w.id));
+  const move = async (w, g) => {
+    mending.add(w.id);
+    try {
+      const {term, label, links} = asItem(await details(g));
+      await (account.find('product', term) ? account.remove(w) : account.edit(w, {term, label, links}));
+    } catch { /* tried again next visit */ }
+    mending.delete(w.id);
+  };
+  const lost = list.filter(w => { const g = known(moves.get(w.term)); if (g) move(w, g); return !g; });
+  if (!data || !LISTS[view] || lookedUp || !lost.some(w => w.links.length)) return;
+  lookedUp = true;
+  const byLink = new Map([...(data.items ? groups : (await readAll().catch(() => ({groups: new Map()}))).groups).values()].flatMap(g => g.items.map(i => [i.url, g])));
+  for (const w of lost) { const g = w.links.map(u => byLink.get(u)).find(Boolean); if (g) move(w, groups.get(g.key) || g); }
 }
 
 // ---------- product tiles ----------
-function tile(g, best, {level = 'h2', from, extra} = {}) {
-  return h('article', {class: 'tile'}, picture(g), account.on && watchButton(asItem(g), g),
-    h('a', {class: 'nm', href: productLink(g)}, h(level, null, g.name), h('span', {class: 'mut sm'}, g.lang)),
-    h('div', {class: 'end'}, h('div', {class: 'mut sm'}, from || (g.total > 1 ? 'Best price, ' : 'At ') + best.store),
-      h('div', {class: 'pr'}, amount(best.price)), extra || status(best.status)),
-    h('button', {class: 'b', type: 'button', 'aria-haspopup': 'dialog', onclick: () => compare(g)}, g.total > 1 ? `Compare ${g.total} shops` : 'See 1 shop',
-      h('span', {class: 'hide'}, ` for ${g.name}, ${g.lang}`)));
-}
+const tile = (g, best, more) => card(g, best, {...more, corner: account.on && watchButton(asItem(g), g), button: h('button', {class: 'b', type: 'button', 'aria-haspopup': 'dialog', onclick: () => compare(g)}, compareWords(g))});
 
 // ---------- home ----------
 // One popular product at a time. It waits while someone is pointing at it, using the keyboard in it or comparing.
@@ -182,8 +188,8 @@ function showcase(list, at) {
 
 function home() {
   const q = h('input', {class: 'in', type: 'search', 'aria-label': 'Search products', placeholder: 'Try “elite trainer box”', autocomplete: 'off', enterkeyhint: 'search'});
-  const go = e => { e.preventDefault(); location.hash = '#/browse?' + writeFilters({...newFilters(), q: q.value}); };
-  const shortcut = (label, type) => h('a', {class: 'chip', href: '#/browse?' + new URLSearchParams({type})}, label);
+  const find = e => { e.preventDefault(); go(browseLink({...newFilters(), q: q.value})); };
+  const shortcut = (label, type) => h('a', {class: 'chip', href: browseLink({...newFilters(), type})}, label);
   const all = [...groups.values()].filter(g => g.kind === 'sealed');
   const at = (g, status) => shops(g.items.filter(i => i.status === status));
 
@@ -207,7 +213,7 @@ function home() {
   const drops = all.map(g => ({g, c: weekChange(g, past[g.key] || [])})).filter(d => d.c && d.c.percent < 0).sort((a, b) => a.c.percent - b.c.percent).slice(0, 4);
 
   const week = Date.now() / 1000 - 7 * 86400;
-  const fresh = all.map(g => ({g, i: g.items.filter(i => i.status === 'in' && i.changed > week && !outOfDate(i)).sort((a, b) => b.changed - a.changed)[0]}))
+  const fresh = all.map(g => ({g, i: g.items.filter(i => i.status === 'in' && i.changed > week && !i.late).sort((a, b) => b.changed - a.changed)[0]}))
     .filter(x => x.i).sort((a, b) => b.i.changed - a.i.changed || b.g.total - a.g.total).slice(0, 6);
 
   put(main,
@@ -215,16 +221,16 @@ function home() {
       h('div', {class: 'col g24'},
         h('h1', {tabindex: -1}, 'Compare Pokémon TCG prices across Australian shops'),
         h('p', {class: 'lead mut'}, 'See who has it in stock and what it costs today.'),
-        account.user && h('p', {class: 'only'}, h('a', {class: 'see', href: '#/dashboard'}, 'Open your dashboard')),
+        account.user && h('p', {class: 'only'}, h('a', {class: 'see', href: '/dashboard'}, 'Open your dashboard')),
         oldNotice(),
-        h('form', {class: 'find', role: 'search', onsubmit: go}, h('div', {class: 'srch'}, lens(), q), h('button', {class: 'b', type: 'submit'}, 'Search')),
+        h('form', {class: 'find', role: 'search', onsubmit: find}, h('div', {class: 'srch'}, lens(), q), h('button', {class: 'b', type: 'submit'}, 'Search')),
         h('div', {class: 'row g8'}, shortcut('Booster boxes', 'Booster Box'), shortcut('Elite Trainer Boxes', 'Elite Trainer Box'), shortcut('Tins', 'Tin'), shortcut('Booster bundles', 'Booster Bundle'))),
       popular.length > 0 && showcase(popular, at)),
     sets.length > 2 && h('section', {class: 'col g20'}, h('h2', null, 'Newest sets'),
-      h('div', {class: 'sets'}, sets.map(({set, status, n, face}) => h('a', {class: 'tile', href: '#/browse?' + writeFilters({...newFilters(), set, stock: [status]})}, picture(face),
+      h('div', {class: 'sets'}, sets.map(({set, status, n, face}) => h('a', {class: 'tile', href: browseLink({...newFilters(), set, stock: [status]})}, picture(face),
         h('span', null, h('span', {class: 'ttl'}, set), h('span', {class: 'sub mut sm'}, `${plural(n, 'product')} ${status === 'in' ? 'in stock' : 'on pre-order'}`)))))),
     more.length === 4 && h('section', {class: 'col g20'},
-      h('div', {class: 'row sp'}, h('h2', null, 'More pre-orders'), h('a', {class: 'see', href: '#/browse?stock=preorder'}, 'See all pre-orders')),
+      h('div', {class: 'row sp'}, h('h2', null, 'More pre-orders'), h('a', {class: 'see', href: '/browse?stock=preorder'}, 'See all pre-orders')),
       h('div', {class: 'g4'}, more.map(g => tile(g, g.items.find(i => i.status === 'preorder'), {level: 'h3'})))),
     drops.length === 4 && h('section', {class: 'col g20'}, h('h2', null, 'Biggest price drops this week'),
       h('div', {class: 'g4'}, drops.map(({g, c}) => tile(g, inStock(g), {level: 'h3', extra: h('span', {class: 'dn'}, `▼ ${-c.percent}%, was ${money(c.was)}`)})))),
@@ -234,7 +240,7 @@ function home() {
         h('strong', {class: 'num'}, money(i.price))))))),
     account.on && !account.user && h('section', {class: 'panel row sp pitch'},
       h('div', {class: 'col g8'}, h('h2', null, 'Keep an eye on the ones you want'), h('p', {class: 'mut'}, 'A free account saves your watchlist and emails you when a price drops or something is back in stock.')),
-      h('div', {class: 'row'}, h('a', {class: 'b', href: '#/register'}, 'Create free account'), h('a', {class: 'b q', href: '#/login'}, 'Log in'))),
+      h('div', {class: 'row'}, h('a', {class: 'b', href: '/register'}, 'Create free account'), h('a', {class: 'b q', href: '/login'}, 'Log in'))),
   );
   document.title = 'PokePrice: compare Pokémon TCG prices in Australia';
 }
@@ -263,7 +269,7 @@ function browse() {
     s.sync = () => s.value = f[k];
     return h('label', {class: 'fld'}, label, s);
   };
-  const used = new Set(data.items.map(i => i.set));
+  const all = [...groups.values()], used = new Set(all.map(g => g.set));
   const max = h('input', {class: 'in num', inputmode: 'decimal', placeholder: 'Max $', autocomplete: 'off', oninput: () => later(() => f.max = max.value)});
   const clear = () => change(() => Object.assign(f, noFilters()));
 
@@ -279,7 +285,7 @@ function browse() {
     h('fieldset', null, h('legend', null, 'Availability'), ticks),
     pick('Product type', 'type', 'All product types', Object.keys(TYPES)),
     pick('Set', 'set', 'All sets', (data.sets || []).filter(s => used.has(s))),
-    pick('Shop', 'store', 'All shops', [...new Set([...Object.keys(data.stores), ...data.items.map(i => i.store)])].sort((a, b) => a.localeCompare(b))),
+    pick('Shop', 'store', 'All shops', Object.keys(data.stores).sort((a, b) => a.localeCompare(b))),
     h('label', {class: 'fld'}, 'Highest price', max),
     h('button', {class: 'b q', type: 'button', onclick: clear}, 'Clear all filters'), done);
   const sort = h('select', {class: 'in', 'aria-label': 'Sort', autocomplete: 'off', onchange: () => change(() => f.sort = sort.value)},
@@ -311,8 +317,9 @@ function browse() {
   function update() {
     const found = search(groups, f, data.sets), n = plural(found.length, 'product');
     on = active();
-    title.textContent = f.q.trim() ? `Results for “${f.q.trim()}”` : 'All products';
-    document.title = (f.q.trim() ? `${f.q.trim()}, ` : '') + 'Browse, PokePrice';
+    const p = writeFilters(f), url = landed?.as === p ? landed.path : browseLink(f, data), kind = /^\/(set|type|shop)\//.exec(url)?.[1], about = kind && listHead(kind, f[kind === 'shop' ? 'store' : kind]);
+    title.textContent = f.q.trim() ? `Results for “${f.q.trim()}”` : about ? about.name : 'All products';
+    document.title = about ? about.title : (f.q.trim() ? `${f.q.trim()}, ` : '') + 'Browse, PokePrice';
     if (q.value.trim() !== f.q.trim()) q.value = f.q;
     if (max.value.trim() !== f.max.trim()) max.value = f.max;
     sort.value = f.sort;
@@ -334,8 +341,8 @@ function browse() {
       ...(saved.includes('stock=') ? [f.stock.length ? new Intl.ListFormat('en-AU', {type: 'disjunction'}).format(f.stock.map(s => STOCK[s])) : 'Any availability'] : [])].filter(Boolean).join(', ').slice(0, 200)};
     put(links, account.on && asked && h('div', {class: 'panel row sp'}, h('div', {class: 'grow'}, h('h3', null, 'Come back to this search'), h('p', {class: 'mut sm'}, 'Save it to your watchlist to see what matches later.')), watchButton(asked, null, true)), secondHand('Check second-hand listings too.',
       ['pokemon', f.lang.length === 1 && f.lang[0] !== 'English' && f.lang[0], f.q.trim(), f.set, TYPES[f.type]].filter(Boolean).join(' ')));
-    const p = writeFilters(f), url = '#/browse' + (p ? '?' + p : '');
-    if (location.hash !== url) history.replaceState(history.state, '', url);
+    if (here() !== url) history.replaceState(history.state, '', url);
+    canonical();
   }
   updateBrowse = update;
 
@@ -350,129 +357,103 @@ function browse() {
 }
 
 // ---------- product ----------
-function product(key) {
-  const g = groups.get(key);
-  if (!g) {
-    document.title = 'Product not found, PokePrice';
-    main.replaceChildren(h('div', {class: 'col'}, h('h1', {class: 'mid', tabindex: -1}, 'We can’t find that product'),
-      h('p', {class: 'mut'}, 'No shop we check lists it any more, or the link is incomplete.'), h('div', null, h('a', {class: 'b', href: '#/browse'}, 'Browse all products'))));
-    return;
-  }
-  document.title = `${g.name}, PokePrice`;
-  const best = g.items[0], hist = past[g.key] || [], change = weekChange(g, hist), good = goodPrice(g, hist);
-  const where = {in: `${g.total > 1 ? 'Cheapest in stock, at' : 'In stock at'} ${best.store}`, listed: `Check stock with ${best.store}`, preorder: `Pre-order at ${best.store}`,
-    sold: g.total > 1 ? `Sold out at ${g.total === 2 ? 'both' : `all ${g.total}`} shops.` + (best.price < Infinity ? ` Lowest last price, at ${best.store}` : '')
-      : best.price < Infinity ? `Sold out. Last price at ${best.store}` : `Sold out at ${best.store}`}[best.status];
-  const fact = (k, v) => v && h('div', null, h('dt', {class: 'mut'}, k), h('dd', null, v));
-
-  put(main,
-    h('div', {class: 'item'},
-      h('div', {class: 'pic'}, picture(g, 'l')),
-      h('div', {class: 'info col g24'},
-        h('div', {class: 'col g8'}, h('p', {class: 'mut'}, [g.type, g.set, g.lang].filter(Boolean).join(' · ')), h('h1', {tabindex: -1}, g.name)),
-        oldNotice(),
-        h('div', {class: 'row sp'}, h('div', null, h('div', {class: 'pr big'}, amount(best.price)), h('p', {class: 'mut'}, where), outOfDate(best) && lateNote()),
-          change && h('div', {class: 'chg'}, change.percent ? h('div', {class: change.percent < 0 ? 'dn' : 'up'}, `${change.percent < 0 ? '▼' : '▲'} ${Math.abs(change.percent)}%`) : null,
-            h('div', {class: 'mut sm'}, change.percent ? `since last week, was ${money(change.was)}` : 'About the same as last week'))),
-        good && goodBar(good),
-        account.on ? h('div', {class: 'two'}, shopLink(best, true), watchButton(asItem(g), g, true)) : shopLink(best, true),
-        account.on && alerts.panel(g, asItem(g))),
-      h('div', {class: 'panel det'}, h('h2', null, 'Details'), h('dl', null, fact('Set', g.set), fact('Type', g.type), fact('Language', g.lang), fact('Sold by', plural(g.total, 'shop'))))),
-    historyPanel(g, hist),
-    h('section', {class: 'panel'}, h('div', {class: 'row sp'}, h('h2', null, 'Compare shops'), h('p', {class: 'mut sm'}, checked('Prices '))),
-      // roles are spelled out because phones show each row as a block, which makes browsers drop the table meaning
-      h('table', {class: 'tb', role: 'table', 'aria-label': 'Compare shops'},
-        h('thead', {role: 'rowgroup'}, h('tr', {role: 'row'}, ['Shop', 'Stock', 'Price', 'Shop link'].map((t, n) => h('th', {scope: 'col', role: 'columnheader', class: n > 1 ? 'r' : null}, t)))),
-        parts(g).map(p => h('tbody', {role: 'rowgroup'}, h('tr', {role: 'row', class: 'part'}, h('th', {scope: 'rowgroup', role: 'rowheader', colspan: 4}, h('div', null, partTitle(p)))), p.items.map(i => h('tr', {role: 'row'},
-          h('th', {scope: 'row', role: 'rowheader'}, i.store, h('span', {class: 'own'}, i.title), outOfDate(i) && lateNote()),
-          h('td', {role: 'cell', class: 'stk'}, status(i.status)),
-          h('td', {role: 'cell', class: 'r'}, h('strong', {class: 'pr'}, amount(i.price)), isCheapest(g, i) && h('div', {class: 'dn'}, 'Cheapest')),
-          h('td', {role: 'cell', class: 'r go'}, shopLink(i)))))))),
-    secondHand('Compare second-hand listings for this item.', ['pokemon', g.lang !== 'English' && !g.name.includes(g.lang) && g.lang, g.name].filter(Boolean).join(' ')),
-  );
+// It's in the page Cloudflare sent, in the product's own file, or in the full price file if there are no small files.
+function product({name, id}) {
+  const g = name ? files.get(name) : known(id) || known(moves.get(id));
+  if (!g) return missing('We can’t find that product', 'No shop we check lists it any more, or the link is incomplete.');
+  document.title = productHead(g).title;
+  put(main, productView(g, {hist: g.history || past[g.key], checked: before => checked(before, g.checked), notice: oldNotice(g.checked),
+    watch: account.on && watchButton(asItem(g), g, true), alert: account.on && alerts.panel(g, asItem(g))}));
+}
+function missing(heading = 'We can’t find that page', text = 'The link may be incomplete.') {
+  document.title = heading.replace('We can’t find that', 'No such') + ', PokePrice';
+  put(main, h('div', {class: 'col'}, h('h1', {class: 'mid', tabindex: -1}, heading), h('p', {class: 'mut'}, text), h('div', null, h('a', {class: 'b', href: '/browse'}, 'Browse all products'))));
 }
 
-function goodBar({days, low, high, now}) {
-  const dot = h('span'), at = (now - low) / (high - low);
-  dot.style.left = at * 100 + '%';
-  const verdict = at === 0 ? `Lowest in ${days} days` : at < 1 / 3 ? 'Near the low' : at > 2 / 3 ? 'Near the high' : 'In the middle';
-  return h('div', {class: 'col g8'}, h('div', {class: 'track', 'aria-hidden': 'true'}, dot),
-    h('div', {class: 'row sp sm num ends'}, h('span', {class: 'mut'}, `${days}-day low ${money(low)}`), h('strong', null, verdict), h('span', {class: 'mut'}, `High ${money(high)}`)));
-}
-
-function historyPanel(g, hist) {
-  const box = h('section', {class: 'panel col g24'});
-  const head = h('div', {class: 'row sp'}, h('h2', null, 'Price history'));
-  if (hist.length < 2) {
-    box.append(head, h('p', {class: 'mut'}, hist.length ? `We started tracking this on ${day(dayOf(hist[0][0]))}, when the cheapest in stock was ${money(hist[0][1])}. A chart will show here once the price changes.`
-      : g.items[0].key ? 'We haven’t seen this in stock yet, so there’s no price history.' : 'We can’t track this product’s price history, because its title doesn’t say enough to match it with other shops.'));
-    return box;
-  }
-  const total = span(hist), ranges = [[7, '7D'], [30, '30D'], [90, '90D'], [365, '1Y']].filter(r => total >= r[0]);
-  if (!ranges.length || ranges.at(-1)[0] < total) ranges.push([total, 'All']);
-  const low = hist.reduce((a, b) => b[1] < a[1] ? b : a), plot = h('div');
-  const buttons = ranges.map(([days, label]) => h('button', {type: 'button', onclick: () => draw(days)}, label));
-  function draw(days) {
-    buttons.forEach((b, n) => b.setAttribute('aria-pressed', ranges[n][0] === days));
-    plot.replaceChildren(chart(line(g, hist, days)));
-  }
-  if (ranges.length > 1) head.append(h('div', {class: 'seg', role: 'group', 'aria-label': 'Time range'}, buttons));
-  draw((ranges.find(r => r[0] === 90) || ranges.at(-1))[0]);
-  box.append(head, plot, h('p', {class: 'mut sm'}, `Cheapest in-stock price each day. Lowest seen: ${money(low[1])} on ${day(dayOf(low[0]), true)}.`));
-  return box;
-}
-
-// a stepped line, because shop prices jump rather than slide
-function chart(points) {
-  const prices = points.map(p => p[1]), min = Math.min(...prices), max = Math.max(...prices);
-  const rough = Math.max((max - min) / 2, max * .02, .5), size = 10 ** Math.floor(Math.log10(rough)), step = [1, 2, 2.5, 5, 10].map(n => n * size).find(n => n >= rough);
-  let bottom = Math.floor(min / step) * step, gap = step;
-  while (bottom + gap * 2 < max) gap += step;
-  const top = bottom + gap * 2, from = points[0][0], to = Math.max(points.at(-1)[0], from + 1);
-  const x = d => ((d - from) / (to - from) * 600).toFixed(1), y = p => ((top - p) / (top - bottom) * 240).toFixed(1);
-  const d = points.map(([when, p], n) => n ? `H${x(when)}V${y(p)}` : `M${x(when)} ${y(p)}`).join('');
-  const label = n => Number.isInteger(gap) && Number.isInteger(bottom) ? '$' + n.toLocaleString('en-AU') : money(n), date = n => n === today() ? 'Today' : new Date(n * 864e5).toLocaleDateString('en-AU', {day: 'numeric', month: 'short', timeZone: 'UTC'});
-  return h('div', {class: 'plot'}, h('div', {class: 'y', 'aria-hidden': 'true'}, [top, bottom + gap, bottom].map(n => h('span', null, label(n)))),
-    svg({viewBox: '0 0 600 240', preserveAspectRatio: 'none', role: 'img', 'aria-label': `Price from ${money(prices[0])} on ${day(from)} to ${money(prices.at(-1))} on ${day(points.at(-1)[0])}. Lowest ${money(min)}, highest ${money(max)}.`},
-      {class: 'grid', fill: 'none', 'vector-effect': 'non-scaling-stroke', d: 'M0 0H600M0 120H600M0 240H600'}, {class: 'trend', fill: 'none', 'vector-effect': 'non-scaling-stroke', d}),
-    h('div', {class: 'x', 'aria-hidden': 'true'}, h('span', null, date(from)), to - from > 3 && h('span', null, date(Math.round((from + to) / 2))), h('span', null, date(to))));
-}
-
-// ---------- pages and addresses: #/, #/browse?q=etb, #/product?id=... ----------
-const PRICES = {home, browse: params => { f = readFilters(params); browse(); }, product: params => product(params.get('id'))}; // these need the prices first
-const LISTS = {dashboard: pages.dashboard, watchlist: pages.watchlist, alerts: alerts.alerts}; // so do these, and a login
-const FORMS = {login: () => pages.login(), register: pages.register, reset: pages.reset, 'new-password': pages.newPassword, confirm: pages.confirm, unsubscribe: alerts.unsubscribe};
-const READ = {privacy: legal.privacy, terms: legal.terms};
-const ALL = {...PRICES, ...(account.on ? {...LISTS, ...FORMS, ...READ, settings: pages.settings} : {})};
+// ---------- pages and addresses: /, /browse?q=etb, /product/NAME, /set/NAME, /type/NAME, /shop/ID and the account pages ----------
+// Cloudflare sends the first page with its words already in it (cloudflare/pages.mjs). From then on, pages are drawn here.
+const PRICES = {home, product, browse({kind, name, params}) {
+  landed = null;
+  f = kind ? pageFilters(kind, name, data) : readFilters(params);
+  if (!f) { f = newFilters(); return missing(); }
+  if (kind) { f = firstLook(groups, f, data.sets).f; landed = {path: location.pathname, as: writeFilters(f)}; }
+  browse();
+}};
+const LISTS = {dashboard: pages.dashboard, watchlist: pages.watchlist, alerts: alerts.alerts}; // these need the prices, and a login
+const FORMS = {login: () => pages.login(), register: pages.register, reset: pages.reset, 'new-password': r => pages.newPassword(r.params), confirm: r => pages.confirm(r.params), unsubscribe: r => alerts.unsubscribe(r.params)};
+const READ = {privacy: legal.privacy, terms: legal.terms, missing: () => missing()};
+const ALL = {...PRICES, ...READ, ...(account.on ? {...LISTS, ...FORMS, settings: r => pages.settings(r.params)} : {})};
+const HIDDEN = ['new-password', 'confirm', 'unsubscribe']; // their codes stay after the #, because browsers never send that part to a server
 let from = ''; // the product or search someone was on before they went to log in
+const here = () => location.pathname + location.search;
+
+// Addresses used to start with #/. Shared links, bookmarks and older emails still do, and the ones before those looked like #q=etb&set=...
+function modern(hash) {
+  const [path, query = ''] = (hash.startsWith('#/') ? hash.slice(2) : 'browse?' + hash.slice(1)).split(/\?(.*)/s), page = path.replace(/[^a-z-]/g, '');
+  return page === 'browse' ? browseLink(readFilters(new URLSearchParams(query)), data) : '/' + page + (query && (HIDDEN.includes(page) ? '#' : '?') + query);
+}
 function route() {
-  const hash = location.hash, old = hash && !hash.startsWith('#/') && hash.includes('=');
-  const emailed = old && account.on && account.openLink(hash);
-  if (emailed) { history.replaceState(null, '', emailed); return route(); } // takes the login out of the address bar straight away
-  if (old) { // links shared from the old site: #q=etb&set=...
-    history.replaceState(null, '', '#/browse?' + writeFilters(readFilters(new URLSearchParams(hash.slice(1)))));
+  const {pathname, search, hash} = location, old = hash.startsWith('#/') || pathname === '/' && hash.includes('=');
+  if (old) { // for a login from an email, this also takes it out of the address bar straight away
+    history.replaceState(null, '', !hash.startsWith('#/') && account.on && account.openLink(hash) || modern(hash));
     return route();
   }
-  const [path, query] = hash.slice(2).split(/\?(.*)/s);
-  return {page: Object.hasOwn(ALL, path) ? path : 'home', params: new URLSearchParams(query || '')};
+  const [first = 'home', name = '', ...more] = pathname.split('/').filter(Boolean), params = new URLSearchParams(HIDDEN.includes(first) ? hash.slice(1) : search);
+  if (first === 'product' && !more.length && (name || params.get('id'))) return {page: 'product', name, id: params.get('id'), params};
+  if (['set', 'type', 'shop'].includes(first) && name && !more.length) return {page: 'browse', kind: first, name, params};
+  return {page: !name && first !== 'product' && Object.hasOwn(ALL, first) ? first : 'missing', params};
 }
+function go(href, instead) {
+  clearTimeout(scrolling);
+  if (!instead) remember();
+  history[instead ? 'replaceState' : 'pushState'](null, '', href);
+  show(true);
+}
+// Phones share this address, and search engines keep it.
+const canonical = () => document.querySelector('link[rel=canonical]')?.setAttribute('href', 'https://pokeprice.org' + location.pathname);
+
+// Is what the page needs here? If not, ask for it and draw the page once it comes.
+function ready({page, name, id}, moved) {
+  const again = () => { const r = route(); if (r.page === page && r.name === name && r.id === id && !drawn) show(moved); };
+  if (page === 'product' && name) {
+    const kept = files.get(name); // null: there's no such product
+    if (kept === null || kept && Date.now() - kept.at < 10 * 60e3) return true;
+    file(name).then(again, e => { if (e.message === '404') files.set(name, null); else if (kept) kept.at = Date.now(); else failed = true; again(); });
+  } else if (!PRICES[page] && !LISTS[page] || data) return true;
+  else load().then(again);
+  return false;
+}
+let drawn = false, slow; // is the page they asked for on the screen?
 function show(moved) {
   clearTimeout(typing);
+  clearTimeout(slow);
   clearInterval(rotating);
   if (dialog.open) dialog.close();
   if (asking.open) asking.close();
-  const {page, params} = route(), state = history.state || {};
-  if (['login', 'register', 'reset'].includes(page) && account.user) { location.replace('#/dashboard'); return; }
+  const r = route(), {page} = r, state = history.state || {};
+  if (['login', 'register', 'reset'].includes(page) && account.user) return go('/dashboard', true);
   view = page;
   updateBrowse = null;
-  if (PRICES[page]) from = page === 'home' ? '' : location.hash;
+  if (PRICES[page]) from = page === 'home' ? '' : here();
   document.querySelectorAll('[data-nav]').forEach(a => a.dataset.nav === (page === 'product' ? 'browse' : page) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   $('head-search').hidden = page === 'home' || page === 'browse' || Object.hasOwn(FORMS, page);
   $('head-search').querySelector('input').value = '';
   const needsLogin = !account.user && (LISTS[page] || page === 'settings');
-  if (!data && !needsLogin && (PRICES[page] || LISTS[page])) { waiting(); return; }
+  drawn = false;
+  if (!needsLogin && (failed || !ready(r, moved))) {
+    if (failed || !moved) waiting(); else slow = setTimeout(waiting, 250); // most come sooner, so the page doesn't flash
+    return;
+  }
+  if (page === 'product') { // an old address, or one with the product's key in it: change it to the product's own
+    const g = r.name ? files.get(r.name) : known(r.id) || known(moves.get(r.id));
+    if (g?.slug && g.slug !== r.name) { history.replaceState(history.state, '', productLink(g)); return show(moved); }
+  }
   shown = state.shown || PAGE;
-  if (needsLogin) pages.login({asked: page}); else ALL[page](params);
+  delete main.dataset.first;
+  if (needsLogin) pages.login({asked: page}); else ALL[page](r);
+  drawn = true;
+  canonical();
+  mend();
   if (LISTS[page] && account.state === 'ready') account.refresh(); // it may have changed in another tab
   if (moved) {
     // back to a list: return to the same product. Anywhere else: start at the top.
@@ -480,27 +461,32 @@ function show(moved) {
     (link || main.querySelector('h1') || main).focus({preventScroll: true});
   }
   scrollTo(0, state.y || 0);
-  const part = page === 'settings' && !state.y && document.getElementById(params.get('go')); // one section of the settings
+  const part = page === 'settings' && !state.y && document.getElementById(r.params.get('go')); // one section of the settings
   if (part) { part.scrollIntoView(); part.querySelector('h2')?.focus({preventScroll: true}); }
 }
 function waiting() {
+  if (!failed && main.dataset.first === location.pathname) return; // the page Cloudflare sent is already worth reading
   main.replaceChildren(failed ? h('div', {class: 'col'}, h('h1', {class: 'mid', tabindex: -1}, 'Prices didn’t load'), h('p', {class: 'mut', role: 'alert'}, 'Check your connection, then try again.'),
-    h('div', null, h('button', {class: 'b', type: 'button', onclick: () => { failed = false; waiting(); load(); }}, 'Try again'))) : h('p', {class: 'mut', role: 'status'}, 'Loading prices…'));
+    h('div', null, h('button', {class: 'b', type: 'button', onclick: () => { failed = false; show(); }}, 'Try again'))) : h('p', {class: 'mut', role: 'status'}, 'Loading prices…'));
 }
 history.scrollRestoration = 'manual';
-const remember = link => data && history.replaceState({...history.state, y: Math.round(scrollY), shown, ...(link ? {link} : {})}, '');
+const remember = link => drawn && history.replaceState({...history.state, y: Math.round(scrollY), shown, ...(link ? {link} : {})}, '');
 let scrolling;
 addEventListener('scroll', () => { clearTimeout(scrolling); scrolling = setTimeout(remember, 200); }, {passive: true});
 document.addEventListener('click', e => {
-  const a = e.target.closest?.('a[href^="#"]');
-  if (!a || e.ctrlKey || e.metaKey || e.shiftKey) return;
-  const href = a.getAttribute('href');
+  const a = e.target.closest?.('a[href]'), href = a?.getAttribute('href');
+  if (!a || e.defaultPrevented || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
   if (href === '#main') { e.preventDefault(); main.focus(); return; }
+  if (!/^\/(?!\/)/.test(href) || a.target) return; // another site, or a new tab
+  e.preventDefault();
   clearTimeout(scrolling);
-  if (href === location.hash) { e.preventDefault(); dialog.close(); asking.close(); scrollTo(0, 0); return; }
+  if (href === here()) { dialog.close(); asking.close(); scrollTo(0, 0); return; }
   remember(href);
+  history.pushState(null, '', href);
+  show(true);
 });
-addEventListener('hashchange', () => { clearTimeout(scrolling); show(true); });
+addEventListener('popstate', () => { clearTimeout(scrolling); failed = false; show(true); });
+addEventListener('hashchange', () => { if (location.hash.startsWith('#/')) show(true); }); // someone pasted an old address
 
 // ---------- logging in and out ----------
 function header() {
@@ -511,7 +497,7 @@ function header() {
 async function arrive() {
   const w = account.waiting.get();
   account.waiting.clear();
-  location.replace(w ? w.path : from || '#/dashboard');
+  go(w ? w.path.startsWith('#/') ? modern(w.path) : w.path : from || '/dashboard', true);
   if (!w) return;
   try {
     const row = await account.add({...w, links: (w.links || []).filter(u => typeof u === 'string').slice(0, 5)});
@@ -523,7 +509,7 @@ account.when('user', () => {
   header();
   if (['confirm', 'new-password', 'unsubscribe'].includes(view)) return; // these pages finish their own work first
   if (account.user && Object.hasOwn(FORMS, view)) { arrive(); return; }
-  if (!account.user && (LISTS[view] || view === 'settings')) { location.replace('#/'); return; }
+  if (!account.user && (LISTS[view] || view === 'settings')) { go('/', true); return; }
   const y = scrollY;
   show();
   scrollTo(0, y);
@@ -531,19 +517,19 @@ account.when('user', () => {
 account.when('watches', () => {
   mend();
   document.querySelectorAll('.w8').forEach(e => e.sync?.());
-  if (LISTS[view] && data && account.user) { const y = scrollY; LISTS[view](); scrollTo(0, y); }
+  if (LISTS[view] && drawn && account.user) { const y = scrollY; LISTS[view](); scrollTo(0, y); }
 });
 addEventListener('visibilitychange', () => { if (!document.hidden && account.user && !busy()) account.refresh(); }); // changes made on another device
 
 // ---------- header, footer ----------
 $('head-search').addEventListener('submit', e => {
   e.preventDefault();
-  remember();
-  location.hash = '#/browse?' + writeFilters({...newFilters(), q: e.target.querySelector('input').value});
+  go(browseLink({...newFilters(), q: e.target.querySelector('input').value}));
 });
+$('health').closest('details').addEventListener('toggle', () => { if (!data) { $('health').textContent = 'Loading…'; load(); } });
 function footer() {
   const all = Object.entries(data.stores || {}).sort((a, b) => a[1].ok - b[1].ok || a[0].localeCompare(b[0])), count = {};
-  data.items.forEach(i => { if (i.kind) count[i.store] = (count[i.store] || 0) + 1; });
+  for (const g of groups.values()) for (const i of g.items) count[i.store] = (count[i.store] || 0) + 1;
   $('health').replaceChildren(`${all.filter(s => s[1].ok).length} of ${plural(all.length, 'shop')} answered their last check.`);
   $('shops').replaceChildren(...all.map(([name, s]) => h('li', null, h('b', null, name), s.ok ? `, ${plural(count[name] || 0, 'listing')}` : h('span', {class: 'warn'}, `: ${s.error || 'not checked yet'}`))));
 }
@@ -555,51 +541,83 @@ document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click'
 themes();
 
 // ---------- prices ----------
-// GitHub Actions saves them to the "data" branch. A copy of the site on another account reads that account's prices.
+// GitHub Actions saves them to the "data" branch, and split.mjs makes the small files there. A copy of the site on another account reads
+// that account's prices, and a preview reads its own.
 const onGitHub = location.hostname.endsWith('.github.io');
-const source = `https://raw.githubusercontent.com/${onGitHub ? location.hostname.split('.')[0] : 'v0ssss'}/${onGitHub && location.pathname.split('/')[1] || 'pokeprice'}/data/`;
-const read = async url => { const r = await fetch(url, {cache: 'no-cache'}); if (!r.ok) throw new Error(r.status); return r.json(); };
-// GitHub sends the price file as it is, nearly 9 MB, so read the squashed copy, about 1 MB. If that fails for any reason, read the full one.
-async function readPrices() {
-  if (window.DecompressionStream) {
-    try {
-      const r = await fetch(source + 'data.json.gz', {cache: 'no-cache'});
-      if (r.ok) return await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();
-    } catch { /* the full one is next */ }
-  }
-  return read(source + 'data.json');
+const source = config.PRICES || `https://raw.githubusercontent.com/${onGitHub ? location.hostname.split('.')[0] : 'v0ssss'}/${onGitHub && location.pathname.split('/')[1] || 'pokeprice'}/data/`;
+const grab = async name => { const r = await fetch(source + name, {cache: 'no-cache'}); if (!r.ok) throw new Error(r.status); return r; };
+const read = async name => (await grab(name)).json(), unzip = async name => new Response((await grab(name)).body.pipeThrough(new DecompressionStream('gzip'))).json();
+// Every listing in full, about 1 MB. Only for when the small files are missing, the browser is too old to open them, or a lost watch has to be found.
+async function readAll() {
+  const d = await (window.DecompressionStream ? unzip('data.json.gz').catch(() => read('data.json')) : read('data.json'));
+  return {data: d, groups: group(d)};
 }
-let loadedOnce;
-const loaded = new Promise(done => { loadedOnce = done; });
-async function load() {
+async function readIndex() {
+  const d = await unzip('search.json.gz');
+  return {data: d, groups: fromIndex(d)};
+}
+// one product's own file. An old address leads to the new one.
+const asked = new Map();
+function keep(p) {
+  files.set(p.slug, Object.assign(fromFile(p), {at: Date.now()}));
+  loadedAt ||= Date.now();
+  (p.was || []).forEach(key => moves.set(key, p.key));
+  return p;
+}
+function file(name) {
+  if (!asked.has(name)) asked.set(name, read(`product/${name}.json`).then(async p => { if (!p.to) return keep(p); const g = await file(p.to); files.set(name, g); return g; }).finally(() => asked.delete(name)));
+  return asked.get(name);
+}
+const known = key => groups.get(key) || key && [...files.values()].find(g => g?.key === key);
+// the same product with every listing's title and link
+async function details(g) {
+  const kept = files.get(g.slug);
+  if (g.items[0].url || kept && data && kept.checked >= data.checked) return g.items[0].url ? g : kept;
+  return file(g.slug).catch(e => { if (kept) return kept; throw e; });
+}
+let loading;
+const load = () => loading ??= (async () => {
   loadedAt = Date.now();
-  const [d, old] = await Promise.allSettled([readPrices(), read(source + 'history.json')]);
+  const [d, old] = await Promise.allSettled([window.DecompressionStream ? readIndex().catch(readAll) : readAll(), read('history.json')]);
   if (old.status === 'fulfilled') past = old.value;
-  if (d.status === 'rejected') { if (!data) { failed = true; waiting(); } return; }
-  if (data && data.checked === d.value.checked) return;
+  if (d.status === 'rejected') { if (!data) failed = true; return; }
+  if (data && data.checked === d.value.data.checked) return;
   const first = !data;
-  data = d.value;
-  groups = group(data);
+  ({data, groups} = d.value);
+  Object.entries(data.moved || {}).forEach(([key, to]) => moves.set(key, to));
   footer();
   mend();
-  loadedOnce();
-  // new prices while someone is reading: refresh the page they're on without moving them. Never while they're filling in a form.
-  if (Object.hasOwn(FORMS, view) || Object.hasOwn(READ, view) || view === 'settings') return;
-  if (first) show(); else if (updateBrowse) updateBrowse(); else { const y = scrollY; show(); scrollTo(0, y); }
+  if (!first) redraw();
+})().finally(() => { loading = null; });
+// new prices while someone is reading: refresh the page they're on without moving them. Never while they're filling in a form.
+function redraw() {
+  if (!drawn || Object.hasOwn(FORMS, view) || Object.hasOwn(READ, view) || view === 'settings') return;
+  if (updateBrowse) updateBrowse(); else { const y = scrollY; show(); scrollTo(0, y); }
+}
+async function renew() {
+  const {page, name} = route(), was = page === 'product' && files.get(name)?.checked;
+  if (data || !was) await load();
+  if (was) { loadedAt = Date.now(); if ((await file(name).catch(() => ({checked: was}))).checked !== was && !busy()) redraw(); }
 }
 const busy = () => dialog.open || asking.open || main.contains(document.activeElement) && document.activeElement !== main && document.activeElement.tagName !== 'H1';
 setInterval(() => {
   window.ppTheme.apply(chosen);
-  if (!data) return;
-  document.querySelectorAll('.ago').forEach(e => { e.textContent = `${e.dataset.before}checked ${ago(data.checked)}`; });
-  if (Date.now() - loadedAt > 10 * 60e3 && !document.hidden && !busy()) load();
+  document.querySelectorAll('.ago').forEach(e => { const at = e.dataset.at || data?.checked; if (at) e.textContent = `${e.dataset.before}checked ${ago(at)}`; });
+  if (loadedAt && Date.now() - loadedAt > 10 * 60e3 && !document.hidden && !busy()) renew();
 }, 60e3);
-const shared = {main, header, loaded, arrive, ask, watchPrompt, closeAsk: () => asking.close(), toast, unwatch, compare, checked, lens,
+// Where a list only knows a product's shops, its link to the shop comes a moment later. Until then the button opens the product.
+function laterLink(g) {
+  const a = h('a', {class: 'b', href: productLink(g)}, 'See the shop', h('span', {class: 'hide'}, ` for ${g.name}`));
+  details(g).then(full => a.replaceWith(shopLink(inStock(full) || full.items[0]) || a), () => { /* the product page still works */ });
+  return a;
+}
+const shared = {main, header, load, go, known, arrive, ask, watchPrompt, closeAsk: () => asking.close(), toast, unwatch, compare, checked, lens, shopLink: laterLink,
   get data() { return data; }, get groups() { return groups; }, get past() { return past; },
   suggestions: () => search(groups, {...newFilters(), stock: ['in']}, data.sets).filter(x => x.g.image).slice(0, 4).map(({g, best}) => tile(g, best, {level: 'h3'}))};
 pages.use(shared);
 alerts.use(shared);
 account.start();
 header();
+const sent = $('first'); // the product in the page Cloudflare sent, so it needn't be asked for again
+if (sent) { try { keep(JSON.parse(sent.textContent)); } catch { /* it's asked for instead */ } sent.remove(); }
 show();
-load();

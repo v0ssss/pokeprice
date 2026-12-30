@@ -119,6 +119,9 @@ test('a product no shop lists keeps its place, and one whose key changed is foun
   const seen = {1: {price: 100, told: 100, stock: 'sold', pre: false, rule: ''}};
   deepEqual(plan({seen, watches: [watch({term: 'gone'})]}, facts([listing(5)]), NOW).seen, seen);
   equal(plan({seen, watches: [watch({term: 'old key', links: ['https://ShopA.example/x']})]}, facts([listing(90)]), NOW).items[0].why, 'stock');
+  const groups = group({items: [listing(90)]}), find = finder(groups, {'older key': 'old key', 'old key': 'X', a: 'b', b: 'a'});
+  equal(find(watch({term: 'older key'})).key, 'X', 'or through the record of changed keys');
+  equal(find(watch({term: 'a'})), undefined);
 });
 test('several changes: the most useful first', () => {
   const items = ['a', 'b', 'c', 'd'].map((key, n) => listing([90, 50, 70, 10][n], 'in', 'Shop A', {key, name: key}));
@@ -157,9 +160,10 @@ const mail = (items, more) => render({kind: 'alert', detail: {items}}, {site: 'h
 test('the target email', () => {
   const e = mail([item({lowest: 90})]);
   equal(e.subject, 'X & Y Tin is $79.00 at Shop A');
-  for (const words of ['It hit your price', 'X &#38; Y Tin', 'In stock at Shop A when we checked at 1:00 pm, 13 January (Sydney time). Your target was $85.00, and this is the lowest price in 90 days.', 'See all 5 shops', 'This alert is now off', 'https://s.example/#/product?id=English%7CTin%7CX+%26+Y', 'https://s.example/#/unsubscribe?token=abc', 'https://s.example/#/alerts', 'help@s.example', 'width=220']) ok(e.html.includes(words), words);
+  for (const words of ['It hit your price', 'X &#38; Y Tin', 'In stock at Shop A when we checked at 1:00 pm, 13 January (Sydney time). Your target was $85.00, and this is the lowest price in 90 days.', 'See all 5 shops', 'This alert is now off', 'https://s.example/product?id=English%7CTin%7CX+%26+Y', 'https://s.example/unsubscribe#token=abc', 'https://s.example/alerts', 'help@s.example', 'width=220']) ok(e.html.includes(words), words);
   equal(e.headers['List-Unsubscribe'], '<https://s.example/unsubscribe?token=abc>');
-  match(e.text, /Unsubscribe: https:\/\/s\.example\/#\/unsubscribe\?token=abc/);
+  match(e.text, /Unsubscribe: https:\/\/s\.example\/unsubscribe#token=abc/);
+  match(mail([item({slug: 'x-and-y-tin-english'})]).html, /href="https:\/\/s\.example\/product\/x-and-y-tin-english"/); // its own page, once split.mjs has named it
   match(e.html, /Sent by PokePrice, run by Pat &#60;Example&#62;\. Questions\? <a href="mailto:help@s\.example"/);
   match(e.text, /Sent by PokePrice, run by Pat <Example>\. Questions\? help@s\.example/);
 });
@@ -212,6 +216,8 @@ test('everyone gets their own email, a page of people at a time', async () => {
   ok(w.log.mail.every(m => m.html.includes('code-' + m.to[0])), 'each with their own unsubscribe link');
   await go(w, 90);
   equal(w.log.mail.length, 5, 'and only once');
+  await go(w, 80, {addresses: {names: {X: 'x-tin-english'}}, now: NOW + 25 * H});
+  match(w.log.mail.at(-1).html, /https:\/\/s\.example\/product\/x-tin-english"/, 'with a link to the product’s own page');
 });
 test('an email that couldn’t go out is tried again with the same id, and isn’t made twice', async () => {
   let up = false;
