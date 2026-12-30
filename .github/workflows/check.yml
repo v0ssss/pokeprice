@@ -39,7 +39,7 @@ jobs:
     permissions: {contents: write}  # only the saving part of prices.yml uses it
     uses: ./.github/workflows/prices.yml
     with: {full: "${{ inputs.full }}"}
-    secrets: {DISCORD_WEBHOOK: "${{ secrets.DISCORD_WEBHOOK }}"}
+    secrets: {DISCORD_WEBHOOK: "${{ secrets.DISCORD_WEBHOOK }}", FEEDS: "${{ secrets.FEEDS }}"}
   # Emails people about what they watch. It runs on its own after the prices are saved, so trouble here can't touch them.
   # Off until the repository variable ALERTS is "on". Everything else it needs is a secret, because these logs are public.
   alerts:

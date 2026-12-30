@@ -2,7 +2,7 @@
 
 It only reads public product lists and pages. It never logs in, adds to a cart or buys.
 """
-import html, json, os, pathlib, re, subprocess, sys, time
+import csv, html, json, os, pathlib, re, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from urllib.parse import urljoin, urlsplit
@@ -14,6 +14,10 @@ SITE = os.environ.get("SITE", "")
 CONTACT = os.environ.get("CHECKER_CONTACT", "").strip()  # where a shop can write to us
 HEADERS = {"User-Agent": f"PokePrice price checker (+{CONTACT})" if CONTACT else "PokePrice personal checker"}
 REFUSED = "asks not to be checked automatically"
+# What we know about each shop's permission. It goes in stores.json, and a shop without one is unknown. Only the first two may be read once
+# the owner sets PERMITTED_ONLY to on. The evidence and contacts are kept privately, never here.
+PERMISSIONS = ("authorised", "permitted", "asked", "prohibited", "unknown")
+PERMITTED_ONLY = os.environ.get("PERMITTED_ONLY", "").strip() == "on"
 LABEL = {"in": "In stock", "listed": "Listed, check stock", "preorder": "Pre-order"}
 # limits for one shop. The biggest needs about 6 minutes and 0.5 MB of listings
 LONGEST, MEMORY, MOST = 15 * 60, 2 ** 30, 5_000_000
@@ -35,7 +39,7 @@ def get(url, **kw):
 def alone(job, *args):
     """Runs job(*args) in a process of its own, which is stopped if it goes over the limits. Anything a shop sends could hang it or use up
     the memory, and this way only that shop misses out. Answers (what the job said, None) or (None, what went wrong)."""
-    env = {k: v for k, v in os.environ.items() if k != "HOOK"}  # reading a shop never needs the Discord address
+    env = {k: v for k, v in os.environ.items() if k not in ("HOOK", "FEEDS")}  # reading a shop never needs these. Its own feed's address comes in args
     try:
         p = subprocess.run([sys.executable, __file__, job.__name__], input=json.dumps(args), capture_output=True, text=True, env=env, timeout=LONGEST)
     except subprocess.TimeoutExpired:
@@ -46,6 +50,10 @@ def alone(job, *args):
 
 
 # ---------- what each shop asks of automatic visitors ----------
+
+def allowed(shop):
+    return shop.get("permission") in PERMISSIONS[:2]
+
 
 def rules(text):
     """The lines of a robots.txt meant for us, as (path, allowed), and how many seconds it asks for between pages."""
@@ -241,7 +249,49 @@ def fetch_woo(store):
     return items, page
 
 
+FEED = {"title": ("title", "name", "productname", "producttitle"), "url": ("link", "url", "producturl", "productlink"), "price": ("saleprice", "price", "currentprice"),
+        "stock": ("availability", "stockstatus", "stock"), "image": ("imagelink", "imageurl", "image"), "currency": ("currency", "currencycode"),
+        "about": ("brand", "producttype", "category", "googleproductcategory")}  # the column names feeds use, in small letters without spaces or signs
+
+
+def fetch_feed(store):
+    """Pokémon TCG listings in a product feed that the shop or its affiliate program gave us: a table with commas or tabs between the columns."""
+    if not store["feed"]:
+        raise ValueError("its feed address isn't set")
+    r = get(store["feed"])
+    r.raise_for_status()
+    text = r.content.decode("utf-8-sig", "replace")
+    rows = csv.DictReader(text.splitlines(keepends=True), delimiter="\t" if "\t" in text.split("\n", 1)[0] else ",")
+    column = {re.sub(r"^g:|[^a-z]", "", (name or "").lower()): name for name in rows.fieldnames or []}
+    for need in ("title", "url", "price"):
+        if not any(c in column for c in FEED[need]):
+            raise ValueError(f"its feed has no {need} column")
+    # only plain links to the shop's own site: ones that earn a commission have to be labelled on the website first
+    ours = re.compile(r"https://(www\.)?" + re.escape(urlsplit(store["url"]).netloc.removeprefix("www.")) + r"/\S+")
+    items, seen = {}, 0
+    for row in rows:
+        seen += 1
+        cell = {k: next((row[column[c]] for c in names if c in column and row[column[c]]), "") for k, names in FEED.items()}
+        money = re.search(r"\d[\d,]*(?:\.\d+)?", cell["price"])
+        if "pokemon" not in norm(f"{cell['title']} {cell['about']}") or not cell["title"] or not money or not ours.fullmatch(cell["url"]):
+            continue
+        unit = re.search(r"\b[A-Z]{3}\b", f"{cell['price']} {cell['currency']}")
+        if unit and unit[0] != "AUD":
+            raise ValueError(f"prices are in {unit[0]}, not Australian dollars")
+        can = state(cell["stock"])
+        i = listing(store, cell["url"], cell["title"], float(money[0].replace(",", "")), can != "sold", "preorder" if can == "preorder" else "", cell["image"])
+        if i:
+            if not can and i["status"] == "in":
+                i["status"] = "listed"  # the feed doesn't say whether it can be bought right now
+            items[i["url"]] = i
+    if not items:
+        raise ValueError("no Pokémon products found" if seen else "its product list is empty")
+    return items, 1
+
+
 def fetch(store):
+    if "feed" in store:
+        return fetch_feed(store)
     if "link" in store:
         return fetch_category(store), store.get("pages", 1)
     if store.get("woo"):
@@ -303,13 +353,20 @@ def fetch_category(store):
     return items
 
 
-# Other retailers' products are checked one pasted link at a time
-PAGES = {"ebgames.com.au": "EB Games", "bigw.com.au": "Big W", "kmart.com.au": "Kmart", "target.com.au": "Target",
-         "woolworths.com.au": "Woolworths", "davidjones.com": "David Jones", "officeworks.com.au": "Officeworks",
-         "toymate.com.au": "Toymate", "jbhifi.com.au": "JB Hi-Fi"}
+# Other retailers' products are checked one pasted link at a time. If the shop is in stores.json too, its permission comes from there
+PAGES = {"ebgames.com.au": {"id": "eb-games", "name": "EB Games"}, "bigw.com.au": {"id": "big-w", "name": "Big W"},
+         "kmart.com.au": {"id": "kmart", "name": "Kmart"}, "woolworths.com.au": {"id": "woolworths", "name": "Woolworths"},
+         "davidjones.com": {"id": "david-jones", "name": "David Jones"}, "officeworks.com.au": {"id": "officeworks", "name": "Officeworks"},
+         "toymate.com.au": {"id": "toymate", "name": "Toymate"}, "jbhifi.com.au": {"id": "jb-hi-fi", "name": "JB Hi-Fi"}}
 BLOCKED = {"David Jones"}  # these turn automatic visitors away, so they are left alone
 STATES = {"instock": "in", "limitedavailability": "in", "onlineonly": "in", "available": "in", "preorder": "preorder",
           "presale": "preorder", "outofstock": "sold", "soldout": "sold", "oos": "sold", "discontinued": "sold", "backorder": "sold"}
+
+
+def page_shop(url, shops):
+    """The shop a pasted link belongs to, or None if we don't check it."""
+    page = PAGES.get(urlsplit(url).netloc.removeprefix("www.")) if url.startswith("https://") else None
+    return page and next((s for s in shops if s.get("id") == page["id"]), page)
 
 
 def state(value):
@@ -374,6 +431,8 @@ def look(url):
 def attempt(store, said):
     """One try at a whole shop: [[listings, pages] or None, what went wrong, what its robots.txt says]."""
     try:
+        if "feed" in store:  # the shop gave us this file to read, so there is nothing to ask first
+            return fetch(store), None, None
         if not said:
             said = asks(*addresses(store))
             time.sleep(max(1, said["wait"]) if said["ok"] else 0)
@@ -465,6 +524,16 @@ def main():
     data = read("docs/data.json", {"items": [], "stores": {}})
     history, watches, shops = read("docs/history.json", {}), read("watches.json", []), read("stores.json", [])
     health, now = data.get("stores", {}), int(time.time())
+    feeds = dict(line.split(None, 1) for line in os.environ.get("FEEDS", "").splitlines() if len(line.split(None, 1)) == 2)
+
+    # the shops we read, and the ones behind pasted links. The log is public, so it only says how many
+    pasted = [page_shop(w["term"], shops) for w in watches]
+    everyone = {s["name"]: s for s in [*pasted, *shops] if s and s["name"] not in BLOCKED}.values()
+    print(sum(not allowed(s) for s in everyone), "of", len(everyone), "shops", "are" if PERMITTED_ONLY else "would be", "left out, because no permission is recorded")
+    if PERMITTED_ONLY:
+        shops = [s for s in shops if allowed(s)]
+        if not shops:
+            raise SystemExit("Stopped: PERMITTED_ONLY is on but no shop has permission recorded, so the site would be empty")
     before = {}
     for i in data["items"]:
         c = classify(i["title"])  # again each time, so better matching rules reach every shop straight away
@@ -482,7 +551,7 @@ def main():
     def visit(s):
         said = health.get(s["name"], {}).get("asks")
         fresh = said and not force and now - said["at"] <= 86400  # robots.txt rarely changes, so once a day is enough
-        answer, trouble = alone(attempt, s, said if fresh else None)
+        answer, trouble = alone(attempt, {**s, "feed": feeds.get(s.get("id"), "").strip()} if "feed" in s else s, said if fresh else None)
         return s, *(answer or (None, trouble, said))
 
     items, alerts = {}, []
@@ -509,18 +578,22 @@ def main():
                 compare(new, "last_ok" not in h)
                 health[name] = {"ok": True, "at": now, "last_ok": now, "pages": pages, "asks": said}
                 print("ok", name, len(new))
-    names = {s["name"] for s in shops}
+    names = {s["name"]: s.get("id", "") for s in shops}
     done = {s["name"] for s in todo if health[s["name"]]["ok"]}
     refused = {n for n in names if health.get(n, {}).get("error") == REFUSED}
     # shops that failed or weren't due keep their last known prices. Ones that ask to be left alone are taken off the site.
-    items.update({u: i for u, i in before.items() if i["store"] in names - done - refused and not i.get("page")})
+    items.update({u: i for u, i in before.items() if i["store"] in names.keys() - done - refused and not i.get("page")})
 
     links, known = {}, {plain(u) for u in items}
     for w in watches:
         url = w["term"]
-        shop = PAGES.get(urlsplit(url).netloc.removeprefix("www.")) if url.startswith("https://") else None
+        shop = page_shop(url, shops)
         if not shop or plain(url) in known:
             continue
+        if PERMITTED_ONLY and not allowed(shop):
+            links[url] = f"{shop['name']} isn't checked at the moment"
+            continue
+        shop = shop["name"]
         if shop in BLOCKED:
             links[url] = f"{shop} blocks automatic checks"
             continue
@@ -572,7 +645,7 @@ def main():
         if results:
             discord = "ok" if all(results) else "failed"
 
-    out = {"checked": now, "discord": discord, "told": told, "links": links, "sets": list(SETS), "stores": {k: v for k, v in health.items() if k in names}}
+    out = {"checked": now, "discord": discord, "told": told, "links": links, "sets": list(SETS), "stores": {k: {**v, "id": names[k]} for k, v in health.items() if k in names}}
     body = ",\n".join(json.dumps(i, ensure_ascii=False, separators=(",", ":")) for i in sorted(items.values(), key=lambda i: i["url"]))
     (ROOT / "docs/data.json").write_text(json.dumps(out, ensure_ascii=False)[:-1] + ', "items": [\n' + body + "\n]}\n", encoding="utf8", errors="replace")
     (ROOT / "docs/history.json").write_text("{" + ",\n".join(f"{json.dumps(k, ensure_ascii=False)}:{json.dumps(v)}" for k, v in sorted(history.items())) + "}\n", encoding="utf8", errors="replace")

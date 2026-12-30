@@ -2,12 +2,12 @@
 
 ## Current code
 
-- `stores.json`: 122 shops. Shopify, WooCommerce, and some big retailers' category pages.
+- `stores.json`: 119 shops, each with an `id` that never changes. Shopify, WooCommerce, and some big retailers' category pages. Product feeds work too, but no shop uses one yet.
 - `catalog.py`: works out set, type, language and a product `key` from each title, so shops can be matched. `norm()` is copied in `docs/index.html`; keep the two the same.
 - `check.py`: reads shops that are due, compares with the last result, sends Discord alerts, writes `data.json` and `history.json`.
 - `.github/workflows/check.yml`: each run starts the next about 15 minutes later. It calls `prices.yml`, where one job reads the shops with no right to change this repository, and another saves the prices. Each shop is read about every 30 minutes, very large ones about every 90. It runs on `main`.
 - `docs/index.html`: the whole site. It reads both files from the `data` branch through `raw.githubusercontent.com`, so a local preview shows live prices.
-- `docs/data.json` on `main` is an old copy, used only as a fallback.
+- `docs/data.json` and `docs/history.json` exist only while a check runs. Don't commit them: everything in `docs/` is published.
 
 Pushing changes to `check.py`, `catalog.py`, `stores.json` or `watches.json` on `main` starts a check. Avoid touching them in phase 1.
 
@@ -109,6 +109,14 @@ Built before there was a domain. Nothing here shows on the live site while accou
 To switch it off, turn it off in Supabase first.
 
 **To finish the privacy policy and terms,** add the build variables `RUN_BY` (the person or business that runs the site) and `CONTACT_EMAIL`.
+
+### Shop permissions
+
+- **Ids:** `stores.json` gives every shop an `id`, and `PAGES` in `check.py` does the same for shops that are only read through pasted links. A shop in both has the same id, and its permission comes from `stores.json`. `data.json` repeats the id beside each shop's health, so the site and alerts can use it. Listings still carry the shop's name.
+- **Permission:** `permission` is one of `PERMISSIONS` in `check.py`, and leaving it out means unknown. It is public, so it only says where things stand. The evidence is kept privately.
+- **The switch:** while the repository variable `PERMITTED_ONLY` is `on`, a shop that isn't authorised or permitted isn't contacted at all, not even for its `robots.txt`, and its listings come off the site. When it's added back, its first read is a starting point and sends no Discord alerts.
+- **Feeds:** `fetch_feed()` reads them. Addresses often hold a private key, so they live in the `FEEDS` secret, go only to the process that reads that one shop, and never appear in an error. Links that don't go to the shop's own site are skipped, because links that earn a commission need a label first.
+- `test_check.py` checks the real `stores.json` for ids, permissions and shops the owner has taken out.
 
 ### Draft database (from the design, before phases 2 and 3 were built)
 

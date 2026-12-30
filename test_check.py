@@ -1,5 +1,6 @@
 """Tests for how the price checker treats shops. Nothing here touches the internet: python3 test_check.py"""
-import json, pathlib, tempfile, threading, time, unittest
+import json, os, pathlib, tempfile, threading, time, unittest
+from urllib.parse import urlsplit
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest import mock
 import requests
@@ -34,6 +35,84 @@ class Rules(unittest.TestCase):
         self.assertEqual(check.reason(ValueError("prices are in X\n::error::hi")), "prices are in X ::error::hi")
 
 
+class ShopList(unittest.TestCase):
+    """The real stores.json, so a slip in it is caught before it goes live."""
+    shops = json.loads((pathlib.Path(__file__).parent / "stores.json").read_text(encoding="utf8"))
+
+    def test_every_shop_has_its_own_id(self):
+        for s in self.shops:
+            self.assertRegex(s.get("id", ""), r"^[a-z0-9]+(-[a-z0-9]+)*$", s["name"])
+        for part in ("id", "name"):
+            self.assertEqual(len({s[part] for s in self.shops}), len(self.shops), part)
+
+    def test_pasted_links_use_the_same_ids(self):
+        names = {s["id"]: s["name"] for s in self.shops}
+        for page in check.PAGES.values():
+            self.assertEqual(names.get(page["id"], page["name"]), page["name"])
+            self.assertEqual(page["id"] in names, page["name"] in names.values())
+
+    def test_permissions_are_spelt_right(self):
+        for s in [*self.shops, *check.PAGES.values()]:
+            self.assertIn(s.get("permission", "unknown"), check.PERMISSIONS, s["name"])
+        self.assertEqual([p for p in (*check.PERMISSIONS, None, "Permitted ") if check.allowed({"permission": p})], ["authorised", "permitted"])
+        self.assertFalse(check.allowed({}))
+
+    def test_shops_the_owner_took_out_stay_out(self):
+        read = {urlsplit(s["url"]).netloc.removeprefix("www.") for s in self.shops} | set(check.PAGES)
+        self.assertFalse(read & {"kollecter.com.au", "toysrus.com.au", "target.com.au"})
+
+
+class Feed(unittest.TestCase):
+    """A product feed instead of reading a shop's pages. The rows here are made up."""
+    store = {"id": "toy-shop", "name": "Toy Shop", "url": "https://www.toys.au", "feed": "https://feeds.test/?key=private", "wait": 1}
+
+    def read(self, text, status=200):
+        r = requests.Response()
+        r.status_code, r._content = status, text if isinstance(text, bytes) else text.encode()
+        with mock.patch.object(check, "get", return_value=r):
+            return check.attempt(self.store, None)
+
+    def test_reads_a_feed(self):
+        (items, pages), error, said = self.read(b"\xef\xbb\xbf" + """Title,Link,Price,Sale Price,Availability,Image Link,Brand
+"Pok\u00e9mon TCG 151 Booster Bundle, 6 packs",https://www.toys.au/p/1,"1,059.95 AUD",,in stock,https://www.toys.au/1.jpg,Nintendo
+151 Elite Trainer Box,https://toys.au/p/2,99.00,89.50,out of stock,,Pokemon
+Pokemon 151 Booster Box,https://www.toys.au/p/3,$299,,ask us,,
+Teddy bear,https://www.toys.au/p/4,20,,in stock,,Bears
+Pokemon 151 Tin,https://track.test/?to=toys.au,30,,in stock,,
+Pokemon 151 Mini Tin,javascript:alert(1),30,,in stock,,
+Pokemon 151 Mini Tin,https://[broken,30,,in stock,,
+Pokemon 151 Mini Tin,https://www.toys.au.fake.test/p/6,30,,in stock,,
+Pokemon 151 Mini Tin,https://www.toys.au@fake.test/p/7,30,,in stock,,
+Pokemon 151 Booster Pack,https://www.toys.au/p/5,call us,,in stock,,
+Pokemon 151 Blister
+""".encode())
+        self.assertEqual((pages, error, said), (1, None, None))
+        self.assertEqual({u[-1]: (i["price"], i["status"]) for u, i in items.items()}, {"1": (1059.95, "in"), "2": (89.5, "sold"), "3": (299.0, "listed")})
+        self.assertEqual({i["store"] for i in items.values()}, {"Toy Shop"})
+
+    def test_reads_tabs_and_googles_names(self):
+        (items, _), _, _ = self.read("g:title\tg:link\tg:price\tg:availability\nPokemon 151 Booster Box\thttps://toys.au/p/1\t299.00 AUD\tpreorder\n")
+        self.assertEqual(len(items), 1)
+
+    def test_says_what_is_wrong(self):
+        for text, want in [("a,b\n1,2\n", "no title column"), ("title,link\n", "no price column"), ("", "no title column"), ("title,link,price\n", "list is empty"),
+                           ("title,link,price\nPokemon 151 Tin,https://toys.au/1,30 GBP\n", "prices are in GBP"), ("title,link,price\nTeddy,https://toys.au/1,30\n", "no Pok")]:
+            found, error, _ = self.read(text)
+            self.assertIsNone(found)
+            self.assertIn(want, error)
+
+    def test_the_address_stays_private(self):
+        for trouble in (requests.ConnectionError(self.store["feed"]), requests.exceptions.MissingSchema(self.store["feed"])):
+            with mock.patch.object(check, "get", side_effect=trouble):
+                self.assertNotIn("private", check.attempt(self.store, None)[1])
+        self.assertNotIn("private", self.read("", 403)[1])
+        with mock.patch.dict(os.environ, {"FEEDS": "toy-shop " + self.store["feed"], "HOOK": "x"}), mock.patch.object(check.subprocess, "run") as run:
+            run.return_value.returncode, run.return_value.stdout = 0, "[]"
+            check.alone(check.attempt, self.store, None)
+        self.assertFalse({"FEEDS", "HOOK"} & set(run.call_args.kwargs["env"]))
+        self.assertNotIn("private", str(run.call_args.args))  # other programs can see these
+
+
 class Discord(unittest.TestCase):
     def test_a_title_pings_nobody(self):
         with mock.patch.object(check.requests, "post") as post:
@@ -48,7 +127,7 @@ class WholeCheck(unittest.TestCase):
         self.root = pathlib.Path(tempfile.mkdtemp())
         (self.root / "docs").mkdir()
         self.shops = {"open.au": "User-agent: *\nDisallow: /cart", "slow.au": "User-agent: *\nCrawl-delay: 7", "shut.au": "User-agent: *\nDisallow: /", "broken.au": 503}
-        self.save("stores.json", [{"name": h, "url": f"https://{h}"} for h in self.shops])
+        self.save("stores.json", [{"id": h.replace(".", "-"), "name": h, "url": f"https://{h}"} for h in self.shops])
         old = {"status": "in", "title": "Pokemon 151 Booster Bundle", "price": 50.0, "image": "", "since": 1}
         self.save("docs/data.json", {"items": [{**old, "store": h, "url": f"https://{h}/products/old?variant=1"} for h in self.shops],
                                      "stores": {h: {"ok": True, "at": 1, "last_ok": 1, "pages": 1} for h in self.shops}})
@@ -73,12 +152,55 @@ class WholeCheck(unittest.TestCase):
         r._content = body.encode()
         return r
 
-    def run_once(self):
+    def run_once(self, **settings):
         self.asked.clear()
         self.slept.clear()
-        with mock.patch.multiple(check, ROOT=self.root, get=self.get, alone=lambda job, *args: (job(*args), None)), mock.patch.object(check.time, "sleep", self.slept.append), mock.patch("builtins.print"):
-            check.main()
+        with mock.patch.multiple(check, ROOT=self.root, get=self.get, alone=lambda job, *args: (job(*args), None), **settings), mock.patch.object(check.time, "sleep", self.slept.append), mock.patch("builtins.print") as said:
+            try:
+                check.main()
+            finally:
+                self.log = "\n".join(" ".join(map(str, c.args)) for c in said.call_args_list)
         return json.loads((self.root / "docs/data.json").read_text(encoding="utf8"))
+
+    def allow(self, **permissions):
+        self.save("stores.json", [{"id": h[:-3], "name": h, "url": f"https://{h}", **({"permission": permissions[h[:-3]]} if h[:-3] in permissions else {})} for h in self.shops])
+        self.save("watches.json", [{"term": "https://www.kmart.com.au/product/pokemon-151-tin", "label": "Tin"}])
+
+    def test_the_permission_switch(self):
+        self.allow(open="permitted", slow="asked", broken="authorised")
+        data = self.run_once()
+        self.assertIn("3 of 5 shops would be left out", self.log)  # slow, shut and the pasted link's shop
+        self.assertEqual({n: s["id"] for n, s in data["stores"].items()}, {h: h[:-3] for h in self.shops})
+        self.assertTrue([u for u in self.asked if "slow.au" in u] and [u for u in self.asked if "kmart" in u])  # off: everything is read as before
+
+        for h in data["stores"].values():
+            h["at"] = 1  # everything is due again
+        self.save("docs/data.json", data)
+        data = self.run_once(PERMITTED_ONLY=True)
+        self.assertIn("3 of 5 shops are left out", self.log)
+        self.assertEqual({urlsplit(u).netloc for u in self.asked}, {"open.au", "broken.au"})  # not even robots.txt anywhere else
+        self.assertEqual({i["store"] for i in data["items"]}, {"open.au", "broken.au"})
+        self.assertEqual(set(data["stores"]), {"open.au", "broken.au"})
+
+    def test_the_switch_never_empties_the_site(self):
+        self.allow(open="asked")
+        before = (self.root / "docs/data.json").read_bytes()
+        with self.assertRaises(SystemExit):
+            self.run_once(PERMITTED_ONLY=True)
+        self.assertEqual((self.asked, (self.root / "docs/data.json").read_bytes()), ([], before))
+
+    def test_a_feed_address_goes_only_to_its_shop(self):
+        self.save("stores.json", [{"id": "open", "name": "open.au", "url": "https://open.au"}, {"id": "fed", "name": "Fed", "url": "https://fed.au", "feed": True}, {"id": "lost", "name": "Lost", "url": "https://lost.au", "feed": True}])
+        given = {}
+
+        def alone(job, store, said):
+            given[store["name"]] = store.get("feed")
+            return [None, "nothing", None], None
+        with mock.patch.dict(os.environ, {"FEEDS": "fed  https://feeds.test/?key=private \n\nbad line here\nopen"}):
+            with mock.patch.multiple(check, ROOT=self.root, alone=alone), mock.patch("builtins.print") as said:
+                check.main()
+        self.assertEqual(given, {"open.au": None, "Fed": "https://feeds.test/?key=private", "Lost": ""})
+        self.assertNotIn("private", str(said.call_args_list) + (self.root / "docs/data.json").read_text(encoding="utf8"))
 
     def test_follows_what_each_shop_asks(self):
         data = self.run_once()

@@ -4,7 +4,7 @@ name: Read and save prices
 on:
   workflow_call:
     inputs: {full: {type: string, default: ""}}
-    secrets: {DISCORD_WEBHOOK: {required: false}}
+    secrets: {DISCORD_WEBHOOK: {required: false}, FEEDS: {required: false}}
 jobs:
   read:
     runs-on: ubuntu-latest
@@ -27,6 +27,8 @@ jobs:
           HOOK: "${{ secrets.DISCORD_WEBHOOK }}"
           FULL: "${{ inputs.full }}"
           CHECKER_CONTACT: "${{ vars.CHECKER_CONTACT }}"  # shown to every shop, so it's a variable, not a secret
+          PERMITTED_ONLY: "${{ vars.PERMITTED_ONLY }}"  # the word on: read only shops marked authorised or permitted in stores.json
+          FEEDS: "${{ secrets.FEEDS }}"  # one line for each shop that sends a product feed: its id, a space, the address
           SITE: "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/"
       - name: Hand over the new prices
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
