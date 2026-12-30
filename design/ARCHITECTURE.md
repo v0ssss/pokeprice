@@ -132,6 +132,17 @@ To switch it off, turn it off in Supabase first.
 - **Limits:** Cloudflare's free plan runs the worker 100,000 times a day, with 10 ms of computing for each. Files don't count. Checked on 30 December 2026.
 - **Preview:** `cloudflare/preview.mjs` does the same on one computer and makes its own small files from the live prices. `preview.py` starts it.
 
+### Visitor counts
+
+- **What's kept:** `stats.counts` has one row for each day and page, shop or visit, and a total. There's no row for a person or a single view, so there's nothing to link up. `docs/legal.js` says all this, so change it before counting anything new.
+- **How it gets there:** `docs/count.js` sends `/count` the page's address, or the shop's website when someone follows a link with `data-shop` (see `shopLink()`). `worker.mjs` checks it and calls `count_visit()` in the database, which checks it again. The visitor's address and browser stop at Cloudflare. A test makes sure both use the same patterns.
+- **Visits:** a page opened from another site or directly starts one. Refreshing, going back and opening a tab from the site don't. The number of different people can't be known without recognising them, so it isn't counted.
+- **Not counted:** search engines and other programs that say what they are, filters and searches, pages that don't exist, and links to second-hand sites.
+- **Accounts** aren't counted by the site. `stats.accounts()` counts them from the logins.
+- **Who can do what:** visitors can call `count_visit()` and nothing else. The `stats` schema isn't one Supabase's API serves, so its tables only show in the dashboard. Anyone could still send made-up counts, so treat a sudden jump with care. After 20,000 different names in a day, new ones share a row called `other`.
+- **Limits:** each count runs the worker once, towards Cloudflare's 100,000 a day.
+- **To switch it on:** publish the site with the new privacy policy, then apply the `counts` migration to the real project. Until then counts are thrown away. **To stop it:** run `revoke execute on function public.count_visit(text, text, boolean) from anon;` in Supabase.
+
 ### Draft database (from the design, before phases 2 and 3 were built)
 
 ```sql
@@ -216,4 +227,4 @@ After each check, a separate step reads the changes, finds matching watches, and
 - **Email rules.** Australia's spam rules need consent, the sender's name and contact details, and a working unsubscribe honoured within 5 working days.
 - **Privacy policy and terms** are written, and the owner's details come from Cloudflare's build variables. They still need a check by someone qualified.
 - **`main` needs a rule** in GitHub that only lets it change through a pull request. It must not cover `data`, which every price check replaces.
-- **Analytics.** If added, use one without cookies and mention it in the privacy policy.
+- **Visitor counts** are the site's own, without cookies. See "Visitor counts" above. Change the privacy policy before counting anything else.

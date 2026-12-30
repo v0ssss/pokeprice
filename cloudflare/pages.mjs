@@ -8,8 +8,8 @@ import {productView, productHead, listHead, tile, compareWords} from '../docs/vi
 
 const SITE = 'https://pokeprice.org', MANY = 5; // the same as in split.mjs: search engines are asked to list a product once this many shops sell it
 // the pages docs/app.js draws by itself. Search engines are asked to leave out the ones about someone's account
-const APP = {privacy: 'Privacy policy', terms: 'Terms of use'};
-const PRIVATE = {login: 'Log in', register: 'Create account', reset: 'Reset your password', 'new-password': 'Choose a new password', confirm: 'Confirm your email', unsubscribe: 'Unsubscribe',
+export const APP = {privacy: 'Privacy policy', terms: 'Terms of use'};
+export const PRIVATE = {login: 'Log in', register: 'Create account', reset: 'Reset your password', 'new-password': 'Choose a new password', confirm: 'Confirm your email', unsubscribe: 'Unsubscribe',
   dashboard: 'Dashboard', watchlist: 'Watchlist', alerts: 'Alerts and emails', settings: 'Settings', product: 'Product'};
 
 const swap = (page, name, text) => { // the parts between <!-- name --> and <!-- /name --> in docs/index.html

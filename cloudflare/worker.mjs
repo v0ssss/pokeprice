@@ -1,4 +1,5 @@
-// Answers every address on the site that isn't a file: the pages (see pages.mjs), the sitemap, and the Unsubscribe button email apps show.
+// Answers every address on the site that isn't a file: the pages (see pages.mjs), the sitemap, the visitor counts, and the Unsubscribe button
+// email apps show.
 import {API, KEY} from '../.site/config.js'; // made by build.mjs just before this
 import {answer, unavailable} from './pages.mjs';
 import {HEADERS, PAGE} from './headers.mjs';
@@ -35,10 +36,28 @@ async function unsubscribe(request, url) {
   return send(r.ok ? 200 : 502);
 }
 
+// docs/count.js sends one of these for each page opened and each link to a shop followed. This passes on the page or the shop, and whether it's a
+// new visit. Who sent it stops here: the database only ever hears from Cloudflare. The patterns are the same as in count_visit() there.
+const PAGES = /^\/([a-z-]{1,20}|(product|set|type|shop)\/[a-z0-9-]{1,120})?$/, SHOP = /^(?=.{4,100}$)[a-z0-9-]{1,63}(\.[a-z0-9-]{1,63}){1,4}$/;
+const ROBOT = /(?<!cu)bot|crawl|spider|slurp|preview|headless|lighthouse/i; // Cubot makes phones
+async function count(request, url, later) {
+  if (request.headers.get('Origin') !== url.origin || !(Number(request.headers.get('Content-Length')) <= 300)) return send(400);
+  let what;
+  try { what = await request.json(); } catch { return send(400); }
+  const {page, shop, visit} = what || {}, isPage = typeof page === 'string' && PAGES.test(page), isShop = typeof shop === 'string' && SHOP.test(shop);
+  if (isPage === isShop) return send(400);
+  if (API && !ROBOT.test(request.headers.get('User-Agent') || 'bot')) {
+    later(fetch(`${API}/rest/v1/rpc/count_visit`, {method: 'POST', headers: {apikey: KEY, 'Content-Type': 'application/json'}, body: JSON.stringify(isPage ? {p_page: page, p_visit: visit === true} : {p_shop: shop})})
+      .then(r => { if (!r.ok) console.error('A count wasn’t saved:', r.status); }, () => console.error('A count wasn’t saved')));
+  }
+  return send(204);
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url), path = url.pathname;
     if (path === '/unsubscribe' && API && (request.method === 'POST' || url.searchParams.has('token'))) return unsubscribe(request, url);
+    if (path === '/count' && request.method === 'POST') return count(request, url, job => ctx.waitUntil(job));
     if (!['GET', 'HEAD'].includes(request.method)) return send(405);
     if (url.hostname === 'www.pokeprice.org') return send(301, null, {Location: SITE + path + url.search});
     if (path !== '/' && path.endsWith('/')) return send(301, null, {Location: url.origin + path.replace(/\/+$/, '') + url.search});

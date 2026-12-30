@@ -5,6 +5,7 @@
 export const API = '';
 export const KEY = '';
 export const ALERTS = '';  // 'on' once alert emails are really being sent
+export const COUNTS = '';  // 'on' counts pages opened and clicks to shops. See count.js
 export const BOT_KEY = ''; // Cloudflare Turnstile's site key, for the bot check
 export const RUN_BY = '';  // who runs the site and where to write, for the privacy policy and terms
 export const CONTACT = '';

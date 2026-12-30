@@ -20,6 +20,7 @@ The same booster box can be sold by dozens of shops, each with its own price, st
 - **An address for every page.** Each product, set, product type and shop has its own, such as `/product/delta-reign-booster-box-english` or `/set/delta-reign`. They show prices without JavaScript, and older links still open the same page.
 - **Accounts.** Optional, and only needed to keep a watchlist. Searching and comparing never need one.
 - **Email alerts.** For price drops, target prices, restocks and pre-orders on what you watch, with a daily or weekly summary if you want one.
+- **Counts, not tracking.** The site keeps daily totals of pages opened, visits and clicks to each shop. It uses no cookies and keeps nothing about who made them.
 - **Second-hand links.** The same search on eBay and Facebook Marketplace.
 - **Light and dark themes.** Auto is light from 7 am to 7 pm. The switch is at the top of every page.
 
@@ -71,11 +72,12 @@ Built with Python, plain HTML, CSS and JavaScript, GitHub Actions and Cloudflare
 | `docs/data.js` | Matching, search, filters, addresses and price history |
 | `docs/ui.js` | Small parts the pages share, such as buttons and pictures |
 | `docs/account.js`, `docs/account-pages.js`, `docs/alert-pages.js`, `docs/forms.js` | Accounts, watchlists and alert settings |
+| `docs/count.js` | Sends each page view and shop click to be added to the day's totals |
 | `docs/guard.js`, `docs/legal.js` | The bot check on account forms, and the privacy policy and terms |
 | `alerts/` | Decides who to email, writes the emails and sends them |
 | `docs/config.js` | Settings for accounts. It stays empty here, and Cloudflare fills it in when it publishes the site |
 | `docs/vendor/supabase.js` | [Supabase's](https://github.com/supabase/supabase-js) login library, only loaded when someone uses an account |
-| `supabase/` | The accounts database: its tables, access rules, tests and email wording |
+| `supabase/` | The database for accounts and visitor counts: its tables, access rules, tests and email wording |
 | `preview.py` | Previews the site, with or without accounts |
 | `wrangler.jsonc`, `cloudflare/` | Publishes the live site to Cloudflare, and makes the pages it sends first |
 | `docs/robots.txt`, `docs/share.png` | Where search engines find the list of pages, and the picture shown with a shared link |
@@ -94,7 +96,7 @@ cd pokeprice
 python3 preview.py --simple
 ```
 
-Then open <http://localhost:8000>. On Windows, type `python` instead of `python3`.
+Then open <http://localhost:8000>. On Windows, type `python` instead of `python3`. As you use it, it prints what the visitor counts would add, and saves none of it.
 
 **Preview it with accounts on.** This needs Docker and Node, and uses a test database on your own computer.
 
@@ -104,7 +106,7 @@ python3 preview.py
 
 It prints the address to open. Emails aren't really sent: read them at `/_mail` on the same address. That page also has buttons that pretend prices or stock changed, to see the alert emails.
 
-**Run the tests.** The first checks how the price checker treats shops, titles and prices, and needs `pip install -r requirements.txt`. The second checks the rules for alert emails, the product addresses and the pages Cloudflare sends. The third checks the database's access rules, and needs the preview's database running.
+**Run the tests.** The first checks how the price checker treats shops, titles and prices, and needs `pip install -r requirements.txt`. The second checks the rules for alert emails, the product addresses, the pages Cloudflare sends and the visitor counts. The third checks the database's access rules, and needs the preview's database running.
 
 ```bash
 python3 test_check.py
@@ -154,6 +156,22 @@ This file is public. Keep the evidence, contacts and anything a shop wrote to yo
 <summary><b>Read only shops that have given permission</b></summary>
 
 Every check prints how many shops would be left out. To leave them out, add a repository variable named `PERMITTED_ONLY` with the value `on`, under **Settings > Secrets and variables > Actions > Variables**. From the next check, only shops marked `authorised` or `permitted` are read, and the others' listings come off the site. If no shop is marked, the check stops instead of emptying the site.
+
+</details>
+
+<details>
+<summary><b>See the visitor counts</b></summary>
+
+In Supabase, open **Table Editor** and change the schema from `public` to `stats`. Days are in Sydney time.
+
+| Table | What it shows |
+|---|---|
+| `by_day`, `by_month` | Visits, pages opened, clicks to shops and accounts made |
+| `shops` | Clicks to each shop in the last 7 days, the last 30 days and altogether |
+| `pages` | The same for each page |
+| `counts` | The totals the others are made from |
+
+They count visits, not people: someone who comes back three times is three visits. Your own visits count too. The real numbers are a little higher, because some ad blockers stop the counting. Deleted accounts drop out of `accounts made`.
 
 </details>
 
