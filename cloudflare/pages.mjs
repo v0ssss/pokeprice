@@ -1,0 +1,81 @@
+// The page Cloudflare sends first for every address that isn't a file. Prices and shops are already in it, so it can be read without
+// JavaScript, by search engines, and by the apps that show a preview of a link. Then docs/app.js takes over.
+// `shell` is docs/index.html as build.mjs published it. `read` gives one of the small files split.mjs made, as text, or null if there's no such file.
+import {html, esc} from './html.mjs'; // must come first: the site's display code needs it
+import {h, money, plural, productLink} from '../docs/ui.js';
+import {fromFile, typeOf} from '../docs/data.js';
+import {productView, productHead, listHead, tile, compareWords} from '../docs/views.js';
+
+const SITE = 'https://pokeprice.org', MANY = 5; // the same as in split.mjs: search engines are asked to list a product once this many shops sell it
+// the pages docs/app.js draws by itself. Search engines are asked to leave out the ones about someone's account
+const APP = {privacy: 'Privacy policy', terms: 'Terms of use'};
+const PRIVATE = {login: 'Log in', register: 'Create account', reset: 'Reset your password', 'new-password': 'Choose a new password', confirm: 'Confirm your email', unsubscribe: 'Unsubscribe',
+  dashboard: 'Dashboard', watchlist: 'Watchlist', alerts: 'Alerts and emails', settings: 'Settings', product: 'Product'};
+
+const swap = (page, name, text) => { // the parts between <!-- name --> and <!-- /name --> in docs/index.html
+  const from = page.indexOf(`<!-- ${name} -->`), to = page.indexOf(`<!-- /${name} -->`);
+  if (from < 0 || to < from) throw new Error(`docs/index.html has no ${name} part`);
+  return page.slice(0, from) + text + page.slice(to + name.length + 10);
+};
+const head = ({title, description = 'Compare sealed Pokémon TCG prices and stock across Australian shops.', path, index}) => `<title>${esc(title)}</title>
+<meta name="description" content="${esc(description)}">
+<link rel="canonical" href="${SITE}${esc(path)}">
+<meta property="og:title" content="${esc(title.replace(' | PokePrice', ''))}">
+<meta property="og:description" content="${esc(description)}">
+<meta property="og:url" content="${SITE}${esc(path)}">${index ? '' : '\n<meta name="robots" content="noindex">'}`;
+// Someone reading without JavaScript sees when the prices were read. app.js changes it to "checked 5 minutes ago".
+const sydney = (seconds, how) => new Date(seconds * 1000).toLocaleString('en-AU', {timeZone: 'Australia/Sydney', ...how});
+const checked = seconds => (before = '') => h('time', {datetime: new Date(seconds * 1000).toISOString()},
+  `${before}checked at ${sydney(seconds, {hour: 'numeric', minute: '2-digit'})} on ${sydney(seconds, {day: 'numeric', month: 'long', year: 'numeric'})} (Sydney time)`);
+// The first price and date take far longer to write than the rest. Write one of each while starting up, before anyone is waiting.
+money(1); plural(1, 'shop'); checked(0)();
+
+const build = (shell, about, parts, data = '') => swap(swap(shell, 'head', head(about)), 'main', `<main class="w" id="main" tabindex="-1" data-first="${esc(about.path)}">${html(parts)}</main>${data}`);
+const loading = () => h('p', {class: 'mut', role: 'status'}, 'Loading prices…');
+const missing = (heading, text) => [h('div', {class: 'col'}, h('h1', {class: 'mid', tabindex: -1}, heading), h('p', {class: 'mut'}, text), h('div', null, h('a', {class: 'b', href: '/browse'}, 'Browse all products')))];
+
+// Gives {status, page} or {to: another address}.
+export async function answer(path, search, {shell, read}) {
+  const [first, name, ...more] = path.slice(1).split('/'), tidy = /^[a-z0-9-]{1,120}$/.test(name || '');
+  const nothing = (heading = 'We can’t find that page', text = 'The link may be incomplete.') => ({status: 404, page: build(shell, {title: 'Page not found | PokePrice', path: '/browse'}, missing(heading, text))});
+  if (more.length) return nothing();
+
+  if (first === 'product' && name) {
+    const text = tidy && await read(`product/${name}.json`);
+    if (!text) return nothing('We can’t find that product', 'No shop we check lists it any more, or the link is incomplete.');
+    const g = JSON.parse(text);
+    if (g.to) return {to: '/product/' + g.to};
+    fromFile(g);
+    // app.js reads the same file from the page, so it doesn't have to ask for it again. Text in a script like this never runs.
+    return {status: 200, page: build(shell, {...productHead(g), path: productLink(g), index: g.total >= MANY}, productView(g, {hist: g.history, checked: checked(g.checked), still: true}),
+      `<script type="application/json" id="first">${text.replace(/</g, '\\u003c')}</script>`)};
+  }
+
+  if (['set', 'type', 'shop'].includes(first) && name) {
+    const text = tidy && await read(`${first}/${name}.json`);
+    if (!text) return nothing();
+    const {name: about, checked: at, count, products} = JSON.parse(text), info = listHead(first, first === 'type' ? typeOf[name] : about);
+    // laid out like the finished page, so the products don't jump when the search and filters arrive
+    return {status: 200, page: build(shell, {...info, path, index: first !== 'shop'}, [h('h1', {class: 'mid', tabindex: -1}, info.name), h('div', {class: 'side'},
+      h('div', {class: 'bar-top'}, h('p', {class: 'count'}, h('strong', null, plural(count, 'product')), ' ', h('span', {class: 'mut'}, checked(at)()))),
+      h('div', {class: 'filt'}, h('a', {class: 'see', href: '/browse'}, 'All products')),
+      h('div', {class: 'res col'}, h('div', {class: 'tiles'}, products.map(g => tile(g, {...g.best, price: g.best.price ?? Infinity}, {from: first === 'shop' ? 'At ' + g.best.store : '', button: h('a', {class: 'b', href: productLink(g)}, compareWords(g))}))),
+        count > products.length && h('p', {class: 'mut'}, `These are the first ${products.length}.`)))])};
+  }
+
+  if (first === 'browse' && !name) {
+    const text = await read('browse.json'), {types = [], sets = [], checked: at} = text ? JSON.parse(text) : {};
+    const links = (title, list) => list.length > 0 && h('section', {class: 'col'}, h('h2', null, title), h('div', {class: 'row g8'}, list.map(([label, href, n]) => h('a', {class: 'chip', href}, `${label} (${n})`))));
+    // The list needs the search index, so app.js draws it. Without JavaScript, these links lead to every set and type.
+    return {status: 200, page: build(shell, {title: 'Browse Pokémon TCG prices in Australia | PokePrice', path: '/browse', index: !search}, [loading(), h('noscript', null,
+      h('div', {class: 'col g24'}, h('h1', {class: 'mid', tabindex: -1}, 'All products'), at && h('p', {class: 'mut'}, checked(at)('Prices ')), links('Product types', types), links('Sets', sets)))])};
+  }
+
+  if (!name && Object.hasOwn({...APP, ...PRIVATE}, first)) {
+    return {status: 200, page: build(shell, {title: `${APP[first] || PRIVATE[first]}, PokePrice`, path: '/' + first, index: first in APP}, [loading(), h('noscript', null, h('p', null, 'This page needs JavaScript.'))])};
+  }
+  return nothing();
+}
+
+// If the prices can't be read, the page still opens and app.js tries for itself. The status asks search engines to come back.
+export const unavailable = (shell, path) => ({status: 503, page: build(shell, {title: 'PokePrice', path}, [loading()])});

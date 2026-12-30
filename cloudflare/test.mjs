@@ -1,0 +1,185 @@
+// Tests for the small files, the addresses and the pages Cloudflare sends: node --test cloudflare/test.mjs
+import test from 'node:test';
+import {deepEqual, equal, match, doesNotMatch, ok} from 'node:assert/strict';
+import {gunzipSync} from 'node:zlib';
+import {addresses, split} from '../split.mjs';
+import {group, fromIndex, fromFile, search, newFilters, browseLink, pageFilters, readFilters, slug, PLURAL, TYPES, typeOf} from '../docs/data.js';
+
+const NOW = Math.floor(Date.now() / 1000);
+let n = 0;
+const listing = (more = {}) => ({url: `https://shop.example/${n++}`, store: 'Shop A', title: 'Pokemon TCG Delta Reign Booster Box', price: 300, status: 'in', image: 'https://cdn.shopify.com/a.jpg?v=1', kind: 'sealed', type: 'Booster Box', set: 'Delta Reign', lang: 'English',
+  key: 'English|Booster Box|Delta Reign', name: 'Delta Reign Booster Box', since: 0, ...more});
+const loose = (title, more) => listing({title, key: undefined, name: undefined, set: '', type: 'Collection Box', ...more});
+const world = items => ({checked: NOW, sets: ['Flowing Fists', 'Delta Reign'], stores: Object.fromEntries(['Shop A', 'Shop B', 'Shop C', 'Shop D', 'Shop E', ...items.map(i => i.store)].map(s => [s, {ok: s !== 'Shop C', id: slug(s)}])), items: structuredClone(items)});
+const run = (items, more) => split({data: world(items), ...more}), json = (files, path) => JSON.parse(files.get(path) ?? 'null'), record = files => json(files, 'names.json');
+const next = (files, was, items) => run(items, {old: record(files), before: was});
+
+// ---------- addresses ----------
+test('an address says what the product is', () => {
+  const files = run([listing(), listing({lang: 'Japanese', key: 'Japanese|Booster Box|Delta Reign'}), loose('Pokémon TCG: Poké Ball & Friend’s "Gift" Box [Sealed]'), loose('ポケモン')]);
+  deepEqual([...files.keys()].filter(k => k.startsWith('product/')).sort(), ['product/delta-reign-booster-box-english.json', 'product/delta-reign-booster-box-japanese.json', 'product/poke-ball-and-friends-gift-box-english.json', 'product/product-english.json']);
+});
+test('two products never share an address, and each keeps its own', () => {
+  const a = loose('Mystery Gift Box'), b = loose('Mystery Gift Box'), one = run([a, b]), names = record(one).names;
+  deepEqual([names[a.url], names[b.url]].sort(), ['mystery-gift-box-english', 'mystery-gift-box-english-2']);
+  const two = next(one, [a, b], [b, loose('Mystery Gift Box')]); // the first one has gone and another has come
+  equal(record(two).names[b.url], names[b.url]);
+  equal(new Set(Object.values(record(two).names)).size, 3); // nobody gets the address of the one that's gone
+});
+test('better matching: the same words keep the address, new words send the old one on', () => {
+  const was = [listing({key: 'English|Booster Box|delta reign'}), listing({key: 'English|Booster Box|delta reign', store: 'Shop B'})], one = run(was);
+  const same = was.map(i => ({...i, key: 'English|Booster Box|Delta Reign'})), two = next(one, was, same);
+  equal(record(two).names['English|Booster Box|Delta Reign'], 'delta-reign-booster-box-english');
+  equal(json(two, 'product/delta-reign-booster-box-english.json').key, 'English|Booster Box|Delta Reign');
+  deepEqual(json(two, 'product/delta-reign-booster-box-english.json').was, ['English|Booster Box|delta reign']);
+
+  const other = same.map(i => ({...i, key: 'English|Case / multi-buy|6 Delta Reign', name: 'Delta Reign Booster Box × 6'})), three = next(two, same, other);
+  deepEqual(json(three, 'product/delta-reign-booster-box-english.json'), {to: 'delta-reign-booster-box-6-english'});
+  deepEqual(JSON.parse(gunzipSync(three.get('search.json.gz'))).moved, {'English|Booster Box|delta reign': 'English|Case / multi-buy|6 Delta Reign', 'English|Booster Box|Delta Reign': 'English|Case / multi-buy|6 Delta Reign'}); // both old keys, for watches and old links
+
+  const back = next(three, other, same); // and if that turns out to be wrong
+  equal(json(back, 'product/delta-reign-booster-box-english.json').key, 'English|Booster Box|Delta Reign');
+  deepEqual(json(back, 'product/delta-reign-booster-box-6-english.json'), {to: 'delta-reign-booster-box-english'});
+});
+test('a product goes where most of its listings went, and one that loses only some stays', () => {
+  const was = ['A', 'B', 'C'].map(s => listing({store: 'Shop ' + s})), box = i => ({...i, key: 'English|Tin|Delta Reign', type: 'Tin', name: 'Delta Reign Tin'}), one = run(was);
+  equal(json(next(one, was, [was[0], box(was[1]), box(was[2])]), 'product/delta-reign-booster-box-english.json').items.length, 1);
+  deepEqual(json(next(one, was, [{...was[0], key: 'English|Deck|Delta Reign', type: 'Deck', name: 'Delta Reign Deck'}, box(was[1]), box(was[2])]), 'product/delta-reign-booster-box-english.json'), {to: 'delta-reign-tin-english'});
+});
+test('a product nobody lists keeps its address for when it comes back', () => {
+  const a = listing(), one = run([a]), two = next(one, [a], [loose('Something else')]), three = next(two, [], [loose('Something else'), listing()]);
+  equal(two.has('product/delta-reign-booster-box-english.json'), false);
+  equal(record(three).names[a.key], 'delta-reign-booster-box-english');
+});
+test('a record that goes in circles doesn’t hang', () => {
+  const groups = group(world([listing()]));
+  equal(addresses(groups, [], {names: {x: 'x', y: 'y'}, moved: {x: 'y', y: 'x'}}).end('x') in {x: 1, y: 1}, true);
+});
+
+// ---------- the small files ----------
+test('the search index and the product files say the same as the full price file', () => {
+  const items = [listing({title: 'Delta Reign booster box WITH acrylic case', price: 320}), listing({store: 'Shop B', status: 'sold', price: null}), listing({store: 'Shop C', status: 'preorder', price: 280}), listing({since: NOW - 60, store: 'Shop A', price: 310}),
+    loose('Pikachu Gift Box', {since: 5}), listing({kind: 'accessory', type: 'Accessories & merch', key: undefined, name: undefined, title: 'Pikachu Binder', image: ''}), listing({lang: 'Japanese', key: 'Japanese|Booster Box|Delta Reign'})];
+  const files = run(items), full = group(world(items)), index = JSON.parse(gunzipSync(files.get('search.json.gz'))), light = fromIndex(index), names = record(files).names;
+  deepEqual([...light.keys()], [...full.keys()]);
+  for (const [key, g] of full) {
+    const l = light.get(key), p = fromFile(json(files, `product/${names[key]}.json`));
+    equal(l.slug, names[key]);
+    for (const k of ['key', 'name', 'type', 'lang', 'kind', 'total']) { equal(l[k], g[k], k); equal(p[k], g[k], k); }
+    deepEqual(l.items, g.items.map(i => ({store: i.store, status: i.status, price: i.price, changed: i.changed, late: i.late})));
+    deepEqual(p.items.map(i => [i.url, i.title, i.price, Boolean(i.late)]), g.items.map(i => [i.url, i.title, i.price, i.late]));
+  }
+  for (const q of ['', 'acrylic case', 'pikachu', 'booster boxes', 'japanese', 'acrylic gift', 'nothing'])
+    for (const f of [{}, {stock: []}, {type: 'Accessories & merch', stock: []}, {store: 'Shop C', stock: []}, {sort: 'new'}]) deepEqual(search(light, {...newFilters(), ...f, q}, index.sets).map(x => [x.g.key, x.best.price, x.n]), search(full, {...newFilters(), ...f, q}, index.sets).map(x => [x.g.key, x.best.price, x.n]), q);
+});
+test('the sitemap has the pages search engines are asked to list, and no others', () => {
+  const five = ['A', 'B', 'C', 'D', 'E'].map(s => listing({store: 'Shop ' + s})), map = run([...five, loose('Rare Box')]).get('sitemap.xml'), links = [...map.matchAll(/<loc>([^<]*)<\/loc>/g)].map(m => m[1].replace('https://pokeprice.org', ''));
+  deepEqual(links, ['/', '/browse', '/type/booster-boxes', '/type/collection-boxes', '/set/delta-reign', '/product/delta-reign-booster-box-english']);
+});
+test('every type and set has an address that leads back to it', () => {
+  const d = {sets: ['Delta Reign', 'Pokémon GO', 'Sword & Shield'], stores: {'Shop A': {id: 'shop-a'}}};
+  deepEqual(Object.keys(PLURAL), Object.keys(TYPES));
+  for (const type of Object.keys(TYPES)) { const link = browseLink({...newFilters(), type}, d); equal(typeOf[link.slice(6)], type); equal(pageFilters('type', link.slice(6), d).type, type); }
+  for (const set of d.sets) equal(pageFilters('set', browseLink({...newFilters(), set}, d).slice(5), d).set, set);
+  equal(browseLink({...newFilters(), store: 'Shop A'}, d), '/shop/shop-a');
+  equal(pageFilters('set', 'no-such-set', d), null);
+  for (const f of [{q: 'etb'}, {set: 'Delta Reign', stock: []}, {set: 'Delta Reign', type: 'Tin'}, {set: 'Unknown'}, {}]) { const [path, query] = browseLink({...newFilters(), ...f}, d).split('?'); equal(path, '/browse'); deepEqual(readFilters(new URLSearchParams(query)), {...newFilters(), ...f}); }
+});
+
+// ---------- the pages ----------
+await import('./build.mjs');
+const {default: worker} = await import('./worker.mjs');
+const {readFileSync} = await import('node:fs');
+const shell = readFileSync(new URL('../.site/index.html', import.meta.url), 'utf8'), real = globalThis.fetch;
+const NASTY = '<img src=x onerror=alert(1)></script><script>alert(2)</script>"\'&';
+const five = ['A', 'B', 'C', 'D', 'E'].map((s, n) => listing({store: 'Shop ' + s, price: 300 + n, title: s === 'B' ? NASTY : undefined, ...(s === 'E' ? {status: 'sold', price: null} : {})}));
+const files = run([...five, loose('Rare "Box" ' + NASTY), listing({set: 'Flowing Fists', key: 'English|Booster Box|Flowing Fists', name: 'Flowing Fists Booster Box', status: 'preorder'})], {past: {'English|Booster Box|Delta Reign': [['2026-12-20', 320], ['2026-12-28', 300]]}});
+files.set('product/old-name.json', '{"to":"delta-reign-booster-box-english"}');
+let asked = [], down = false;
+async function open(path, {method = 'GET', host = 'https://pokeprice.org', caches} = {}) {
+  asked = [];
+  globalThis.fetch = async url => { asked.push(String(url)); if (down) throw new Error('down'); const f = files.get(String(url).split('/data/')[1]); return new Response(f ?? 'Not found', {status: f === undefined ? 404 : 200}); };
+  globalThis.caches = caches;
+  const later = [];
+  try {
+    const r = await worker.fetch(new Request(host + path, {method}), {ASSETS: {fetch: async r => new URL(r.url ?? r).pathname === '/' ? new Response(shell) : new Response(null, {status: 404})}}, {waitUntil: p => later.push(p)}), body = await r.text();
+    await Promise.all(later);
+    return {status: r.status, to: r.headers.get('location'), headers: r.headers, body, head: body.split('</head>')[0], main: /<main[^]*<\/main>/.exec(body)?.[0] || ''};
+  } finally { globalThis.fetch = real; delete globalThis.caches; }
+}
+const hidden = p => /<meta name="robots" content="noindex">/.test(p.head);
+
+test('a product page has its words, price, shops and time before any script runs', async () => {
+  const p = await open('/product/delta-reign-booster-box-english');
+  equal(p.status, 200);
+  for (const words of ['<title>Delta Reign Booster Box price in Australia: compare 5 shops | PokePrice</title>', '<meta name="description" content="$300.00 at Shop A is the cheapest in stock.', '<link rel="canonical" href="https://pokeprice.org/product/delta-reign-booster-box-english">',
+    '<meta property="og:title" content="Delta Reign Booster Box price in Australia: compare 5 shops">', '<meta property="og:url" content="https://pokeprice.org/product/delta-reign-booster-box-english">', '<meta property="og:image" content="https://pokeprice.org/share.png">']) ok(p.head.includes(words), words);
+  for (const words of ['>Delta Reign Booster Box</h1>', '$300.00', 'Cheapest in stock, at Shop A', ...['A', 'B', 'C', 'D', 'E'].map(s => `>Shop ${s}<`), 'Sold out', 'No price', 'Prices checked at ', '(Sydney time)', 'href="https://shop.example/', 'Lowest seen: $300.00']) ok(p.main.includes(words), words);
+  equal(hidden(p), false);
+  equal(asked.length, 1); // one small file, never the full prices
+  equal(p.body.match(/<h1/g).length, 1);
+});
+test('a shop’s words can’t become part of the page', async () => {
+  for (const path of ['/product/delta-reign-booster-box-english', '/product/' + record(files).names[[...Object.keys(record(files).names)].find(k => k.startsWith('https://'))], '/type/collection-boxes']) {
+    const p = await open(path), text = p.body.replace(shell.split('<!-- head -->')[0], '');
+    equal(p.status, 200, path);
+    doesNotMatch(p.main, /<img src=x|<script/);
+    equal((p.body.match(/<script/g) || []).length, (shell.match(/<script/g) || []).length + (path.startsWith('/product') ? 1 : 0), path);
+    for (const tag of p.main.match(/<[^>]*>/g)) doesNotMatch(tag, /\s(on\w+|style)=/); // the security policy would refuse these
+    ok(text.includes('&#60;img src=x'), path);
+    if (path.startsWith('/product')) ok(JSON.parse(/<script type="application\/json" id="first">([^<]*)<\/script>/.exec(p.body)[1]).items.length);
+  }
+});
+test('search engines are asked to skip products only a few shops sell', async () => {
+  equal(hidden(await open('/product/flowing-fists-booster-box-english')), true);
+  for (const path of ['/set/delta-reign', '/type/booster-boxes', '/browse', '/privacy']) equal(hidden(await open(path)), false, path);
+  for (const path of ['/shop/shop-a', '/browse?q=etb', '/login', '/watchlist', '/product?id=x', '/product/nothing']) equal(hidden(await open(path)), true, path);
+});
+test('sets, types and shops list their products', async () => {
+  const set = await open('/set/delta-reign'), shop = await open('/shop/shop-a'), next = await open('/set/flowing-fists'), all = await open('/browse');
+  match(set.head, /<title>Delta Reign: Pokémon TCG prices in Australia \| PokePrice<\/title>/);
+  match(set.main, /<h1[^>]*>Delta Reign<\/h1>.*href="\/product\/delta-reign-booster-box-english".*Compare 5 shops/);
+  match(shop.main, /At Shop A/);
+  match(next.main, /Flowing Fists Booster Box.*Pre-order/); // nobody has it in stock yet, so its page shows what's on pre-order
+  for (const link of ['/type/booster-boxes', '/set/delta-reign', '/set/flowing-fists']) ok(all.main.includes(`href="${link}"`), link);
+});
+test('old and untidy addresses lead to the right one', async () => {
+  const old = await open('/product/old-name');
+  deepEqual([old.status, old.to], [301, 'https://pokeprice.org/product/delta-reign-booster-box-english']);
+  match(old.headers.get('cache-control'), /max-age=600/); // not for good, because matching can change back
+  equal((await open('/set/delta-reign/?a=1')).to, 'https://pokeprice.org/set/delta-reign?a=1');
+  equal((await open('//evil.example//')).to, 'https://pokeprice.org//evil.example');
+  equal((await open('/browse?q=etb', {host: 'https://www.pokeprice.org'})).to, 'https://pokeprice.org/browse?q=etb');
+});
+test('an address that leads nowhere says so', async () => {
+  for (const path of ['/product/nothing', '/product/..%2Fnames', '/product/NAMES', '/set/nothing', '/type/x', '/shop/x', '/zzz', '/login/x', '/browse/x/y', '/__proto__', '/constructor']) { const p = await open(path); equal(p.status, 404, path); match(p.main, /We can’t find that/, path); }
+  equal((await open('/wp-login.php')).status, 404);
+  equal((await open('/browse', {method: 'DELETE'})).status, 405);
+});
+test('when GitHub doesn’t answer: the last copy, or a page that loads by itself and asks search engines to come back', async () => {
+  const kept = new Map(), caches = {default: {match: async k => kept.get(k)?.clone(), put: async (k, r) => { kept.set(k, r); }}}, path = '/product/delta-reign-booster-box-english';
+  await open(path, {caches});
+  equal(kept.size, 1);
+  await open(path, {caches});
+  equal(asked.length, 0); // read a moment ago
+  const [[key, r]] = kept, text = await r.text();
+  kept.set(key, new Response(text, {headers: {'X-Saved': '1'}}));
+  down = true;
+  try {
+    const old = await open(path, {caches});
+    equal(asked.length, 1);
+    match(old.main, /\$300\.00/);
+    const none = await open(path);
+    deepEqual([none.status, /Loading prices/.test(none.main), hidden(none)], [503, true, true]);
+    equal((await open('/sitemap.xml')).status, 503);
+  } finally { down = false; }
+});
+test('every answer carries the security headers, and pages stay as they were made', async () => {
+  for (const path of ['/product/delta-reign-booster-box-english', '/zzz', '/product/old-name', '/sitemap.xml']) { const {headers} = await open(path); equal(headers.get('content-security-policy'), "frame-ancestors 'none'", path); equal(headers.get('x-content-type-options'), 'nosniff', path); }
+  const p = await open('/browse');
+  match(p.headers.get('cache-control'), /no-transform/);
+  match(p.head, /default-src 'none'; script-src 'self'/);
+  doesNotMatch(p.head, /unsafe/);
+  match((await open('/sitemap.xml')).headers.get('content-type'), /xml/);
+  match(readFileSync(new URL('../.site/robots.txt', import.meta.url), 'utf8'), /Sitemap: https:\/\/pokeprice\.org\/sitemap\.xml/);
+});

@@ -4,8 +4,22 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src https: http: data:; connect-src 'self' https://raw.githubusercontent.com https://*.supabase.co; base-uri 'none'; form-action 'none'">
-<title>PokePrice</title>
+<!-- head -->
+<title>PokePrice: compare Pokémon TCG prices in Australia</title>
 <meta name="description" content="Compare sealed Pokémon TCG prices and stock across Australian shops.">
+<link rel="canonical" href="https://pokeprice.org/">
+<meta property="og:title" content="PokePrice: compare Pokémon TCG prices in Australia">
+<meta property="og:description" content="Compare sealed Pokémon TCG prices and stock across Australian shops.">
+<meta property="og:url" content="https://pokeprice.org/">
+<!-- /head -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="PokePrice">
+<meta property="og:locale" content="en_AU">
+<meta property="og:image" content="https://pokeprice.org/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="PokePrice: compare Pokémon TCG prices across Australian shops">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#101123">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'><path fill='%236a78e0' d='M3 5a3 3 0 0 1 3-3h8.5a3 3 0 0 1 2.1.9l8.5 8.5a3 3 0 0 1 0 4.2l-9.5 9.5a3 3 0 0 1-4.2 0L3.9 16.6A3 3 0 0 1 3 14.5z'/><circle fill='%23fff' r='2.4' cy='8' cx='9'/></svg>">
 <script src="theme.js"></script>
@@ -17,31 +31,33 @@
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <header class="hd"><div>
-  <a class="logo" href="#/"><svg aria-hidden="true" viewBox="0 0 28 28"><path class="tag" d="M3 5a3 3 0 0 1 3-3h8.5a3 3 0 0 1 2.1.9l8.5 8.5a3 3 0 0 1 0 4.2l-9.5 9.5a3 3 0 0 1-4.2 0L3.9 16.6A3 3 0 0 1 3 14.5z"/><circle class="hole" r="2.4" cy="8" cx="9"/></svg>PokePrice</a>
-  <nav class="nav" aria-label="Main"><a href="#/browse" data-nav="browse">Browse</a><a href="#/dashboard" data-nav="dashboard" data-who="in" hidden>Dashboard</a><a href="#/watchlist" data-nav="watchlist" data-who="in" hidden>Watchlist</a></nav>
+  <a class="logo" href="/"><svg aria-hidden="true" viewBox="0 0 28 28"><path class="tag" d="M3 5a3 3 0 0 1 3-3h8.5a3 3 0 0 1 2.1.9l8.5 8.5a3 3 0 0 1 0 4.2l-9.5 9.5a3 3 0 0 1-4.2 0L3.9 16.6A3 3 0 0 1 3 14.5z"/><circle class="hole" r="2.4" cy="8" cx="9"/></svg>PokePrice</a>
+  <nav class="nav" aria-label="Main"><a href="/browse" data-nav="browse">Browse</a><a href="/dashboard" data-nav="dashboard" data-who="in" hidden>Dashboard</a><a href="/watchlist" data-nav="watchlist" data-who="in" hidden>Watchlist</a></nav>
   <form class="srch" id="head-search" role="search" hidden>
     <svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><circle r="7" cy="11" cx="11"/><path d="m20 20-4-4"/></svg>
     <input class="in" type="search" aria-label="Search products" placeholder="Search products" autocomplete="off" enterkeyhint="search">
   </form>
   <div class="seg" id="themes" role="group" aria-label="Colour theme"><button type="button" data-mode="auto">Auto</button><button type="button" data-mode="light">Light</button><button type="button" data-mode="dark">Dark</button></div>
-  <div class="who-out" data-who="out" hidden><a class="b q" href="#/login">Log in</a><a class="b" href="#/register">Create account</a></div>
-  <a class="b q ic bell" href="#/alerts" aria-label="Alerts and emails" data-nav="alerts" data-who="in" hidden><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20h4"/></svg></a>
-  <a class="av" id="avatar" href="#/settings" aria-label="Your account" data-nav="settings" data-who="in" hidden></a>
+  <div class="who-out" data-who="out" hidden><a class="b q" href="/login">Log in</a><a class="b" href="/register">Create account</a></div>
+  <a class="b q ic bell" href="/alerts" aria-label="Alerts and emails" data-nav="alerts" data-who="in" hidden><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20h4"/></svg></a>
+  <a class="av" id="avatar" href="/settings" aria-label="Your account" data-nav="settings" data-who="in" hidden></a>
 </div></header>
-<main class="w" id="main" tabindex="-1"><p class="mut" role="status">Loading prices…</p><noscript><p>PokePrice needs JavaScript to load prices.</p></noscript></main>
+<!-- main -->
+<main class="w" id="main" tabindex="-1"><p class="mut" role="status">Loading prices…</p><noscript><p>Searching needs JavaScript. Without it, you can still open <a href="/browse">every product type and set</a>.</p></noscript></main>
+<!-- /main -->
 <footer class="ft"><div>
   <p>Prices don't include postage. Confirm the price and stock on the shop's own page before you pay.</p>
   <p>Not affiliated with The Pokémon Company or any shop listed.</p>
-  <p class="legal" data-who="any" hidden><a href="#/privacy">Privacy policy</a><a href="#/terms">Terms of use</a></p>
+  <p class="legal" data-who="any" hidden><a href="/privacy">Privacy policy</a><a href="/terms">Terms of use</a></p>
   <details><summary>Shops we check</summary><p id="health"></p><ul id="shops"></ul></details>
 </div></footer>
 <nav class="tabs" aria-label="Main, phone">
-  <a href="#/" data-nav="home"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/></svg>Home</a>
-  <a href="#/browse" data-nav="browse"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><circle r="7" cy="11" cx="11"/><path d="m20 20-4-4"/></svg>Browse</a>
-  <a href="#/watchlist" data-nav="watchlist" data-who="any" hidden><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 4h12v16l-6-4-6 4z"/></svg>Watchlist</a>
-  <a href="#/alerts" data-nav="alerts" data-who="in" hidden><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20h4"/></svg>Alerts</a>
-  <a href="#/settings" data-nav="settings" data-who="in" hidden><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><circle r="4" cy="8" cx="12"/><path d="M4 20c1-4 4-6 8-6s7 2 8 6"/></svg>Account</a>
-  <a href="#/login" data-nav="login" data-who="out" hidden><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><circle r="4" cy="8" cx="12"/><path d="M4 20c1-4 4-6 8-6s7 2 8 6"/></svg>Log in</a>
+  <a href="/" data-nav="home"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/></svg>Home</a>
+  <a href="/browse" data-nav="browse"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><circle r="7" cy="11" cx="11"/><path d="m20 20-4-4"/></svg>Browse</a>
+  <a href="/watchlist" data-nav="watchlist" data-who="any" hidden><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 4h12v16l-6-4-6 4z"/></svg>Watchlist</a>
+  <a href="/alerts" data-nav="alerts" data-who="in" hidden><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20h4"/></svg>Alerts</a>
+  <a href="/settings" data-nav="settings" data-who="in" hidden><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><circle r="4" cy="8" cx="12"/><path d="M4 20c1-4 4-6 8-6s7 2 8 6"/></svg>Account</a>
+  <a href="/login" data-nav="login" data-who="out" hidden><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><circle r="4" cy="8" cx="12"/><path d="M4 20c1-4 4-6 8-6s7 2 8 6"/></svg>Log in</a>
 </nav>
 <dialog id="compare" tabindex="-1" aria-labelledby="compare-name"></dialog>
 </body>

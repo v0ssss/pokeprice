@@ -7,8 +7,9 @@
 - `corrections.json`: the owner's corrections, applied by `classify()`. The README explains it.
 - `check.py`: reads shops that are due, compares with the last result, writes `data.json` and `history.json`.
 - `.github/workflows/check.yml`: each run starts the next about 15 minutes later. It calls `prices.yml`, where one job reads the shops with no right to change this repository, and another saves the prices. Each shop is read about every 30 minutes, very large ones about every 90. It runs on `main`.
-- `docs/index.html`: the whole site. It reads both files from the `data` branch through `raw.githubusercontent.com`, so a local preview shows live prices.
-- `docs/data.json` and `docs/history.json` exist only while a check runs. Don't commit them: everything in `docs/` is published.
+- `split.mjs`: turns those two files into the small ones the site reads. See "Addresses and small files" below.
+- `docs/`: the whole site. It reads the small files from the `data` branch through `raw.githubusercontent.com`.
+- `docs/data.json`, `docs/history.json` and `docs/names.json` exist only while a check runs. Don't commit them: everything in `docs/` is published.
 
 Pushing changes to `check.py`, `catalog.py`, `corrections.json` or `stores.json` on `main` starts a check. Avoid touching them in phase 1.
 
@@ -118,6 +119,18 @@ To switch it off, turn it off in Supabase first.
 - **The switch:** while the repository variable `PERMITTED_ONLY` is `on`, a shop that isn't authorised or permitted isn't contacted at all, not even for its `robots.txt`, and its listings come off the site. When it's added back, its first read is a starting point, so nothing counts as just restocked.
 - **Feeds:** `fetch_feed()` reads them. Addresses often hold a private key, so they live in the `FEEDS` secret, go only to the process that reads that one shop, and never appear in an error. Links that don't go to the shop's own site are skipped, because links that earn a commission need a label first.
 - `test_check.py` checks the real `stores.json` for ids, permissions and shops the owner has taken out.
+
+### Addresses and small files
+
+- **Pages:** `/`, `/browse?…`, `/product/NAME`, `/set/NAME`, `/type/NAME`, `/shop/ID` and the account pages. `browseLink()` and `pageFilters()` in `docs/data.js` turn filters into addresses and back. One set, type or shop with nothing else chosen has a page of its own; anything more is a `/browse` address.
+- **Names:** `split.mjs` names a product from its words and language, and adds a number if another product has that name. `names.json` on the `data` branch is the record. **Never delete it.** A name is never given to a different product. When better matching gives a product a new key, the old key points to wherever most of its listings went. Its old address then redirects, and watches and older emails follow it too.
+- **Files on the `data` branch:** `product/NAME.json` (one product, or `{"to": NAME}` for an old address), `search.json.gz` (every product, without listing titles or links), `set/`, `type/` and `shop/` (the first 48 products), `browse.json`, `sitemap.xml` and `names.json`. `data.json`, `data.json.gz` and `history.json` stay for the next check, the alert emails, and as the site's fallback.
+- **The first page** comes from `cloudflare/worker.mjs` and `pages.mjs`, for every address that isn't a file. They run the site's own `docs/views.js` through `html.mjs`, which escapes everything, so the browser and Cloudflare can't show different things. A product page carries its own small file inside it, so `app.js` can take over without asking for anything. The worker keeps the last copy of each file for a day in case GitHub doesn't answer. Without one it sends an empty page with status 503, and the browser tries for itself.
+- **Search engines** are asked to list products sold by 5 or more shops, sets and types. Everything else has `noindex`. The number is `MANY`, in both `split.mjs` and `pages.mjs`.
+- **Older links** still work, and `route()` in `docs/app.js` translates them: `#/page?…`, `#q=…` from before that, and the logins Supabase's standard emails add. Codes from emails stay after a `#`, because browsers never send that part to a server. Supabase still only needs `https://pokeprice.org/` as its allowed address.
+- **Files need `/` in front** on Cloudflare, so `build.mjs` adds it. `docs/index.html` can't have it, because the old GitHub Pages address is a folder down and has to load `theme.js` to send people on.
+- **Limits:** Cloudflare's free plan runs the worker 100,000 times a day, with 10 ms of computing for each. Files don't count. Checked on 30 December 2026.
+- **Preview:** `cloudflare/preview.mjs` does the same on one computer and makes its own small files from the live prices. `preview.py` starts it.
 
 ### Draft database (from the design, before phases 2 and 3 were built)
 

@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Preview the site with accounts switched on, using a test database on this computer.
+"""Preview the site on this computer, the way Cloudflare shows it, with today's live prices.
 
-    python3 preview.py
+    python3 preview.py              with accounts switched on, using a test database. Needs Docker and Node
+    python3 preview.py --simple     without accounts. Needs Node or VS Code, nothing else
 
-Needs Docker and Node, both already in this codespace. It says which port to open from the Ports tab.
+A codespace has all of them already. It says which address to open, or which port in the Ports tab.
 Emails aren't really sent: read them at /_mail on the same address, where you can also pretend prices changed.
 Stop the preview with Ctrl+C, and the database with: npx supabase@3.8.0 stop
 """
-import html, json, os, socket, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
+import atexit, html, http.client, json, os, pathlib, shutil, socket, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -16,6 +17,24 @@ HERE = Path(__file__).parent
 CLI = ["npx", "--yes", "supabase@3.8.0"]
 PRETEND = {"real": "Check today's real prices", "fell": "Prices fell 15%", "rose": "Prices rose 15%", "sold": "Everything sold out", "back": "Everything is back in stock", "summary": "It's Sunday, 7 am"}
 PASS_ON = {"authorization", "apikey", "content-type", "accept", "prefer", "x-client-info", "x-supabase-api-version", "content-profile", "accept-profile", "range"}
+
+
+def node():
+    """Node itself, or the one inside VS Code, with the settings it needs."""
+    windows = pathlib.Path(os.environ.get("LOCALAPPDATA", "")) / "Programs/Microsoft VS Code/Code.exe"
+    found = shutil.which("node") or (str(windows) if windows.exists() else None)
+    return (found, {**os.environ, "ELECTRON_RUN_AS_NODE": "1"}) if found else sys.exit("This needs Node. Get it from https://nodejs.org, or run this in a codespace.")
+
+
+def site(port):
+    """Starts cloudflare/preview.mjs, which makes the pages, and waits until it's ready."""
+    program, env = node()
+    started = subprocess.Popen([program, "cloudflare/preview.mjs", str(port)], cwd=HERE, env=env, stdout=subprocess.PIPE, text=True, encoding="utf8")
+    atexit.register(started.terminate)
+    for line in started.stdout:
+        if line.startswith("Ready"):
+            return started
+    sys.exit("The site didn't start. The reason is above.")
 
 
 def database():
@@ -33,9 +52,9 @@ def database():
 
 
 class Preview(SimpleHTTPRequestHandler):
-    def __init__(self, *args, db, **more):
-        self.db = db
-        super().__init__(*args, directory=str(HERE / "docs"), **more)
+    def __init__(self, *args, db, pages, **more):
+        self.db, self.pages = db, pages
+        super().__init__(*args, **more)
 
     def answer(self, body, kind="text/html; charset=utf-8", status=200, extra=()):
         self.send_response(status)
@@ -82,8 +101,9 @@ class Preview(SimpleHTTPRequestHandler):
         what, site = form.get("what", [""])[0], form.get("site", [""])[0]
         if what not in PRETEND:
             return self.answer(b"", status=400)
-        done = subprocess.run(["node", "alerts/pretend.mjs", what], cwd=HERE, capture_output=True, text=True, timeout=120, env={
-            **os.environ, "SUPABASE_URL": self.db["API_URL"], "SUPABASE_SECRET_KEY": self.db["SECRET_KEY"], "TEST_MAILBOX": self.db["MAILPIT_URL"], "ALERTS_SITE": site})
+        program, env = node()
+        done = subprocess.run([program, "alerts/pretend.mjs", what], cwd=HERE, capture_output=True, text=True, encoding="utf8", timeout=120, env={
+            **env, "SUPABASE_URL": self.db["API_URL"], "SUPABASE_SECRET_KEY": self.db["SECRET_KEY"], "TEST_MAILBOX": self.db["MAILPIT_URL"], "ALERTS_SITE": site})
         self.answer(f"""<!doctype html><meta name="viewport" content="width=device-width"><title>Done</title><body style="font:18px/1.6 system-ui;margin:24px"><h1>{PRETEND[what]}</h1>
 <pre style="white-space:pre-wrap">{html.escape(done.stdout + done.stderr)}</pre><p><a href="/_mail">See the emails</a></p>""".encode())
 
@@ -93,8 +113,11 @@ class Preview(SimpleHTTPRequestHandler):
         if self.path.startswith("/_mail"):
             return self.mail()
         if self.path.split("?")[0] == "/config.js":
-            return self.answer(f"export const API = location.origin + '/_api';\nexport const KEY = {json.dumps(self.db['PUBLISHABLE_KEY'])};\nexport const ALERTS = 'on';\n".encode(), "text/javascript")
-        super().do_GET()
+            return self.answer(f"export const API = location.origin + '/_api';\nexport const KEY = {json.dumps(self.db['PUBLISHABLE_KEY'])};\nexport const ALERTS = 'on';\nexport const PRICES = location.origin + '/data/';\n".encode(), "text/javascript")
+        ask = http.client.HTTPConnection("127.0.0.1", self.pages, timeout=30)  # everything else comes from cloudflare/preview.mjs
+        ask.request("GET", self.path, headers={"Host": self.headers["Host"]})
+        reply = ask.getresponse()
+        self.answer(reply.read(), reply.headers.get("Content-Type", "text/html"), reply.status, [("Location", reply.headers["Location"])] if reply.headers["Location"] else [])
 
     def do_POST(self):
         if self.path == "/_mail/pretend":
@@ -117,8 +140,19 @@ def free_port(first):
 
 
 if __name__ == "__main__":
-    port = free_port(int(sys.argv[1]) if len(sys.argv) > 1 else 8000)
-    server = ThreadingHTTPServer(("127.0.0.1", port), partial(Preview, db=database()))
+    simple, numbers = "--simple" in sys.argv, [a for a in sys.argv[1:] if a.isdigit()]
+    port = free_port(int(numbers[0]) if numbers else 8000)
+    print("Loading today's prices...", flush=True)
+    if simple:
+        running = site(port)
+        print(f"\nReady. Open http://localhost:{port}, or port {port} from the Ports tab.\nCtrl+C stops it.", flush=True)
+        try:
+            sys.exit(running.wait())
+        except KeyboardInterrupt:
+            sys.exit()
+    pages = free_port(port + 1)
+    site(pages)
+    server = ThreadingHTTPServer(("127.0.0.1", port), partial(Preview, db=database(), pages=pages))
     print(f"\nReady. Open port {port} from the Ports tab, or http://localhost:{port}\nTest emails: http://localhost:{port}/_mail\nCtrl+C stops it.", flush=True)
     try:
         server.serve_forever()

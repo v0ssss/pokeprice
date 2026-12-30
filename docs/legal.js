@@ -62,5 +62,5 @@ export function terms() {
       p('If you run a shop and want something fixed or your shop left out, write to ', contact(), '. We’ll take out any shop that asks.')),
     part('If something goes wrong', p('PokePrice is free, and we can’t promise it will always be right or always be available. As far as the law allows, we aren’t responsible for losses from relying on a price, a stock level or an alert. Nothing here takes away your rights under the Australian Consumer Law.')),
     part('Changes', p('The site and these terms can change. The date at the top shows when the terms last did. If you don’t agree with a change, you can delete your account. Australian law applies to these terms.')),
-    part('Your details', p('The ', h('a', {href: '#/privacy'}, 'privacy policy'), ' says what we keep and how to delete it.')));
+    part('Your details', p('The ', h('a', {href: '/privacy'}, 'privacy policy'), ' says what we keep and how to delete it.')));
 }

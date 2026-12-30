@@ -16,7 +16,7 @@ jobs:
         with: {node-version: "24"}
       - run: pip install -r requirements.txt
       - run: python test_check.py
-      - run: node --test alerts/test.mjs
+      - run: node --test alerts/test.mjs cloudflare/test.mjs
   # Says which settings are in place and look right, never what they are, because these logs are public.
   settings:
     runs-on: ubuntu-latest

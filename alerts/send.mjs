@@ -1,9 +1,9 @@
 // Emails people about the products they watch. It runs after each price check, on its own, so it can't slow down or break the prices.
 //
-//     node alerts/send.mjs folder-with-data.json-and-history.json
+//     node alerts/send.mjs folder-with-data.json-history.json-and-names.json
 //
 // The settings come from the environment: see connect() below. Its output is public, so it only ever says how many, never who.
-import {readFileSync} from 'node:fs';
+import {existsSync, readFileSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
 import {group} from '../docs/data.js';
@@ -12,9 +12,10 @@ import {render} from './email.mjs';
 
 const sleep = ms => new Promise(done => setTimeout(done, ms));
 
-export async function run({data, past, db, mail, site, contact, runBy, now = Date.now(), hold = true, pause = 150}) {
+export async function run({data, past, addresses = {}, db, mail, site, contact, runBy, now = Date.now(), hold = true, pause = 150}) {
   if (now / 1000 - data.checked > 3 * 3600) throw new Error('The prices are too old to send alerts about');
-  const facts = {find: finder(group(data)), stores: data.stores, past, checked: data.checked}, count = {people: 0, sent: 0, later: 0, refused: 0, problems: 0};
+  const groups = group(data), facts = {find: finder(groups, addresses.moved), stores: data.stores, past, checked: data.checked}, count = {people: 0, sent: 0, later: 0, refused: 0, problems: 0};
+  for (const g of groups.values()) g.slug = addresses.names?.[g.key]; // where its page is
   let closed = false; // the email service won't take any more for now
 
   async function deliver(person, token, email) {
@@ -112,7 +113,10 @@ export function connect(env) {
   const contact = test ? 'support@example.com' : need('ALERTS_CONTACT'), runBy = test ? 'Test Person' : need('ALERTS_RUN_BY'); // Australian law: say who sent it and how to reach them
   return {site, contact, runBy, db: database(need('SUPABASE_URL').replace(/\/+$/, ''), need('SUPABASE_SECRET_KEY')), mail: test ? mailbox(test) : resend(need('RESEND_API_KEY'), need('ALERTS_FROM'), contact)};
 }
-export const prices = folder => { const read = name => JSON.parse(readFileSync(`${folder}/${name}.json`, 'utf8')); return {data: read('data'), past: read('history')}; };
+export function prices(folder) {
+  const read = name => JSON.parse(readFileSync(`${folder}/${name}.json`, 'utf8'));
+  return {data: read('data'), past: read('history'), addresses: existsSync(`${folder}/names.json`) ? read('names') : {}};
+}
 export function report({people, sent, later, refused, problems}) {
   console.log(`${people} people checked, ${sent} emails sent, ${later} waiting, ${refused} refused, ${problems} problems`);
   if (problems) process.exitCode = 1;

@@ -7,3 +7,6 @@ supabase/.branches/
 .wrangler/
 docs/data.json
 docs/history.json
+docs/names.json
+before.json
+small/

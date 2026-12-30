@@ -9,6 +9,10 @@ export const TYPES = {'Booster Box': 'booster box', 'Elite Trainer Box': 'elite 
   'Blister': 'blister', 'Booster Pack': 'booster pack', 'Sleeved Pack': 'sleeved booster', 'Build & Battle': 'build battle', 'Deck': 'deck',
   'Case / multi-buy': '', [ACCESSORIES]: ''};
 const RANK = {in: 0, listed: 1, preorder: 2, sold: 3};
+// what a page about one type is called. Its address comes from this too, so changing one changes the address
+export const PLURAL = {'Booster Box': 'Booster boxes', 'Elite Trainer Box': 'Elite Trainer Boxes', 'Pokémon Center ETB': 'Pokémon Center ETBs', 'Booster Bundle': 'Booster bundles',
+  'Ultra / Super Premium': 'Ultra and Super Premium collections', 'Collection Box': 'Collection boxes', 'Tin': 'Tins', 'Mini Tin': 'Mini tins', 'Blister': 'Blister packs', 'Booster Pack': 'Booster packs',
+  'Sleeved Pack': 'Sleeved booster packs', 'Build & Battle': 'Build & Battle boxes', 'Deck': 'Decks', 'Case / multi-buy': 'Cases and multi-buys', [ACCESSORIES]: ACCESSORIES};
 
 // ---------- search ----------
 // same clean-up as norm() in catalog.py: change both together
@@ -18,7 +22,7 @@ export const norm = s => s.replace(/[\u2010-\u2015\u2022|]/g, ' ').replace(/\bpo
 // "tins" should find a tin, and "booster boxes" a booster box
 const single = w => w.length < 4 || w.endsWith('ss') ? w : w.replace(/(x|ch|sh)es$/, '$1').replace(/s$/, '');
 export const words = s => (norm(s).match(/[a-z0-9]+/g) || []).map(single);
-const hasWords = (i, list) => list.every(w => i.text.includes(' ' + w));
+export const plainWords = s => norm(s).replace(/[^a-z0-9]+/g, ' ');
 
 // ---------- one entry per product, with every shop's listing inside ----------
 const tidy = t => t.replace(/^\s*(?:pok[eé]mon)?[\s:–—-]*(?:tcg|trading card game)?[\s:–—-]*/i, '').replace(/(?:\s*[([](?:new|fs|mi|sealed|unopened)[)\]])+$/i, '').trim() || t;
@@ -33,9 +37,10 @@ export function group(data) {
   const groups = new Map();
   for (const i of data.items) {
     if (!i.kind) continue;
-    i.text = ' ' + norm([i.title, i.name, i.set, i.type, i.lang].filter(Boolean).join(' ')).replace(/[^a-z0-9]+/g, ' ');
+    i.text = ' ' + plainWords([i.title, i.name, i.set, i.type, i.lang].filter(Boolean).join(' '));
     i.price ??= Infinity; // sold out, and its last price can't be right. This way it sorts last and never fits under a highest price
     i.changed = i.since > first[i.store] ? i.since : 0;
+    i.late = data.stores?.[i.store]?.ok === false; // its shop didn't answer last time
     const key = i.key || i.url;
     if (!groups.has(key)) groups.set(key, {key, items: []});
     groups.get(key).items.push(i);
@@ -43,11 +48,57 @@ export function group(data) {
   for (const g of groups.values()) {
     g.items.sort((a, b) => RANK[a.status] - RANK[b.status] || a.price - b.price);
     const f = g.items[0];
-    Object.assign(g, {type: f.type, set: f.set, lang: f.lang, kind: f.kind, total: shops(g.items),
+    Object.assign(g, {type: f.type, set: f.set, lang: f.lang, kind: f.kind, total: shops(g.items), texts: [...new Set(g.items.map(i => i.text))],
       image: (g.items.find(i => i.image) || {}).image,
       name: f.name || tidy(g.items.map(i => i.title).sort((a, b) => a.length - b.length)[0])});
   }
   return groups;
+}
+
+// ---------- the small files split.mjs makes from the price file ----------
+// The search index: every product, with what a list or a search needs. Its listings have no titles or links: those are in the product's own file.
+export function fromIndex(d) {
+  const shop = Object.keys(d.stores), groups = new Map();
+  for (const [address, key, name, type, set, lang, image, extra, flat] of d.products) {
+    const g = {name, type: d.types[type], set: d.setNames[set] || '', lang: LANGS[lang] || '', image, items: []}, base = ' ' + plainWords([name, g.set, g.type, g.lang].join(' ')) + ' ';
+    g.key = key || [g.lang, g.type, g.set].join('|');
+    g.slug = address || usualSlug(g);
+    for (let n = 0; n < flat.length; n += 4) g.items.push({store: shop[flat[n]], status: Object.keys(STOCK)[flat[n + 1]], price: flat[n + 2] ?? Infinity, changed: flat[n + 3], late: d.stores[shop[flat[n]]].ok === false});
+    groups.set(g.key, Object.assign(g, {kind: g.type === ACCESSORIES ? 'accessory' : 'sealed', total: shops(g.items), texts: extra.map(t => base + t)}));
+  }
+  return groups;
+}
+// one product's own file, with every listing's title and link
+export function fromFile(p) {
+  for (const i of p.items) i.price ??= Infinity;
+  return Object.assign(p, {total: shops(p.items)});
+}
+
+// ---------- addresses ----------
+export const slug = (s, most = 80) => {
+  const t = s.normalize('NFKD').replace(/[^\x00-\x7f]/g, '').toLowerCase().replace(/&/g, ' and ').replace(/'/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  return t.length > most ? t.slice(0, most + 1).replace(/-[^-]*$/, '') : t;
+};
+// the words in a product's address, before split.mjs makes sure no two products share one
+export const usualSlug = g => { const name = slug(g.name, 70), lang = slug(g.lang || ''); return [name || 'product', !name.includes(lang) && lang].filter(Boolean).join('-'); };
+export const typeOf = Object.fromEntries(Object.entries(PLURAL).map(([type, name]) => [slug(name), type]));
+// The filters behind /set/…, /type/… and /shop/…, or null if there's no such page. `d` has the sets and the shops.
+export function pageFilters(kind, name, d) {
+  const value = kind === 'type' ? typeOf[name] : kind === 'set' ? (d.sets || []).find(s => slug(s) === name) : Object.keys(d.stores || {}).find(s => d.stores[s].id === name);
+  return value ? {...newFilters(), [kind === 'shop' ? 'store' : kind]: value} : null;
+}
+// Where a search lives. One set, type or shop with nothing else chosen has a page of its own.
+export function browseLink(f, d) {
+  const p = writeFilters(f), only = ['set', 'type', 'store'].find(k => f[k] && p === new URLSearchParams({[k]: f[k]}).toString());
+  if (only === 'type' && PLURAL[f.type]) return '/type/' + slug(PLURAL[f.type]);
+  if (only === 'set' && d?.sets?.includes(f.set)) return '/set/' + slug(f.set);
+  if (only === 'store' && d?.stores?.[f.store]?.id) return '/shop/' + d.stores[f.store].id;
+  return '/browse' + (p ? '?' + p : '');
+}
+// What one of those pages shows first: what can be bought, or everything if nothing can, such as a set that's only on pre-order.
+export function firstLook(groups, f, sets) {
+  const found = search(groups, f, sets);
+  return found.length ? {f, found} : {f: {...f, stock: []}, found: search(groups, {...f, stock: []}, sets)};
 }
 
 // ---------- filters ----------
@@ -80,7 +131,7 @@ export function search(groups, f, sets = []) {
     if (f.type ? g.type !== f.type : g.kind !== 'sealed') continue;
     if (f.set && g.set !== f.set || f.lang.length && !f.lang.includes(g.lang)) continue;
     const fits = g.items.filter(i => (!f.stock.length || f.stock.includes(i.status)) && (!f.store || i.store === f.store) && (!max || i.price <= max));
-    if (!fits.length || q.length && !g.items.some(i => hasWords(i, q))) continue;
+    if (!fits.length || q.length && !g.texts.some(t => q.every(w => t.includes(' ' + w)))) continue;
     found.push({g, best: fits[0], n: shops(fits), changed: Math.max(...fits.map(i => i.status === 'sold' ? 0 : i.changed))});
   }
   const most = (a, b) => b.g.total - a.g.total || b.n - a.n || newest(a.g.set) - newest(b.g.set) || a.best.price - b.best.price;

@@ -9,7 +9,7 @@ const what = process.argv[2], FILE = tmpdir() + '/pokeprice-pretend.json';
 const env = process.env, {db, ...rest} = connect(env);
 if (!env.TEST_MAILBOX || !/^http:\/\/127\.0\.0\.1:/.test(env.SUPABASE_URL)) throw new Error('Only for the test database');
 const live = async name => (await fetch(`https://raw.githubusercontent.com/v0ssss/pokeprice/data/${name}.json`)).json();
-let {data, past} = env.PRICES ? prices(env.PRICES) : {data: await live('data'), past: await live('history')};
+let {data, past, addresses} = env.PRICES ? prices(env.PRICES) : {data: await live('data'), past: await live('history'), addresses: await live('names').catch(() => ({}))};
 
 // each press carries on from the last one
 const world = what !== 'real' && existsSync(FILE) ? JSON.parse(readFileSync(FILE, 'utf8')) : {times: 1, stock: null};
@@ -29,4 +29,4 @@ if (what === 'summary') {
   for (const [key, g] of group(structuredClone(data))) if (inStock(g)) past[key] = [[start, Math.round(inStock(g).price * (key.length % 3 ? 1.12 : .94) * 100) / 100]];
 }
 // "at most one email a day" is left out, so every press can be seen
-report(await run({...rest, data, past, now, hold: false, pause: 0, db: {...db, work: async after => (await db.work(after)).map(p => ({...p, summary_at: null}))}}));
+report(await run({...rest, data, past, addresses, now, hold: false, pause: 0, db: {...db, work: async after => (await db.work(after)).map(p => ({...p, summary_at: null}))}}));
