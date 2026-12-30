@@ -3,7 +3,6 @@
 import * as config from './config.js';
 import {h, put} from './ui.js';
 
-const UPDATED = '30 December 2026';
 const main = document.getElementById('main');
 const draft = !config.CONTACT || !config.RUN_BY;
 const contact = () => config.CONTACT ? h('a', {href: 'mailto:' + config.CONTACT}, config.CONTACT) : '[contact address to come]';
@@ -12,20 +11,25 @@ const p = (...parts) => h('p', null, ...parts);
 const list = (...items) => h('ul', null, items.map(i => h('li', null, i)));
 const part = (heading, ...parts) => h('section', null, h('h2', null, heading), ...parts);
 
-function page(title, ...parts) {
+function page(title, updated, ...parts) {
   document.title = `${title}, PokePrice`;
-  put(main, h('article', {class: 'read'}, h('div', null, h('h1', {tabindex: -1}, title), h('p', {class: 'mut'}, `Updated ${UPDATED}`)),
+  put(main, h('article', {class: 'read'}, h('div', null, h('h1', {tabindex: -1}, title), h('p', {class: 'mut'}, `Updated ${updated}`)),
     draft && h('p', {class: 'note bad'}, 'This is a draft. It isn’t in force yet.'), ...parts));
 }
 
 export function privacy() {
-  page('Privacy policy',
-    p('You can search, compare and open products without telling us who you are. If you make an account, we keep your email address, your watchlist and your alert settings, so the site can do its job. We don’t sell your details, and there are no ads, analytics or tracking cookies.'),
+  page('Privacy policy', '31 December 2026',
+    p('You can search, compare and open products without telling us who you are. If you make an account, we keep your email address, your watchlist and your alert settings, so the site can do its job. We count page views and clicks to shops, but never who made them. We don’t sell your details, and there are no ads or tracking cookies.'),
     part('Who we are', p('PokePrice is run by ', config.RUN_BY || '[name to come]', '. For questions, requests and complaints about your details, write to ', contact(), '.')),
     part('If you don’t have an account',
       p('We don’t ask for your details. Other companies send parts of the site to your browser. As with any website, each one sees your IP address and which browser you use:'),
       list('Cloudflare sends the site itself.', 'GitHub sends the prices.', 'Google sends the font.', 'The shops, and the companies that host their sites, send the product photos.'),
       p('When you follow a link to a shop, that shop’s own privacy policy applies.')),
+    part('What we count',
+      p('We keep totals for each day, so we know whether the site is useful and which shops it helps:'),
+      list('How many times each page was opened. A search counts as Browse, without the words you typed or the filters you chose.', 'How many visits there were. A visit starts when someone comes from another site or opens ours directly.',
+        'How many times people followed a link to each shop.', 'How many accounts were made.'),
+      p('A total looks like “Delta Reign Booster Box, 31 December, 12 views”. We don’t keep who opened a page, what else they opened, or their IP address, browser or location, and we don’t connect any of it to an account. Counting uses no cookies and keeps nothing in your browser. The totals aren’t about any one person, so we keep them.')),
     part('If you make an account',
       p('We collect these from you as you use the site:'),
       list('Your email address, the display name you choose, and a scrambled version of your password that nobody can read.', 'What you watch, your target prices, your alert settings and when you added each item.',
@@ -35,8 +39,8 @@ export function privacy() {
     part('Emails',
       p('We email you to confirm your address, reset your password and tell you about changes to your account. We also send price and stock alerts, which are on when you make an account. Every alert has an unsubscribe link, and you can switch alerts off under Alerts and emails.')),
     part('Who handles your details for us',
-      list('Supabase, a company in Singapore and the United States, stores accounts and watchlists in Sydney. Some of its support staff work in other countries.',
-        'Resend sends our emails and keeps copies in the United States for 30 days.', 'GitHub, in the United States, runs the program that works out who to email. Your email address and watchlist pass through it.', 'Cloudflare delivers the site from computers around the world.'),
+      list('Supabase, a company in Singapore and the United States, stores accounts, watchlists and the daily totals in Sydney. Some of its support staff work in other countries.',
+        'Resend sends our emails and keeps copies in the United States for 30 days.', 'GitHub, in the United States, runs the program that works out who to email. Your email address and watchlist pass through it.', 'Cloudflare delivers the site from computers around the world, and adds each page view and shop click to the totals.'),
       p('We don’t give your details to shops or anyone else, unless the law makes us.')),
     part('Kept in your browser',
       p('Your browser remembers your login, whether you chose light or dark, and for up to a day the item you were about to watch before you logged in. We don’t set cookies.')),
@@ -49,7 +53,7 @@ export function privacy() {
 }
 
 export function terms() {
-  page('Terms of use',
+  page('Terms of use', '30 December 2026',
     part('What PokePrice does', p('PokePrice lists prices and stock for sealed Pokémon TCG products from Australian shops, so you can compare them. We don’t sell anything. When you buy, you buy from the shop, and its terms, delivery and refunds apply.')),
     part('Prices and stock can be wrong', p('A computer reads the shops’ websites, about every half hour at best. Prices and stock can change between checks, and products can be matched to the wrong listing. Prices don’t include postage. Check the shop’s own page before you pay.'),
       p('We try to leave out other card games, loose cards, empty boxes, and stock a shop says is opened or damaged. When a sold-out item’s last price can’t be right, we show “No price”. A computer does this too, so it can miss things or leave out something it shouldn’t.')),
