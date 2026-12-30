@@ -1,12 +1,12 @@
 // Decides what to email about. There is no network and no clock in here, so test.mjs can check every rule.
 // Products come from the website's own code, so an email always gives the same price as the site.
-import {inStock, goodPrice, weekChange} from '../docs/data.js';
+import {inStock, goodPrice, weekChange, atShops} from '../docs/data.js';
 
-const HOUR = 3600e3;
+const HOUR = 3600e3, GUARD = 3 * HOUR;
 // The same as the defaults in supabase/migrations and docs/account.js: change all three together.
 const DEFAULTS = {email_on: true, drops: true, rises: false, targets: true, percent_on: true, percent: 10, back_in_stock: true, preorders: false, frequency: 'daily'};
 export const settingsOf = person => person.settings || {...DEFAULTS, summary: person.weekly ? 'weekly' : 'off'};
-const ORDER = ['target', 'stock', 'listed', 'pre', 'drop', 'percent', 'rise', 'sold'];
+const ORDER = ['target', 'stock', 'listed', 'pre', 'drop', 'percent', 'rise', 'sold'], STOCKS = ['stock', 'listed', 'pre', 'sold'], PRICES = ['drop', 'rise', 'percent'];
 
 // Finds a watched product. If better title matching has changed its key, split.mjs has recorded the new one in `moved`. Failing that, look
 // for one of the shop pages saved with the watch.
@@ -21,58 +21,97 @@ export function finder(groups, moved = {}) {
   };
 }
 
-// Goes through one person's watched products. Gives back what to tell them and what to remember for next time.
-export function plan(person, {find, stores, past, checked}, now, {hold = true} = {}) {
-  const s = settingsOf(person), items = [], hits = [], seen = {};
+// What one watch looks at: the product, and `view`, which has only that shop's listings when the watch is for one shop. A watch is paused
+// when we no longer check its shop. Nothing is sent about it, and it carries on if the shop comes back.
+export function sees(w, {find, stores}) {
+  const shop = w.shop_id && Object.keys(stores).find(s => stores[s].id === w.shop_id);
+  if (w.shop_id && !shop) return {paused: true};
+  const g = find(w);
+  return g ? {g, shop, view: w.shop_id ? atShops(g, [w.shop_id]) : g} : {shop};
+}
+
+// Goes through one person's watched products. Gives back what to tell them, one item for each product, and what to remember for next time.
+export function plan(person, facts, now, {hold = true} = {}) {
+  const {stores, past, checked} = facts, s = settingsOf(person), items = [], hits = [], seen = {};
   const checkedAt = i => stores[i.store]?.last_ok || checked;
   const recent = i => now / 1000 - checkedAt(i) < 6 * 3600; // a shop that hasn't answered for hours isn't news
-  // "At most one email a day" about prices. Until then prices aren't looked at, so the next email covers the whole day.
+  // "At most one email a day" about prices. Until then price news is held, so the next email covers the whole day.
   const daily = hold && s.frequency === 'daily', today = ms => ms && now - ms < 24 * HOUR;
   let prices = false;
 
-  for (const w of person.watches) {
-    const g = find(w), was = person.seen[w.id];
-    if (!g) { if (was) seen[w.id] = was; continue; } // no shop lists it: remember how it was
-    const best = g.items[0], buy = inStock(g), price = buy ? buy.price : null, pre = g.items.find(i => i.status === 'preorder');
+  // First each watch on its own: what it would say, and what to remember if that is sent (`sent`) or not (`next`).
+  function look(w) {
+    const {g, view} = sees(w, facts), was = person.seen[w.id];
+    if (!view?.items.length) return {w, g, next: was}; // no shop lists it, or not this one: remember how it was
+    const best = view.items[0], buy = inStock(view), price = buy ? buy.price : null, pre = view.items.find(i => i.status === 'preorder');
     const rule = [w.alert, w.alert === 'percent' && Number(w.percent)].filter(Boolean).join(' ');
     const want = w.alert === 'any' ? {drops: true, rises: true, stock: true, pre: true, sold: true} : w.alert === 'percent' ? {percent: Number(w.percent)} : w.alert === 'stock' ? {stock: true}
       : w.alert === 'target' ? {} : {drops: s.drops, rises: s.rises, percent: s.percent_on && Number(s.percent), stock: s.back_in_stock, pre: s.preorders};
     const wait = daily && (today(Date.parse(person.price_at)) || today(was?.at)); // was.at: this item's last email, about anything
-    let event = null;
+    let event = null, held = false;
 
-    const cheap = w.alert === 'target' && s.targets && g.items.find(i => i.status === 'in' && recent(i));
-    if (s.email_on && cheap && cheap.price <= Number(w.target)) {
-      event = {why: 'target', from: cheap, target: Number(w.target), ...(was?.price > cheap.price ? {was: was.price} : {})};
-      hits.push(w.id);
-    }
-    if (!recent(best) && !event) { if (was) seen[w.id] = was; continue; }
+    const cheap = w.alert === 'target' && s.targets && view.items.find(i => i.status === 'in' && recent(i));
+    if (s.email_on && cheap && cheap.price <= Number(w.target)) event = {why: 'target', from: cheap, target: Number(w.target), ...(was?.price > cheap.price ? {was: was.price} : {})};
+    if (!recent(best) && !event) return {w, g, next: was};
 
-    const next = {...was, stock: best.status, pre: Boolean(pre), rule};
     if (!event && was && s.email_on) {
       // the same kind of stock news at most once every 3 hours, because some shops flick in and out of stock
-      const news = (why, from) => { if (!hold || now - (was.told_at?.[why] || 0) >= 3 * HOUR) { event = {why, from}; next.told_at = {...was.told_at, [why]: now}; } };
+      const news = (why, from) => { if (!hold || now - Math.max(was.told_at?.[why] || 0, was.told_at?.[`${why} ${from.store}`] || 0) >= GUARD) event = {why, from}; };
       if (want.stock && buy && was.stock !== 'in') news('stock', buy);
       else if (want.stock && best.status === 'listed' && was.stock === 'sold') news('listed', best);
       else if (want.pre && pre && !was.pre && !buy) news('pre', pre);
       else if (want.sold && was.stock === 'in' && !buy) news('sold', best);
       if (event?.why === 'stock' && was.price && was.price !== price) event.was = was.price;
-      if (!event && !wait && price !== null && was.price) {
+      if (!event && price !== null && was.price) {
         const off = Math.abs(price - was.told) / was.told * 100;
         if (want.drops && price < was.price) event = {why: 'drop', from: buy, was: was.price};
         else if (want.rises && price > was.price) event = {why: 'rise', from: buy, was: was.price};
         else if (want.percent && was.rule === rule && Math.round(off * 100) / 100 >= want.percent) event = {why: 'percent', from: buy, was: was.told};
-        prices ||= Boolean(event);
+        held = Boolean(event && wait);
       }
     }
-    if (price !== null && (event || !wait || !was)) next.price = price;
-    if (event) next.at = now;
-    if (price !== null && (event || !was?.told || was.rule !== rule)) next.told = price; // what percentages are measured from
-    seen[w.id] = next;
-    if (event) items.push(describe(g, event, past[g.key] || [], checkedAt(event.from)));
+    const kept = {...was, stock: best.status, pre: Boolean(pre), rule}, afresh = !was?.told || was.rule !== rule; // told: what percentages are measured from
+    return {w, g, event, held, sent: {...kept, ...(price === null ? {} : {price, told: price})}, next: {...kept, ...(price === null ? {} : {...(!wait || !was ? {price} : {}), ...(afresh ? {told: price} : {})})}};
+  }
+
+  // Then by product, so one thing that happened is one line in one email, however many of someone's watches it matches.
+  const products = new Map();
+  for (const l of person.watches.map(look)) products.set(l.g?.key ?? l.w.id, [...products.get(l.g?.key ?? l.w.id) || [], l]);
+  for (const looks of products.values()) {
+    const ready = looks.filter(l => l.event && !l.held);
+    // Held news about the very same listing goes along now. Otherwise it would be sent again tomorrow.
+    const going = ready.length ? looks.filter(l => l.event && (!l.held || ready.some(r => r.event.from === l.event.from))) : [];
+    for (const l of looks) {
+      const keep = going.includes(l) ? l.sent : l.next;
+      if (!keep) continue;
+      if (!going.length) { seen[l.w.id] = keep; continue; }
+      // every watch of this product remembers that someone was told about it just now, and at which shop
+      const told = Object.entries(keep.told_at || {}).filter(([, at]) => now - at < GUARD);
+      for (const {w, event: {why, from}} of going) if (STOCKS.includes(why) && (w === l.w || !l.w.shop_id || l.w.shop_id === from.shop)) told.push([w === l.w ? why : `${why} ${from.store}`, now]);
+      seen[l.w.id] = {...keep, at: now, told_at: told.length ? Object.fromEntries(told) : undefined};
+    }
+    if (!going.length) continue;
+    hits.push(...going.filter(l => l.event.why === 'target').map(l => l.w.id));
+    prices ||= ready.some(l => PRICES.includes(l.event.why));
+    items.push(merge(going, past, checkedAt));
   }
 
   items.sort((a, b) => ORDER.indexOf(a.why) - ORDER.indexOf(b.why) || (b.was ? (b.was - b.price) / b.was : 0) - (a.was ? (a.was - a.price) / a.was : 0));
   return {items, hits, seen, prices};
+}
+
+// One line about one product. The most useful news leads it, `also` has the rest, and `watching` says which of their watches it came from.
+function merge(looks, past, checkedAt) {
+  const g = looks[0].g, events = looks.map(l => ({...l.event, one: Boolean(l.w.shop_id)}));
+  // for the same news at the same listing, the shop's own watch knows that shop's last price. Sold out everywhere says more than sold out at one shop
+  events.sort((a, b) => ORDER.indexOf(a.why) - ORDER.indexOf(b.why) || (a.why === 'sold' ? a.one - b.one : a.from.price - b.from.price || b.one - a.one));
+  const said = [];
+  for (const e of events) if (!said.some(x => x.why === e.why && (x.from === e.from && x.target === e.target || x.why === 'sold' && !x.one))) said.push(e);
+  const [lead, ...rest] = said, many = e => e.one && g.items.filter(i => i.shop === e.from.shop).length > 1;
+  const also = rest.map(e => ({why: e.why, store: e.from.store, price: e.from.price, status: e.from.status, ...(e.was ? {was: e.was} : {}), ...(e.target ? {target: e.target} : {}), ...(e.from === lead.from ? {same: true} : many(e) ? {listing: e.from.title} : {})}));
+  const shops = events.filter(e => e.one).map(e => e.from.store).sort((a, b) => a.localeCompare(b));
+  return {...describe(g, lead, past[g.key] || [], checkedAt(lead.from)), ...(lead.one ? {one: true} : {}), ...(many(lead) ? {listing: lead.from.title} : {}), ...(also.length ? {also} : {}),
+    ...(shops.length ? {watching: [...(events.some(e => !e.one) ? ['all shops'] : []), ...shops]} : {})};
 }
 
 // everything an email says about one product
@@ -93,18 +132,26 @@ export function summaryDue(person, now) {
     && !(person.summary_at && sydney(Date.parse(person.summary_at)).date === t.date);
 }
 // `detail` is empty when no price has changed, so no email goes out. `prices` are what the next summary compares with.
-// The first one uses the price history, which only knows days in UTC.
-export function summary(person, {find, past, checked}, now) {
-  const period = settingsOf(person).summary, days = period === 'daily' ? 1 : 7, prices = {};
-  const items = person.watches.map(w => {
-    const g = find(w);
-    if (!g) return {key: w.term, name: w.label, status: 'gone'};
-    const buy = inStock(g), last = person.seen[w.id]?.last, usable = last && Math.abs((now - last.at) / (24 * HOUR) - days) < days * .3;
-    const was = usable ? last.price : weekChange(g, past[g.key] || [], days)?.was;
+// The first one uses the price history, which only knows days in UTC, and only the cheapest price across every shop. So a watch of one
+// shop has nothing to compare with until its second summary.
+export function summary(person, facts, now) {
+  const {past, checked} = facts, period = settingsOf(person).summary, days = period === 'daily' ? 1 : 7, prices = {}, products = new Map();
+  for (const w of person.watches) {
+    const {g, view, shop, paused} = sees(w, facts), key = g?.key || w.term, buy = view && inStock(view);
+    const last = person.seen[w.id]?.last, usable = last && Math.abs((now - last.at) / (24 * HOUR) - days) < days * .3;
+    const was = !buy ? null : usable ? last.price : w.shop_id ? null : weekChange(g, past[g.key] || [], days)?.was;
     if (buy) prices[w.id] = {price: buy.price, at: now};
-    return {key: g.key, name: g.name, status: g.items[0].status, ...(buy ? {price: buy.price} : {}), ...(buy && was ? {was} : {})};
+    const p = products.get(key) || {name: g ? g.name : w.label, watches: []};
+    p.watches.push({all: !w.shop_id, status: paused ? 'paused' : view?.items[0]?.status || 'gone', ...(buy ? {price: buy.price} : {}), ...(was ? {was} : {}), ...(shop ? {store: shop} : {})});
+    products.set(key, p);
+  }
+  // Each product once. Its price is the cheapest anywhere for someone watching every shop, or else the cheapest of the shops they watch.
+  const items = [...products].map(([key, {name, watches}]) => {
+    watches.sort((a, b) => b.all - a.all || (a.status === 'paused') - (b.status === 'paused') || (a.price ?? Infinity) - (b.price ?? Infinity) || 0);
+    const [{all, ...main}, ...rest] = watches, shops = rest.filter(x => x.status !== 'paused').map(({all, ...x}) => x);
+    return {key, name, ...main, ...(shops.length ? {shops} : {})};
   });
-  const by = i => i.price && i.was ? (i.price - i.was) / i.was : 0;
-  items.sort((a, b) => by(a) - by(b) || !a.price - !b.price);
-  return {detail: items.some(by) ? {period, at: checked, items} : null, prices};
+  const by = i => i.price && i.was ? (i.price - i.was) / i.was : 0, any = i => by(i) || (i.shops || []).map(by).find(Boolean) || 0;
+  items.sort((a, b) => any(a) - any(b) || !a.price - !b.price);
+  return {detail: items.some(any) ? {period, at: checked, items} : null, prices};
 }

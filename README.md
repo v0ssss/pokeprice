@@ -19,7 +19,8 @@ The same booster box can be sold by dozens of shops, each with its own price, st
 - **Product pages.** Details, every shop, and the price history once a price has changed. Tracking began on 28 December 2026.
 - **An address for every page.** Each product, set, product type and shop has its own, such as `/product/delta-reign-booster-box-english` or `/set/delta-reign`. They show prices without JavaScript, and older links still open the same page.
 - **Accounts.** Optional, and only needed to keep a watchlist. Searching and comparing never need one.
-- **Email alerts.** For price drops, target prices, restocks and pre-orders on what you watch, with a daily or weekly summary if you want one.
+- **Watching.** Watch a product at every shop, or tap the bookmark beside one shop to follow only that one. The watchlist shows each product once, with every way you watch it inside.
+- **Email alerts.** For price drops, target prices, restocks and pre-orders on what you watch, with a daily or weekly summary if you want one. If something matches several of your watches, it's one line in one email, with every reason.
 - **Counts, not tracking.** The site keeps daily totals of pages opened, visits and clicks to each shop. It uses no cookies and keeps nothing about who made them.
 - **Second-hand links.** The same search on eBay and Facebook Marketplace.
 - **Light and dark themes.** Auto is light from 7 am to 7 pm. The switch is at the top of every page.
@@ -134,7 +135,7 @@ Add it to `stores.json`. Shopify and WooCommerce shops work:
 {"id": "shop-name", "name": "Shop name", "url": "https://shop.com.au"}
 ```
 
-The `id` is small letters and numbers, with hyphens between words. Never change it, even if the shop changes its name.
+The `id` is small letters and numbers, with hyphens between words. Never change it, even if the shop changes its name, because people's watches of that shop are saved under it. If you take a shop out, those watches are paused, and the watchlist says so.
 
 | Option | Use it when |
 |---|---|

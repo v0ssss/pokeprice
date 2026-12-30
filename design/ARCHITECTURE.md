@@ -59,7 +59,7 @@ Three sending addresses: `account@` for confirmations and resets, `alerts@` for 
 
 - `supabase/migrations/` is the real database. It has one table, `watches`, with a `target` price. The display name is kept with the login, so there's no `profiles` table. `alert_settings` and `sent_alerts` wait for phase 3.
 - **Product keys that change:** each watch keeps up to five of the product's shop links. If its key is gone, the site finds the product through those links and saves the new key.
-- **Limits:** 300 watches per person, enforced in the database.
+- **Limits:** 300 watches per person, and 10 shops for each product, enforced in the database.
 - **Deleting an account** calls `delete_my_account()`, which only works within 5 minutes of typing the password.
 - **Changing a password** asks for the current one. Supabase skips its own check for people who came in through an emailed link, so the site logs in with the current password first.
 - `supabase/config.jsonc` is for the test database only. Set the same options by hand in Supabase's dashboard: 12-character passwords, confirm email, confirm email changes from both addresses, require the current password, links that last 30 minutes, the four email templates, and the site's address as the only allowed redirect.
@@ -142,6 +142,15 @@ To switch it off, turn it off in Supabase first.
 - **Who can do what:** visitors can call `count_visit()` and nothing else. The `stats` schema isn't one Supabase's API serves, so its tables only show in the dashboard. Anyone could still send made-up counts, so treat a sudden jump with care. After 20,000 different names in a day, new ones share a row called `other`.
 - **Limits:** each count runs the worker once, towards Cloudflare's 100,000 a day.
 - **To switch it on:** publish the site with the new privacy policy, then apply the `counts` migration to the real project. Until then counts are thrown away. **To stop it:** run `revoke execute on function public.count_visit(text, text, boolean) from anon;` in Supabase.
+
+### Watching one shop
+
+- **`watches.shop_id`** holds the shop's `id` from `stores.json`. Empty means every shop. Each person has one row for each kind, term and shop, with empty counting as a value, up to 10 shops for each product and 300 rows in all. A row can't change shops: another shop is another watch.
+- **Two steps to go live.** `20261231010000_one_shop.sql` adds everything and leaves the old one-row-for-each-product rule, so the site before it keeps working. Merge next. `20261231020000_one_shop_only.sql` drops the old rule, once the new site is live. The site before can't save a watch without that rule.
+- **Bookmarks** need the shop's id beside each listing. `split.mjs` puts it in the product files as `shop`. Files from before that show no shop bookmarks, which lasts until the next price check.
+- **Alerts:** `sees()` in `alerts/plan.mjs` narrows a product to one shop's listings, and the same rules run on that. `plan()` checks each watch on its own, then merges by product: the most useful news leads, `also` has the rest and `watching` says which watches it came from. All of someone's watches of a product remember what was sent, so news held for the daily email or a shop flicking in and out can't be sent again through another watch.
+- **History:** the price history is the cheapest price across every shop. So a one-shop watch shows no weekly change, and its email says "lowest in 90 days" only when no shop was cheaper.
+- **A shop we stop checking** is missing from the price file's `stores`. Its watches are kept but say nothing, and carry on if it comes back. Its name isn't saved anywhere, so the watchlist makes one from the id.
 
 ### Draft database (from the design, before phases 2 and 3 were built)
 

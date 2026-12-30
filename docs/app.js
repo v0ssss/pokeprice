@@ -1,7 +1,7 @@
 import {STOCK, LANGS, TYPES, group, fromIndex, fromFile, shops, search, newFilters, noFilters, readFilters, writeFilters, maxPrice,
-  pageFilters, browseLink, firstLook, inStock, weekChange} from './data.js';
+  pageFilters, browseLink, firstLook, inStock, atShops, weekChange} from './data.js';
 import {h, put, icon, cross, mark, lens, money, amount, plural, ago, productLink, status, picture, shopLink} from './ui.js';
-import {productView, productHead, listHead, tile as card, compareWords, parts, partTitle, isCheapest, lateNote, secondHand} from './views.js';
+import {productView, productHead, listHead, tile as card, compareWords, parts, partTitle, isCheapest, lateNote, secondHand, named} from './views.js';
 import * as config from './config.js';
 import * as account from './account.js';
 import * as pages from './account-pages.js';
@@ -37,7 +37,7 @@ function compare(g) {
     put(list, parts(g).map(p => h('section', null, h('h3', {class: 'part'}, partTitle(p)), h('ul', null, p.items.map(i => h('li', null,
       h('div', null, h('h4', null, i.store), status(i.status), h('span', {class: 'own'}, i.title), i.late && lateNote()),
       h('div', {class: 'rt'}, h('div', {class: 'pr'}, amount(i.price)), isCheapest(g, i) && h('span', {class: 'dn'}, 'Cheapest')),
-      shopLink(i)))))));
+      h('div', {class: 'acts'}, shopWatch(g, i), shopLink(i))))))));
   };
   const get = () => {
     if (g.items[0].url) return fill(g);
@@ -54,7 +54,7 @@ function compare(g) {
   list.scrollTop = 0;
 }
 function open(d) {
-  document.documentElement.style.setProperty('--bar', innerWidth - document.documentElement.clientWidth + 'px'); // the page behind must not jump sideways
+  if (!document.querySelector('dialog[open]')) document.documentElement.style.setProperty('--bar', innerWidth - document.documentElement.clientWidth + 'px'); // the page behind must not jump sideways
   d.showModal();
   d.focus(); // not the first link: phones would draw a ring around it
 }
@@ -66,62 +66,91 @@ function ask(title, ...parts) {
   open(asking);
 }
 asking.addEventListener('click', e => { if (e.target === asking) asking.close(); });
-asking.addEventListener('close', () => { if (!asking.open) asking.replaceChildren(); }); // a typed password must not stay in the page
+asking.addEventListener('close', () => { if (!asking.open) { settle(); asking.replaceChildren(); } }); // a typed password must not stay in the page
+dialog.addEventListener('close', () => settle());
+// While a window is open, nothing outside it can be seen clearly or pressed, so the message moves into it.
+const settle = () => { const at = asking.open ? asking : dialog.open ? dialog : document.body; if (toastBox.parentNode !== at) at.append(toastBox); };
 let toastEnds;
-function toast(text, action) {
+function toast(text, ...actions) {
   clearTimeout(toastEnds);
+  settle();
+  actions = actions.filter(Boolean);
+  const from = document.activeElement; // where the keyboard goes back to
   const end = () => {
     if (toastBox.matches(':hover') || toastBox.querySelector(':focus-visible')) { toastEnds = setTimeout(end, 2000); return; } // still being used
     const lost = toastBox.contains(document.activeElement);
     toastBox.replaceChildren();
-    if (lost) (main.querySelector('h1') || main).focus({preventScroll: true});
+    if (lost) back();
   };
-  put(toastBox, h('span', null, text), action && h('button', {class: 'link', type: 'button', onclick: () => { toastBox.replaceChildren(); action.run(); }}, action.label));
-  toastEnds = setTimeout(end, action ? 10e3 : 5e3);
+  const back = () => (from?.isConnected && from !== document.body && !toastBox.contains(from) ? from : main.querySelector('h1') || main).focus({preventScroll: true});
+  put(toastBox, h('span', null, text), actions.length > 0 && h('span', {class: 'row'}, actions.map(a => h('button', {class: 'link', type: 'button', onclick: () => { toastBox.replaceChildren(); back(); a.run(); }}, a.label))));
+  toastEnds = setTimeout(end, actions.length ? 10e3 : 5e3);
 }
 
 // ---------- watching ----------
-// the item to save. Its shop pages go with it, so it can be found again if its key ever changes.
-const linksOf = g => [...new Map(g.items.map(i => [i.store, i.url])).values()].filter(u => u && u.length <= 500).slice(0, 5);
-const asItem = g => ({kind: 'product', term: g.key, label: g.name, links: linksOf(g)});
+// The item to save, for every shop or for one. Its shop pages go with it, that shop's own first, so it can be found again if its key ever changes.
+const linksOf = (g, shop) => [...new Set([...g.items.filter(i => shop && i.shop === shop).map(i => i.url), ...new Map(g.items.map(i => [i.store, i.url])).values()])].filter(u => u && u.length <= 500).slice(0, 5);
+const asItem = (g, i) => ({kind: 'product', term: g.key, label: g.name, links: linksOf(g, i?.shop), ...(i ? {shop_id: i.shop, shop: i.store} : {})});
+// A shop's name from its id. For a shop we no longer check, the id is all that's left, so heaps-good-cards becomes Heaps Good Cards.
+const checks = id => Object.values(data?.stores || {}).some(s => s.id === id);
+const shopName = id => Object.keys(data?.stores || {}).find(s => data.stores[s].id === id) || [...files.values()].flatMap(g => g?.items || []).find(i => i.shop === id)?.store || id.replace(/-/g, ' ').replace(/\b[a-z]/g, c => c.toUpperCase());
 async function toggleWatch(item, g) {
-  const row = account.find(item.kind, item.term);
+  const row = account.find(item.kind, item.term, item.shop_id);
   if (row) return unwatch(row);
   if (!account.user) return watchPrompt(item, g);
   try {
     if (g && !item.links.length) item.links = await linksFor(g);
     const added = await account.add(item);
-    toast('Added to your watchlist.', added && item.kind === 'product' && {label: 'Set an alert', run: () => alerts.edit(added)});
+    toast(item.shop_id ? `Watching at ${item.shop}.` : 'Added to your watchlist.', added && item.kind === 'product' && {label: 'Set an alert', run: () => alerts.edit(added)}, added && {label: 'Undo', run: () => unwatch(added)});
   } catch (e) { toast(account.explain(e)); }
 }
 async function unwatch(row) {
   try { await account.remove(row); } catch (e) { return toast(account.explain(e)); }
-  toast(`Removed ${row.label}.`, {label: 'Undo', run: () => account.add(row).catch(e => toast(account.explain(e)))});
+  // the other ways they watch this product stay, so say so
+  const left = row.kind === 'product' ? account.watches.filter(w => w.kind === 'product' && w.term === row.term) : [], every = left.some(w => !w.shop_id);
+  const still = row.shop_id ? every && 'all shops' : left.length === 1 ? `it at ${shopName(left[0].shop_id)}` : left.length > 1 && `it at ${left.length} shops`;
+  toast(`Removed ${row.label}${row.shop_id ? ` at ${shopName(row.shop_id)}` : ''}.${still ? ` You still watch ${still}.` : ''}`, {label: 'Undo', run: () => account.add(row).catch(e => toast(account.explain(e)))});
   if (view === 'watchlist') toastBox.querySelector('button')?.focus({preventScroll: true}); // the button they pressed has gone
 }
 function watchPrompt(item, g) {
   if (g && !item.links.length) linksFor(g).then(links => { item.links = links; }); // here long before anyone finishes logging in
-  const wait = () => account.waiting.set({...item, path: here()});
+  const wait = () => account.waiting.set({...item, path: item.shop_id ? productLink(g) : here()});
   ask(item.alert ? 'Log in to save this alert' : 'Log in to watch this',
-    h('div', {class: 'row item-wait'}, g && picture(g, 's'), h('div', {class: 'grow'}, h('strong', null, g ? item.label : `Search: ${item.label}`), h('p', {class: 'mut sm'}, item.alert ? `Email me when: ${alerts.says(item).toLowerCase()}` : 'Ready to add to your watchlist'))),
+    h('div', {class: 'row item-wait'}, g && picture(g, 's'), h('div', {class: 'grow'}, h('strong', null, g ? item.label : `Search: ${item.label}`), h('p', {class: 'mut sm'}, [item.shop_id && `At ${item.shop}. `, item.alert ? `Email me when: ${alerts.says(item).toLowerCase()}` : 'Ready to add to your watchlist']))),
     h('p', {class: 'mut'}, 'A free account keeps your watchlist on every device and emails you about price drops and restocks.'),
     h('div', {class: 'col'}, h('a', {class: 'b full', href: '/register', onclick: wait}, 'Create free account'), h('a', {class: 'b q full', href: '/login', onclick: wait}, 'I have an account, log in'),
       h('button', {class: 'b q full bare', type: 'button', onclick: () => asking.close()}, 'Not now, keep browsing')));
 }
-// a button that shows whether the item is on the list, and flips it
+// a button that shows whether the item is on the list, and flips it. It fills as soon as it's tapped, and sync() puts it right if saving fails
 function watchButton(item, g, big) {
   let busy = false;
-  const b = h('button', {class: big ? 'b q w8' : 'w8 corner', type: 'button', onclick: async () => { if (busy) return; busy = true; await toggleWatch(item, g); busy = false; }});
+  const b = h('button', {class: big ? 'b q w8' : item.shop_id ? 'b q ic w8' : 'w8 corner', type: 'button', onclick: async () => {
+    if (busy) return;
+    busy = true;
+    if (account.user) b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true');
+    await toggleWatch(item, g);
+    busy = false;
+    b.sync();
+  }});
   b.sync = () => {
-    const is = Boolean(account.find(item.kind, item.term)), what = item.kind === 'search' ? 'this search' : `${item.label}, ${g.lang}`;
+    const is = Boolean(account.find(item.kind, item.term, item.shop_id)), what = item.kind === 'search' ? 'this search' : item.shop_id ? `${named(g)} at ${item.shop}` : `${item.label}, ${g.lang}`;
     b.setAttribute('aria-pressed', is);
     if (big) put(b, mark(), h('span', null, is ? 'Watching' : 'Watch', item.kind === 'search' ? ' this search' : h('span', {class: 'hide'}, ` ${what}`))); else { put(b, mark()); b.setAttribute('aria-label', `Watch ${what}`); }
   };
   b.sync();
   return b;
 }
+// The bookmark beside one shop's button. Price files from before shops had ids can't have one.
+const shopWatch = (g, i) => account.on && i.shop && watchButton(asItem(g, i), g);
+// Watching every shop doesn't fill the shops' own bookmarks, because each does something different. This says so beside their heading.
+function watchingAll(g) {
+  const e = h('span', {class: 'w8 every'}, mark(), 'Watching all shops');
+  e.sync = () => { e.hidden = !account.find('product', g.key); };
+  e.sync();
+  return e;
+}
 // The product's shop pages come from its own file. Without them it can still be watched, because split.mjs keeps track of changed keys.
-const linksFor = g => details(g).then(linksOf, () => []);
+const linksFor = g => details(g).then(full => linksOf(full), () => []);
 // If better title matching changed a product's key, move the watch to the new one. split.mjs records most of these. For the rest, look for
 // one of the shop pages saved with the watch in the full price file, once, and only on a page that shows the watchlist.
 const mending = new Set();
@@ -132,8 +161,8 @@ async function mend() {
   const move = async (w, g) => {
     mending.add(w.id);
     try {
-      const {term, label, links} = asItem(await details(g));
-      await (account.find('product', term) ? account.remove(w) : account.edit(w, {term, label, links}));
+      const {term, label, links} = asItem(await details(g), w.shop_id && {shop: w.shop_id});
+      await (account.find('product', term, w.shop_id) ? account.remove(w) : account.edit(w, {term, label, links}));
     } catch { /* tried again next visit */ }
     mending.delete(w.id);
   };
@@ -364,7 +393,7 @@ function product({name, id}) {
   if (!g) return missing('We can’t find that product', 'No shop we check lists it any more, or the link is incomplete.');
   document.title = productHead(g).title;
   put(main, productView(g, {hist: g.history || past[g.key], checked: before => checked(before, g.checked), notice: oldNotice(g.checked),
-    watch: account.on && watchButton(asItem(g), g, true), alert: account.on && alerts.panel(g, asItem(g))}));
+    watch: account.on && watchButton(asItem(g), g, true), watching: account.on && watchingAll(g), bookmark: i => shopWatch(g, i), alert: account.on && alerts.panel(g, asItem(g))}));
 }
 function missing(heading = 'We can’t find that page', text = 'The link may be incomplete.') {
   lost = true;
@@ -506,7 +535,7 @@ async function arrive() {
   try {
     const row = await account.add({...w, links: (w.links || []).filter(u => typeof u === 'string').slice(0, 5)});
     if (w.alert && row && !row.alert) await account.edit(row, {alert: w.alert, target: w.target, percent: w.percent}); // it was on the list already
-    toast(`Added ${w.label} to your watchlist.${w.alert ? ' Your alert is on.' : ''}`, row && w.kind === 'product' && !w.alert && {label: 'Set an alert', run: () => alerts.edit(row)});
+    toast(`Added ${w.label}${w.shop_id ? ` at ${w.shop}` : ''} to your watchlist.${w.alert ? ' Your alert is on.' : ''}`, row && w.kind === 'product' && !w.alert && {label: 'Set an alert', run: () => alerts.edit(row)});
   } catch (e) { toast(account.explain(e)); }
 }
 account.when('user', () => {
@@ -610,12 +639,12 @@ setInterval(() => {
   if (loadedAt && Date.now() - loadedAt > 10 * 60e3 && !document.hidden && !busy()) renew();
 }, 60e3);
 // Where a list only knows a product's shops, its link to the shop comes a moment later. Until then the button opens the product.
-function laterLink(g) {
+function laterLink(g, shop) {
   const a = h('a', {class: 'b', href: productLink(g)}, 'See the shop', h('span', {class: 'hide'}, ` for ${g.name}`));
-  details(g).then(full => a.replaceWith(shopLink(inStock(full) || full.items[0]) || a), () => { /* the product page still works */ });
+  details(g).then(full => { const i = shop ? inStock(atShops(full, [shop])) : inStock(full) || full.items[0]; a.replaceWith(i && shopLink(i) || a); }, () => { /* the product page still works */ });
   return a;
 }
-const shared = {main, header, load, go, known, arrive, ask, watchPrompt, closeAsk: () => asking.close(), toast, unwatch, compare, checked, lens, shopLink: laterLink,
+const shared = {main, header, load, go, known, arrive, ask, watchPrompt, closeAsk: () => asking.close(), toast, unwatch, compare, checked, lens, shopLink: laterLink, shopName, checks,
   get data() { return data; }, get groups() { return groups; }, get past() { return past; },
   suggestions: () => search(groups, {...newFilters(), stock: ['in']}, data.sets).filter(x => x.g.image).slice(0, 4).map(({g, best}) => tile(g, best, {level: 'h3'}))};
 pages.use(shared);

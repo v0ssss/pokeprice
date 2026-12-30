@@ -166,6 +166,7 @@ class ShopList(unittest.TestCase):
     def test_every_shop_has_its_own_id(self):
         for s in self.shops:
             self.assertRegex(s.get("id", ""), r"^[a-z0-9]+(-[a-z0-9]+)*$", s["name"])
+            self.assertLessEqual(len(s["id"]), 60, s["name"])  # the longest the database takes in watches.shop_id
         for part in ("id", "name"):
             self.assertEqual(len({s[part] for s in self.shops}), len(self.shops), part)
 

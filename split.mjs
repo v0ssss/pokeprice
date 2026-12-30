@@ -58,7 +58,7 @@ export function split({data, past = {}, before = [], old = {}}) {
 
   for (const g of groups.values()) add(`product/${g.slug}.json`, {
     slug: g.slug, key: g.key, name: g.name, type: g.type, set: g.set, lang: g.lang, kind: g.kind, image: g.image, checked: data.checked,
-    items: g.items.map(i => ({url: i.url, store: i.store, title: i.title, price: i.price < Infinity ? i.price : null, status: i.status, ...(i.late ? {late: true} : {})})),
+    items: g.items.map(i => ({url: i.url, store: i.store, ...(i.shop ? {shop: i.shop} : {}), title: i.title, price: i.price < Infinity ? i.price : null, status: i.status, ...(i.late ? {late: true} : {})})),
     history: past[g.key] || [], ...(was[g.key] ? {was: was[g.key]} : {})});
 
   const index = {checked: data.checked, sets, stores: data.stores, types, setNames, moved: Object.fromEntries(Object.entries(was).flatMap(([to, keys]) => keys.map(k => [k, to]))),

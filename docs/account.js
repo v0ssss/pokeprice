@@ -131,7 +131,8 @@ export async function deleteAccount(password, captchaToken) {
 }
 
 // ---------- the watchlist ----------
-const FIELDS = 'id,kind,term,label,links,alert,target,percent,hit_at,created_at';
+// A watch with no shop_id is for every shop.
+const FIELDS = 'id,kind,term,shop_id,label,links,alert,target,percent,hit_at,created_at';
 export async function refresh() {
   const who = user?.id;
   if (!who) return;
@@ -150,13 +151,13 @@ export async function refresh() {
   state = list || state === 'ready' ? 'ready' : 'failed';
   tell.watches();
 }
-export const find = (kind, term) => watches.find(w => w.kind === kind && w.term === term);
+export const find = (kind, term, shop = null) => watches.find(w => w.kind === kind && w.term === term && w.shop_id === shop);
 
-export async function add({kind, term, label, links = [], alert, target, percent, created_at}) {
-  const row = {kind, term, label: label.slice(0, 200), links, ...(alert ? {alert} : {}), ...(target ? {target} : {}), ...(percent ? {percent} : {}), ...(created_at ? {created_at} : {})};
-  await ask(c => c.from('watches').upsert(row, {onConflict: 'user_id,kind,term', ignoreDuplicates: true}));
+export async function add({kind, term, shop_id = null, label, links = [], alert, target, percent, created_at}) {
+  const row = {kind, term, label: label.slice(0, 200), links, ...(shop_id ? {shop_id} : {}), ...(alert ? {alert} : {}), ...(target ? {target} : {}), ...(percent ? {percent} : {}), ...(created_at ? {created_at} : {})};
+  await ask(c => c.from('watches').upsert(row, {onConflict: 'user_id,kind,term,shop_id', ignoreDuplicates: true}));
   await refresh();
-  return find(kind, term);
+  return find(kind, term, shop_id);
 }
 export async function remove(row) {
   await ask(c => c.from('watches').delete().eq('id', row.id));
@@ -186,7 +187,7 @@ export const askForTest = () => ask(c => c.rpc('ask_for_test_email'));
 export const unsubscribe = token => ask(c => c.rpc('unsubscribe', {p_token: token}));
 
 // ---------- the item someone wanted to watch before logging in ----------
-// Kept for a day, because the link in the confirmation email opens a new tab. Only a product or search and a page of this site.
+// Kept for a day, because the link in the confirmation email opens a new tab. Only a product or search, a shop we know by its id and name, and a page of this site.
 const WAIT = 'pp-wait';
 export const waiting = {
   set: item => long.setItem(WAIT, JSON.stringify({...item, at: Date.now()})),
@@ -196,7 +197,8 @@ export const waiting = {
       const w = JSON.parse(long.getItem(WAIT));
       const good = w && Date.now() - w.at < 864e5 && ['product', 'search'].includes(w.kind) && [w.term, w.label, w.path].every(v => typeof v === 'string') && /^(#\/|\/(?![/\\]))/.test(w.path);
       const alert = good && w.kind === 'product' && (w.alert === 'target' && w.target > 0 || w.alert === 'percent' && w.percent > 0 || ['stock', 'any'].includes(w.alert));
-      if (good) return alert ? w : {...w, alert: null, target: null, percent: null};
+      const shop = good && w.kind === 'product' && /^[a-z0-9-]{1,60}$/.test(w.shop_id) && typeof w.shop === 'string';
+      if (good) return {...w, ...(shop ? {} : {shop_id: null, shop: null}), ...(alert ? {} : {alert: null, target: null, percent: null})};
     } catch { /* not ours */ }
     return null;
   },
@@ -216,6 +218,7 @@ const WORDS = {
   bot_check: 'The check that keeps bots out didn’t finish. Pause any ad blocker for this page, then try again.',
   23505: 'That’s already on your watchlist.',
   PT409: 'Your watchlist is full at 300 items. Remove something first.',
+  PT422: 'You watch 10 shops for this product, which is the most. Remove one first, or watch all shops.',
 };
 const offline = e => e.name === 'offline' || e.name === 'AuthRetryableFetchError' || /failed to fetch|networkerror|load failed/i.test(e.message);
 export function explain(e) {

@@ -4,7 +4,7 @@ import {STOCK, PLURAL, LANGS, shops, slug, dayOf, today, span, weekChange, line,
 import {h, svg, money, amount, plural, day, productLink, status, picture, shopLink} from './ui.js';
 
 // ---------- what a page is called, in the tab, in search results and in shared links ----------
-const named = g => g.name + (g.lang && g.lang !== LANGS[0] && !g.name.includes(g.lang) ? ` (${g.lang})` : '');
+export const named = g => g.name + (g.lang && g.lang !== LANGS[0] && !g.name.includes(g.lang) ? ` (${g.lang})` : '');
 export function productHead(g) {
   const best = g.items[0], now = best.status === 'in' ? `${money(best.price)} at ${best.store} is the ${g.total > 1 ? 'cheapest in stock' : 'price in stock'}.` : best.status === 'preorder' ? `On pre-order at ${best.store} for ${money(best.price)}.`
     : best.status === 'listed' ? `Listed at ${best.store} for ${money(best.price)}.` : 'Sold out at every shop we check.';
@@ -42,8 +42,9 @@ export function tile(g, best, {level = 'h2', from, extra, corner, button} = {}) 
 export const compareWords = g => [g.total > 1 ? `Compare ${g.total} shops` : 'See 1 shop', h('span', {class: 'hide'}, ` for ${g.name}, ${g.lang}`)];
 
 // ---------- the product page ----------
-// `checked` says when the prices were read. `still` is the page Cloudflare sends: nothing in it needs a script. The rest is only in the browser.
-export function productView(g, {hist = [], checked, notice, watch, alert, still}) {
+// `checked` says when the prices were read. `still` is the page Cloudflare sends: nothing in it needs a script. The rest is only in the browser:
+// `watch` is the button for every shop, `watching` says when it's on, and `bookmark` makes the button for one shop.
+export function productView(g, {hist = [], checked, notice, watch, watching, bookmark, alert, still}) {
   const best = g.items[0], change = weekChange(g, hist), good = !still && goodPrice(g, hist);
   const where = {in: `${g.total > 1 ? 'Cheapest in stock, at' : 'In stock at'} ${best.store}`, listed: `Check stock with ${best.store}`, preorder: `Pre-order at ${best.store}`,
     sold: g.total > 1 ? `Sold out at ${g.total === 2 ? 'both' : `all ${g.total}`} shops.` + (best.price < Infinity ? ` Lowest last price, at ${best.store}` : '')
@@ -63,15 +64,15 @@ export function productView(g, {hist = [], checked, notice, watch, alert, still}
         alert),
       h('div', {class: 'panel det'}, h('h2', null, 'Details'), h('dl', null, fact('Set', g.set, g.set && '/set/' + slug(g.set)), fact('Type', g.type, PLURAL[g.type] && '/type/' + slug(PLURAL[g.type])), fact('Language', g.lang), fact('Sold by', plural(g.total, 'shop'))))),
     historyPanel(g, hist, still),
-    h('section', {class: 'panel'}, h('div', {class: 'row sp'}, h('h2', null, 'Compare shops'), h('p', {class: 'mut sm'}, checked('Prices '))),
+    h('section', {class: 'panel'}, h('div', {class: 'row sp'}, h('div', {class: 'row'}, h('h2', null, 'Compare shops'), watching), h('p', {class: 'mut sm'}, checked('Prices '))),
       // roles are spelled out because phones show each row as a block, which makes browsers drop the table meaning
       h('table', {class: 'tb', role: 'table', 'aria-label': 'Compare shops'},
         h('thead', {role: 'rowgroup'}, h('tr', {role: 'row'}, ['Shop', 'Stock', 'Price', 'Shop link'].map((t, n) => h('th', {scope: 'col', role: 'columnheader', class: n > 1 ? 'r' : null}, t)))),
         parts(g).map(p => h('tbody', {role: 'rowgroup'}, h('tr', {role: 'row', class: 'part'}, h('th', {scope: 'rowgroup', role: 'rowheader', colspan: 4}, h('div', null, partTitle(p)))), p.items.map(i => h('tr', {role: 'row'},
           h('th', {scope: 'row', role: 'rowheader'}, i.store, h('span', {class: 'own'}, i.title), i.late && lateNote()),
           h('td', {role: 'cell', class: 'stk'}, status(i.status)),
-          h('td', {role: 'cell', class: 'r'}, h('strong', {class: 'pr'}, amount(i.price)), isCheapest(g, i) && h('div', {class: 'dn'}, 'Cheapest')),
-          h('td', {role: 'cell', class: 'r go'}, shopLink(i)))))))),
+          h('td', {role: 'cell', class: 'r cost'}, h('strong', {class: 'pr'}, amount(i.price)), isCheapest(g, i) && h('div', {class: 'dn'}, 'Cheapest')),
+          h('td', {role: 'cell', class: 'r go'}, h('div', {class: 'acts'}, bookmark && bookmark(i), shopLink(i))))))))),
     secondHand('Compare second-hand listings for this item.', ['pokemon', g.lang !== 'English' && !g.name.includes(g.lang) && g.lang, g.name].filter(Boolean).join(' ')),
   ];
 }
