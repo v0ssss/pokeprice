@@ -8,5 +8,5 @@ export const HEADERS = {
   'Referrer-Policy': 'strict-origin-when-cross-origin',
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
 };
-// On a page, no-transform stops Cloudflare adding its visitor counting script, because the privacy policy says there isn't one.
+// On a page, no-transform stops Cloudflare adding its own visitor counting script. The site counts for itself, in docs/count.js, and the privacy policy says how.
 export const PAGE = 'public, max-age=0, must-revalidate, no-transform';

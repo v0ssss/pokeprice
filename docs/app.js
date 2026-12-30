@@ -7,6 +7,7 @@ import * as account from './account.js';
 import * as pages from './account-pages.js';
 import * as alerts from './alert-pages.js';
 import * as legal from './legal.js';
+import * as count from './count.js';
 
 const $ = id => document.getElementById(id);
 const main = $('main'), dialog = $('compare');
@@ -366,6 +367,7 @@ function product({name, id}) {
     watch: account.on && watchButton(asItem(g), g, true), alert: account.on && alerts.panel(g, asItem(g))}));
 }
 function missing(heading = 'We can’t find that page', text = 'The link may be incomplete.') {
+  lost = true;
   document.title = heading.replace('We can’t find that', 'No such') + ', PokePrice';
   put(main, h('div', {class: 'col'}, h('h1', {class: 'mid', tabindex: -1}, heading), h('p', {class: 'mut'}, text), h('div', null, h('a', {class: 'b', href: '/browse'}, 'Browse all products'))));
 }
@@ -423,7 +425,7 @@ function ready({page, name, id}, moved) {
   else load().then(again);
   return false;
 }
-let drawn = false, slow; // is the page they asked for on the screen?
+let drawn = false, slow, lost; // is the page they asked for on the screen? Or was there no such page?
 function show(moved) {
   clearTimeout(typing);
   clearTimeout(slow);
@@ -450,9 +452,11 @@ function show(moved) {
   }
   shown = state.shown || PAGE;
   delete main.dataset.first;
+  lost = false;
   if (needsLogin) pages.login({asked: page}); else ALL[page](r);
   drawn = true;
   canonical();
+  if (!lost) count.page(needsLogin ? '/login' : location.pathname);
   mend();
   if (LISTS[page] && account.state === 'ready') account.refresh(); // it may have changed in another tab
   if (moved) {

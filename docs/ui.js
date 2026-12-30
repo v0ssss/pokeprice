@@ -58,6 +58,6 @@ export function picture(g, size = '') {
 const ACT = {in: 'Buy', listed: 'Check stock', preorder: 'Pre-order', sold: 'View'};
 export function shopLink(i, long) {
   if (!/^https?:\/\//.test(i.url)) return null;
-  return h('a', {class: i.status === 'in' ? 'b' : 'b q', href: i.url, target: '_blank', rel: 'noopener'},
+  return h('a', {class: i.status === 'in' ? 'b' : 'b q', href: i.url, target: '_blank', rel: 'noopener', 'data-shop': true},
     long ? `${ACT[i.status]} at ${i.store}` : ACT[i.status], h('span', {class: 'hide'}, long ? ' (opens in a new tab)' : ` at ${i.store} (opens in a new tab)`));
 }

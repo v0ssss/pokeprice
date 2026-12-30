@@ -87,6 +87,7 @@ test('every type and set has an address that leads back to it', () => {
 });
 
 // ---------- the pages ----------
+Object.assign(process.env, {SUPABASE_URL: 'https://abcdefgh.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test'}); // made up. Nothing here goes further than a stand-in for fetch()
 await import('./build.mjs');
 const {default: worker} = await import('./worker.mjs');
 const {readFileSync} = await import('node:fs');
@@ -182,4 +183,45 @@ test('every answer carries the security headers, and pages stay as they were mad
   doesNotMatch(p.head, /unsafe/);
   match((await open('/sitemap.xml')).headers.get('content-type'), /xml/);
   match(readFileSync(new URL('../.site/robots.txt', import.meta.url), 'utf8'), /Sitemap: https:\/\/pokeprice\.org\/sitemap\.xml/);
+});
+
+// ---------- visitor counts ----------
+const PHONE = 'Mozilla/5.0 (Linux; Android 14; CUBOT X70) AppleWebKit/537.36 Chrome/143.0 Mobile Safari/537.36';
+async function sendCount(what, {origin = 'https://pokeprice.org', agent = PHONE, method = 'POST'} = {}) {
+  const saved = [], later = [], body = typeof what === 'string' ? what : JSON.stringify(what);
+  globalThis.fetch = async (url, options) => { saved.push({url: String(url), ...options, body: JSON.parse(options.body)}); return new Response(null, {status: 204}); };
+  try {
+    const r = await worker.fetch(new Request('https://pokeprice.org/count', {method, body: method === 'POST' ? body : undefined, headers: {Origin: origin, 'User-Agent': agent, 'Content-Length': String(body.length), 'CF-Connecting-IP': '203.0.113.9', Cookie: 'a=b', Referer: 'https://pokeprice.org/browse?q=secret'}}),
+      {ASSETS: {fetch: async () => new Response(shell)}}, {waitUntil: p => later.push(p)});
+    await Promise.all(later);
+    return {status: r.status, headers: r.headers, saved};
+  } finally { globalThis.fetch = real; }
+}
+test('a count passes on the page or the shop, and nothing about who sent it', async () => {
+  const page = await sendCount({page: '/product/delta-reign-booster-box-english', visit: true, email: 'a@example.com'}), shop = await sendCount({shop: 'shop.example'});
+  equal(page.status, 204);
+  equal(page.headers.get('Set-Cookie'), null);
+  deepEqual(page.saved.map(s => [s.url, s.method, Object.keys(s.headers).sort(), s.body]), [['https://abcdefgh.supabase.co/rest/v1/rpc/count_visit', 'POST', ['Content-Type', 'apikey'], {p_page: '/product/delta-reign-booster-box-english', p_visit: true}]]);
+  deepEqual(shop.saved.map(s => s.body), [{p_shop: 'shop.example'}]);
+  for (const path of ['/', '/browse', '/set/delta-reign', '/type/tins', '/shop/kanga-tcg', '/new-password']) equal((await sendCount({page: path})).saved[0].body.p_page, path);
+});
+test('a count of anything else is refused', async () => {
+  for (const what of [{page: '/browse?q=my+name'}, {page: '/#token=1'}, {page: '/product/a/b'}, {page: 'https://pokeprice.org/'}, {page: '/product/' + 'a'.repeat(121)}, {shop: 'https://shop.example/a'}, {shop: 'someone@shop.example'}, {shop: 'x'}, {page: '/', shop: 'shop.example'}, {page: ['/']}, {}, null, 'no', '']) {
+    const r = await sendCount(what);
+    deepEqual([r.status, r.saved.length], [400, 0], JSON.stringify(what));
+  }
+  deepEqual(await sendCount({page: '/'}, {origin: 'https://elsewhere.example'}).then(r => [r.status, r.saved.length]), [400, 0]);
+  equal((await sendCount({page: '/', x: 'x'.repeat(300)})).status, 400);
+  equal((await sendCount({page: '/'}, {method: 'GET'})).saved.length, 0);
+});
+test('search engines and other programs aren’t counted', async () => {
+  for (const agent of ['Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)', 'Mozilla/5.0 HeadlessChrome/143.0', 'facebookexternalhit/1.1 (link preview)', '']) equal((await sendCount({page: '/'}, {agent})).saved.length, 0, agent);
+  match(readFileSync(new URL('../.site/robots.txt', import.meta.url), 'utf8'), /^Disallow: \/count$/m);
+});
+test('the browser, the worker and the database agree on what counts', async () => {
+  const sql = readFileSync(new URL('../supabase/migrations/20261231000000_counts.sql', import.meta.url), 'utf8'), code = readFileSync(new URL('./worker.mjs', import.meta.url), 'utf8');
+  equal(/p_page ~ '([^']+)'/.exec(sql)[1], /PAGES = \/(.+?)\/, SHOP/.exec(code)[1].replaceAll('\\/', '/'));
+  equal(/p_shop ~ '([^']+)'/.exec(sql)[1], /SHOP = \/(.+?)\/;/.exec(code)[1].replace('(?=.{4,100}$)', ''));
+  const {PRIVATE, APP} = await import('./pages.mjs');
+  for (const page of Object.keys({...PRIVATE, ...APP})) ok(/^[a-z-]{1,20}$/.test(page), page); // each of the site's own pages can be counted
 });

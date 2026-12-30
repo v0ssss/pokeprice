@@ -26,7 +26,7 @@ export function privacy() {
       list('Cloudflare sends the site itself.', 'GitHub sends the prices.', 'Google sends the font.', 'The shops, and the companies that host their sites, send the product photos.'),
       p('When you follow a link to a shop, that shop’s own privacy policy applies.')),
     part('What we count',
-      p('We keep totals for each day, so we know whether the site is useful and which shops it helps:'),
+      p('We keep totals for each day, so we know which pages are useful and how often people go on to a shop:'),
       list('How many times each page was opened. A search counts as Browse, without the words you typed or the filters you chose.', 'How many visits there were. A visit starts when someone comes from another site or opens ours directly.',
         'How many times people followed a link to each shop.', 'How many accounts were made.'),
       p('A total looks like “Delta Reign Booster Box, 31 December, 12 views”. We don’t keep who opened a page, what else they opened, or their IP address, browser or location, and we don’t connect any of it to an account. Counting uses no cookies and keeps nothing in your browser. The totals aren’t about any one person, so we keep them.')),

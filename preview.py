@@ -8,7 +8,7 @@ A codespace has all of them already. It says which address to open, or which por
 Emails aren't really sent: read them at /_mail on the same address, where you can also pretend prices changed.
 Stop the preview with Ctrl+C, and the database with: npx supabase@3.8.0 stop
 """
-import atexit, html, http.client, json, os, pathlib, shutil, socket, subprocess, sys, time, urllib.error, urllib.parse, urllib.request
+import atexit, html, http.client, json, os, pathlib, shutil, socket, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -26,13 +26,21 @@ def node():
     return (found, {**os.environ, "ELECTRON_RUN_AS_NODE": "1"}) if found else sys.exit("This needs Node. Get it from https://nodejs.org, or run this in a codespace.")
 
 
-def site(port):
-    """Starts cloudflare/preview.mjs, which makes the pages, and waits until it's ready."""
+def show(lines):
+    for line in lines:
+        print(line, end="", flush=True)
+
+
+def site(port, db=None):
+    """Starts cloudflare/preview.mjs, which makes the pages, and waits until it's ready. After that it prints what the visitor counts add."""
     program, env = node()
+    if db:
+        env = {**env, "TEST_API": db["API_URL"], "TEST_KEY": db["PUBLISHABLE_KEY"]}
     started = subprocess.Popen([program, "cloudflare/preview.mjs", str(port)], cwd=HERE, env=env, stdout=subprocess.PIPE, text=True, encoding="utf8")
     atexit.register(started.terminate)
     for line in started.stdout:
         if line.startswith("Ready"):
+            threading.Thread(target=show, args=[started.stdout], daemon=True).start()
             return started
     sys.exit("The site didn't start. The reason is above.")
 
@@ -113,15 +121,21 @@ class Preview(SimpleHTTPRequestHandler):
         if self.path.startswith("/_mail"):
             return self.mail()
         if self.path.split("?")[0] == "/config.js":
-            return self.answer(f"export const API = location.origin + '/_api';\nexport const KEY = {json.dumps(self.db['PUBLISHABLE_KEY'])};\nexport const ALERTS = 'on';\nexport const PRICES = location.origin + '/data/';\n".encode(), "text/javascript")
-        ask = http.client.HTTPConnection("127.0.0.1", self.pages, timeout=30)  # everything else comes from cloudflare/preview.mjs
-        ask.request("GET", self.path, headers={"Host": self.headers["Host"]})
+            return self.answer(f"export const API = location.origin + '/_api';\nexport const KEY = {json.dumps(self.db['PUBLISHABLE_KEY'])};\nexport const ALERTS = 'on';\nexport const COUNTS = 'on';\nexport const PRICES = location.origin + '/data/';\n".encode(), "text/javascript")
+        self.page()
+
+    def page(self, sent=None):
+        """Everything else comes from cloudflare/preview.mjs."""
+        ask = http.client.HTTPConnection("127.0.0.1", self.pages, timeout=30)
+        ask.request(self.command, self.path, sent, {k: self.headers[k] for k in ("Host", "Origin", "User-Agent") if self.headers[k]})
         reply = ask.getresponse()
         self.answer(reply.read(), reply.headers.get("Content-Type", "text/html"), reply.status, [("Location", reply.headers["Location"])] if reply.headers["Location"] else [])
 
     def do_POST(self):
         if self.path == "/_mail/pretend":
             return self.pretend()
+        if self.path == "/count":
+            return self.page(self.rfile.read(int(self.headers.get("Content-Length") or 0)))
         self.pass_on() if self.path.startswith("/_api/") else self.answer(b"", status=404)
 
     do_PATCH = do_PUT = do_DELETE = do_POST
@@ -150,9 +164,9 @@ if __name__ == "__main__":
             sys.exit(running.wait())
         except KeyboardInterrupt:
             sys.exit()
-    pages = free_port(port + 1)
-    site(pages)
-    server = ThreadingHTTPServer(("127.0.0.1", port), partial(Preview, db=database(), pages=pages))
+    pages, db = free_port(port + 1), database()
+    site(pages, db)
+    server = ThreadingHTTPServer(("127.0.0.1", port), partial(Preview, db=db, pages=pages))
     print(f"\nReady. Open port {port} from the Ports tab, or http://localhost:{port}\nTest emails: http://localhost:{port}/_mail\nCtrl+C stops it.", flush=True)
     try:
         server.serve_forever()

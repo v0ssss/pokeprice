@@ -30,7 +30,7 @@ swap('href="style.css"', 'href="/style.css"');
 swap('src="app.js"', 'src="/app.js"');
 for (const part of ['head', 'main']) for (const end of ['', '/']) swap(`<!-- ${end}${part} -->`, `<!-- ${end}${part} -->`); // pages.mjs fills these in
 if (url) {
-  writeFileSync(out + 'config.js', Object.entries({API: url, KEY: key, ALERTS: alerts, BOT_KEY: bot, RUN_BY: by, CONTACT: contact, PRICES: ''}).map(([k, v]) => `export const ${k} = ${JSON.stringify(v)};\n`).join(''));
+  writeFileSync(out + 'config.js', Object.entries({API: url, KEY: key, ALERTS: alerts, COUNTS: 'on', BOT_KEY: bot, RUN_BY: by, CONTACT: contact, PRICES: ''}).map(([k, v]) => `export const ${k} = ${JSON.stringify(v)};\n`).join(''));
   swap('https://*.supabase.co', url); // the page may only talk to this one project
   if (bot) swap("script-src 'self'", "script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com");
 }
@@ -39,4 +39,4 @@ writeFileSync(out + '_headers', `/*
 ${Object.entries(HEADERS).map(([k, v]) => `  ${k}: ${v}\n`).join('')}/
   Cache-Control: ${PAGE}
 `);
-console.log(`Site ready in .site/, accounts ${url ? 'on' : 'off'}, bot check ${url && bot ? 'on' : 'off'}, alert emails ${url && alerts ? 'on' : 'off'}.`);
+console.log(`Site ready in .site/, accounts and visitor counts ${url ? 'on' : 'off'}, bot check ${url && bot ? 'on' : 'off'}, alert emails ${url && alerts ? 'on' : 'off'}.`);

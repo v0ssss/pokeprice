@@ -1,4 +1,5 @@
 User-agent: *
 Allow: /
+Disallow: /count
 
 Sitemap: https://pokeprice.org/sitemap.xml
