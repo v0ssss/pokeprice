@@ -19,7 +19,7 @@ let rotating, slide = 0, paused = matchMedia('(prefers-reduced-motion: reduce)')
 
 // ---------- small parts ----------
 const checked = (before = '') => h('span', {class: 'ago', 'data-before': before}, `${before}checked ${ago(data.checked)}`);
-const outOfDate = i => i.stale || (data.stores[i.store] || {ok: true}).ok === false;
+const outOfDate = i => (data.stores[i.store] || {ok: true}).ok === false;
 const lateNote = () => h('span', {class: 'own warn'}, 'We couldn’t check this shop last time, so its price may be out of date.');
 
 function secondHand(text, find) {

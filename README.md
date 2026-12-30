@@ -17,8 +17,9 @@ The same booster box can be sold by dozens of shops, each with its own price, st
 - **Sorting.** Most shops, just restocked, cheapest or dearest.
 - **Homepage.** Popular and upcoming products take turns, with the newest sets and open pre-orders below. Popular means the most shops have it.
 - **Product pages.** Details, every shop, and the price history once a price has changed. Tracking began on 28 December 2026.
+- **Accounts.** Optional, and only needed to keep a watchlist. Searching and comparing never need one.
+- **Email alerts.** For price drops, target prices, restocks and pre-orders on what you watch, with a daily or weekly summary if you want one.
 - **Second-hand links.** The same search on eBay and Facebook Marketplace.
-- **Discord alerts.** The site's owner keeps one shared watch list, and Discord gets a message when a product on it is restocked, opens for pre-order or changes price.
 - **Light and dark themes.** Auto is light from 7 am to 7 pm. The switch is at the top of every page.
 
 It covers sealed products such as booster boxes, Elite Trainer Boxes, tins and collection boxes, plus accessories. It doesn't cover single cards.
@@ -31,7 +32,6 @@ flowchart LR
   B --> C[catalog.py matches the same product]
   C --> D[(data branch)]
   D --> E[Website]
-  C --> F[Discord alerts]
 ```
 
 1. GitHub Actions runs a check about every 15 minutes. Most shops are read about every 30 minutes, and very large ones about every 90. The checker follows each shop's `robots.txt`, reads it again once a day, and leaves out any shop that asks not to be read.
@@ -52,24 +52,23 @@ Built with Python, plain HTML, CSS and JavaScript, GitHub Actions and Cloudflare
 
 | File | What it does |
 |---|---|
-| `check.py` | Reads the shops, saves prices and sends alerts |
+| `check.py` | Reads the shops and saves the prices |
 | `catalog.py` | Works out set, type and language, and matches products |
 | `test_check.py` | Tests that the checker follows each shop's rules and copes with shops that misbehave, without contacting any |
 | `requirements.txt` | The exact versions of what the checker needs |
-| `stores.json` | The shops to check |
-| `watches.json` | The watch list |
+| `stores.json` | The shops to check, with an id and a permission for each |
 | `docs/index.html` | The website's page |
 | `docs/app.js` | Home, Browse, Compare and the product pages |
 | `docs/data.js` | Matching, search, filters and price history |
 | `docs/ui.js` | Small parts the pages share, such as buttons and pictures |
-| `docs/account.js`, `docs/account-pages.js`, `docs/alert-pages.js`, `docs/forms.js` | Accounts, watchlists and alert settings. Built and being tested, not switched on yet |
-| `docs/guard.js`, `docs/legal.js` | The bot check on account forms, and the draft privacy policy and terms. Not switched on yet |
-| `alerts/` | Decides who to email, writes the emails and sends them. Not switched on yet |
-| `docs/config.js` | Settings for accounts. It stays empty here, which keeps accounts off |
+| `docs/account.js`, `docs/account-pages.js`, `docs/alert-pages.js`, `docs/forms.js` | Accounts, watchlists and alert settings |
+| `docs/guard.js`, `docs/legal.js` | The bot check on account forms, and the privacy policy and terms |
+| `alerts/` | Decides who to email, writes the emails and sends them |
+| `docs/config.js` | Settings for accounts. It stays empty here, and Cloudflare fills it in when it publishes the site |
 | `docs/vendor/supabase.js` | [Supabase's](https://github.com/supabase/supabase-js) login library, only loaded when someone uses an account |
 | `supabase/` | The accounts database: its tables, access rules, tests and email wording |
 | `preview.py` | Previews the site with accounts on |
-| `wrangler.jsonc`, `cloudflare/` | Publishes a test copy to Cloudflare, where accounts are being tried out |
+| `wrangler.jsonc`, `cloudflare/` | Publishes the live site to Cloudflare |
 | `docs/theme.js`, `docs/style.css` | Light and dark themes, and the look |
 | `design/` | The design the website is built from |
 | `.github/workflows/check.yml`, `.github/workflows/prices.yml` | Start each check, then read the shops and save the prices |
@@ -110,7 +109,7 @@ pip install -r requirements.txt
 python3 check.py
 ```
 
-It updates the files in `docs/`. No Discord messages are sent unless you set a webhook.
+It writes `data.json` and `history.json` in `docs/`. Don't commit them.
 
 ## Looking after it
 
@@ -120,8 +119,10 @@ It updates the files in `docs/`. No Discord messages are sent unless you set a w
 Add it to `stores.json`. Shopify and WooCommerce shops work:
 
 ```json
-{"name": "Shop name", "url": "https://shop.com.au"}
+{"id": "shop-name", "name": "Shop name", "url": "https://shop.com.au"}
 ```
+
+The `id` is small letters and numbers, with hyphens between words. Never change it, even if the shop changes its name.
 
 | Option | Use it when |
 |---|---|
@@ -129,7 +130,20 @@ Add it to `stores.json`. Shopify and WooCommerce shops work:
 | `"all": true` | The address is a Pokémon-only collection |
 | `"sealed": true` | The shop has a huge list of single cards |
 | `"every": 120` | It should be checked less often, in minutes |
-| `"link"` | It's a big retailer's category page. Copy an existing entry, such as Target |
+| `"link"` | It's a big retailer's category page. Copy an existing entry, such as Big W |
+| `"feed": true` | The shop, or its affiliate program, gives you a product feed to read instead of its pages. See below |
+| `"permission"` | You know where the shop stands: `authorised` (it runs a feed or program that has accepted us), `permitted` (it said yes in writing), `asked`, `prohibited` (its terms say no) or `unknown`. Leaving it out means unknown |
+
+This file is public. Keep the evidence, contacts and anything a shop wrote to you somewhere private.
+
+**Product feeds.** Add the feed's address to the repository secret `FEEDS`, under **Settings > Secrets and variables > Actions**, on a line of its own: the shop's `id`, a space, then the address. Feeds are tables with commas or tabs between the columns, and need a title, a link and a price. Links have to go straight to the shop's own site.
+
+</details>
+
+<details>
+<summary><b>Read only shops that have given permission</b></summary>
+
+Every check prints how many shops would be left out. To leave them out, add a repository variable named `PERMITTED_ONLY` with the value `on`, under **Settings > Secrets and variables > Actions > Variables**. From the next check, only shops marked `authorised` or `permitted` are read, and the others' listings come off the site. If no shop is marked, the check stops instead of emptying the site.
 
 </details>
 
@@ -137,26 +151,6 @@ Add it to `stores.json`. Shopify and WooCommerce shops work:
 <summary><b>Add a set</b></summary>
 
 Add new sets and their release dates to `catalog.py`.
-
-</details>
-
-<details>
-<summary><b>Change the watch list</b></summary>
-
-Edit `watches.json`. The `term` can be a product link or search words, and `max` is an optional price limit:
-
-```json
-{"term": "chaos rising booster bundle", "label": "Chaos Rising Booster Bundle", "max": 45}
-```
-
-This file is public, like the rest of the repository.
-
-</details>
-
-<details>
-<summary><b>Turn on Discord alerts</b></summary>
-
-Add your webhook address as a repository secret named `DISCORD_WEBHOOK`, under **Settings > Secrets and variables > Actions**. Never commit the address itself.
 
 </details>
 
@@ -169,13 +163,6 @@ Each check starts the next one, and GitHub's schedule is a backup.
 - **Restart:** Enable workflow, then Run workflow.
 
 </details>
-
-## What's next
-
-- [ ] Accounts with a personal watch list (built, being tested)
-- [ ] Email alerts for price drops, target prices and restocks (built, being tested)
-
-Searching and comparing will stay free to use without an account.
 
 ## Disclaimer
 

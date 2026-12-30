@@ -2,14 +2,14 @@
 
 ## Current code
 
-- `stores.json`: 122 shops. Shopify, WooCommerce, and some big retailers' category pages.
+- `stores.json`: 119 shops, each with an `id` that never changes. Shopify, WooCommerce, and some big retailers' category pages. Product feeds work too, but no shop uses one yet.
 - `catalog.py`: works out set, type, language and a product `key` from each title, so shops can be matched. `norm()` is copied in `docs/index.html`; keep the two the same.
-- `check.py`: reads shops that are due, compares with the last result, sends Discord alerts, writes `data.json` and `history.json`.
+- `check.py`: reads shops that are due, compares with the last result, writes `data.json` and `history.json`.
 - `.github/workflows/check.yml`: each run starts the next about 15 minutes later. It calls `prices.yml`, where one job reads the shops with no right to change this repository, and another saves the prices. Each shop is read about every 30 minutes, very large ones about every 90. It runs on `main`.
 - `docs/index.html`: the whole site. It reads both files from the `data` branch through `raw.githubusercontent.com`, so a local preview shows live prices.
-- `docs/data.json` on `main` is an old copy, used only as a fallback.
+- `docs/data.json` and `docs/history.json` exist only while a check runs. Don't commit them: everything in `docs/` is published.
 
-Pushing changes to `check.py`, `catalog.py`, `stores.json` or `watches.json` on `main` starts a check. Avoid touching them in phase 1.
+Pushing changes to `check.py`, `catalog.py` or `stores.json` on `main` starts a check. Avoid touching them in phase 1.
 
 ## Real data, 28 December 2026
 
@@ -27,8 +27,7 @@ One listing in `data.json`:
 - `status`: `in`, `listed` (check with shop), `preorder`, `sold`. The prototype uses `in`, `chk`, `pre`, `out`.
 - `kind`: `sealed` or `accessory`.
 - `since`: when the status last changed. 0 means unknown.
-- `stale`: optional, the last check failed.
-- Top level also has `checked` (seconds), `sets` (newest first), `stores` (each shop's health), `links`.
+- Top level also has `checked` (seconds), `sets` (newest first), `stores` (each shop's health).
 
 `history.json` maps a product key to `[date, cheapest in-stock price]`, added only when the price changes, up to 90 entries.
 
@@ -68,7 +67,7 @@ Three sending addresses: `account@` for confirmations and resets, `alerts@` for 
 ### Phase 3 as built
 
 - **`alerts/`** runs in GitHub Actions as its own job after each price check, so trouble there can't touch the prices. `plan.mjs` has the rules, `email.mjs` the wording and look, `send.mjs` talks to the database and the email service, and `test.mjs` checks them. It has no packages to install.
-- **It uses the site's own `docs/data.js`** to match products, so emails and the site always agree. It doesn't use `change()` or `matches()` in `check.py`, which look at one shop's listing at a time and still run the Discord alerts.
+- **It uses the site's own `docs/data.js`** to match products, so emails and the site always agree.
 - **No repeats.** The sender keeps what it last saw for each item in `alert_people.seen`. `record_alerts()` saves that, switches off used target alerts and stores the emails in one step, before anything is sent. An email that couldn't go out is tried again for 23 hours with the same id, which Resend uses to refuse doubles. `turn` stops two runs handling one person at the same time.
 - **Tables:** `alert_settings` (one row per person, none means the defaults), `emails` (what was sent, kept 90 days, also feeds Recent alerts) and `alert_people` (private to the sender). `watches` gained `alert`, `percent` and `hit_at`.
 - **Defaults** are written in three places: the migration, `docs/account.js` and `alerts/plan.mjs`. Change them together.
@@ -94,7 +93,7 @@ Resend's free plan sends 100 emails a day. Past that, emails wait for the next d
 Built before there was a domain. Nothing here shows on the live site while accounts are off, except the change to the price checker.
 
 - **The price checker follows every shop's `robots.txt`,** not only the category pages'. It reads the file once a day, waits as long between pages as the shop asks, and keeps the answer in that shop's `asks` in `data.json`. A shop that says no is not read, and its listings come off the site. `asks()` and `addresses()` in `check.py` do this: a new kind of address to read belongs in `addresses()` too. `test_check.py` tests it without contacting anyone.
-- **One shop can't hold up the rest.** `alone()` in `check.py` reads each shop, and each pasted product link, in a process of its own with limits on time, memory and how much it may hand back. Whatever a shop sends is only trusted after `listing()` or `look()` has tidied it, because the main program and the website read it next. Code that reads a shop belongs inside `attempt()` or `look()`, never in `main()`.
+- **One shop can't hold up the rest.** `alone()` in `check.py` reads each shop in a process of its own with limits on time, memory and how much it may hand back. Whatever a shop sends is only trusted after `listing()` has tidied it, because the main program and the website read it next. Code that reads a shop belongs inside `attempt()`, never in `main()`.
 - **Checking the real settings:** every push to `redesign` says which GitHub settings exist and look right, never their values. A commit message with `[try email]` also runs `alerts/try.mjs`, which sends one email to an address Resend keeps for testing.
 - **Fixed versions:** `requirements.txt` holds exact versions with fingerprints, and the workflows name outside actions by commit. They don't update themselves, so check them for security fixes now and then. `test.yml` tries them on `redesign` before they reach `main`.
 - **A contact address for shops:** set the repository variable `CHECKER_CONTACT` to an email or web address, and the checker gives it to every shop it reads. Until then it keeps its old name.
@@ -109,6 +108,14 @@ Built before there was a domain. Nothing here shows on the live site while accou
 To switch it off, turn it off in Supabase first.
 
 **To finish the privacy policy and terms,** add the build variables `RUN_BY` (the person or business that runs the site) and `CONTACT_EMAIL`.
+
+### Shop permissions
+
+- **Ids:** `stores.json` gives every shop an `id`. `data.json` repeats the id beside each shop's health, so the site and alerts can use it. Listings still carry the shop's name.
+- **Permission:** `permission` is one of `PERMISSIONS` in `check.py`, and leaving it out means unknown. It is public, so it only says where things stand. The evidence is kept privately.
+- **The switch:** while the repository variable `PERMITTED_ONLY` is `on`, a shop that isn't authorised or permitted isn't contacted at all, not even for its `robots.txt`, and its listings come off the site. When it's added back, its first read is a starting point, so nothing counts as just restocked.
+- **Feeds:** `fetch_feed()` reads them. Addresses often hold a private key, so they live in the `FEEDS` secret, go only to the process that reads that one shop, and never appear in an error. Links that don't go to the shop's own site are skipped, because links that earn a commission need a label first.
+- `test_check.py` checks the real `stores.json` for ids, permissions and shops the owner has taken out.
 
 ### Draft database (from the design, before phases 2 and 3 were built)
 
@@ -178,12 +185,12 @@ Must be tested: with two accounts, neither can read or change the other's rows. 
 
 ### Alerts
 
-After each check, a separate step reads the changes, finds matching watches, and sends email. Record each alert in `sent_alerts` before sending, so a retry can't send it twice. Reuse the rules in `change()` and `matches()`. Emails must not delay or break the price check.
+After each check, a separate step reads the changes, finds matching watches, and sends email. Record each alert in `sent_alerts` before sending, so a retry can't send it twice. Emails must not delay or break the price check.
 
 ### Keys
 
 - The Supabase publishable key can be in the website. The secret key bypasses every access rule: GitHub Actions secrets or server code only.
-- Keep the email key and `DISCORD_WEBHOOK` as secrets too.
+- Keep the email key as a secret too.
 - Never print email addresses in Actions logs. This repository's logs are public.
 - Limit sign-ups, log-ins and resets, and switch on the bot check.
 

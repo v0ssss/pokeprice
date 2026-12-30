@@ -5,3 +5,5 @@ supabase/.temp/
 supabase/.branches/
 .site/
 .wrangler/
+docs/data.json
+docs/history.json
