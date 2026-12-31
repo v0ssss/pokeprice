@@ -46,7 +46,7 @@ SETS = {
 }
 SET_RE = {k: re.compile(v if v.startswith("\\b") else r"\b(?:" + v + ")") for k, v in SETS.items()}
 # sets not out yet: anything buyable is really a pre-order
-RELEASES = {"Flowing Fists": date(2027, 2, 5)}
+RELEASES = {"Flowing Fists": date(2027, 2, 6)}
 JAPANESE = set(list(SETS)[list(SETS).index("Mega Dream ex"):list(SETS).index("XY Evolutions")]) - {"Terastal Gathering"}
 
 GRADED = re.compile(r"\b(?:psa|bgs|cgc|ark|ace grading|tag)\b.{0,14}\b\d{1,2}\b|\bpsa ?\d{0,2}\b|^(?:19|20)\d\d pokemon .*\btcg \d|\bcgc auth", re.I)

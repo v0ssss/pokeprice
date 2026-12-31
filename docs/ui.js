@@ -24,6 +24,7 @@ export const cross = () => icon({d: 'M6 6l12 12M18 6 6 18'});
 export const mark = () => icon({d: 'M6 4h12v16l-6-4-6 4z'});
 export const tick = () => icon({d: 'm5 13 4 4L19 7'});
 export const letter = () => icon({d: 'M3 6h18v12H3z'}, {d: 'm3 7 9 6 9-6'});
+export const flag = () => icon({d: 'M6 21V4h12l-3 4.5 3 4.5H6'});
 export const lens = () => icon({r: 7, cx: 11, cy: 11}, {d: 'm20 20-4-4'});
 
 export const money = n => '$' + n.toLocaleString('en-AU', {minimumFractionDigits: 2, maximumFractionDigits: 2});

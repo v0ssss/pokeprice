@@ -12,7 +12,7 @@ h1.mid{font-size:32px}
 h2{font-size:24px;line-height:1.2;font-weight:750;letter-spacing:-.015em}
 a{color:var(--acc);text-underline-offset:3px}
 a:hover{color:var(--ink)}
-button,input,select{font:inherit;color:inherit}
+button,input,select,textarea{font:inherit;color:inherit}
 :focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 main:focus,h1:focus,dialog:focus{outline:0}
 .skip{position:absolute;left:-9999px}
@@ -45,6 +45,7 @@ main:focus,h1:focus,dialog:focus{outline:0}
 .in{width:100%;min-height:48px;padding:0 14px;border-radius:12px;border:1px solid var(--field);background:var(--bg);color:var(--ink)}
 /* drawn arrow, because Safari's own dropdown style ignores ours */
 select.in{appearance:none;-webkit-appearance:none;padding-right:42px;background:var(--bg) var(--arrow) no-repeat right 14px center/18px;text-overflow:ellipsis}
+textarea.in{display:block;padding:11px 14px;resize:vertical}
 .in::placeholder{color:var(--mut);opacity:1}
 .fld{display:flex;flex-direction:column;gap:6px;font-weight:600;font-size:14px}
 .fld .in{font-weight:400;font-size:16px}
@@ -83,9 +84,6 @@ legend{font-weight:700;padding:0}
 .ft{border-top:1px solid var(--line)}
 .ft>div{max-width:1200px;margin:0 auto;padding:28px 32px 36px;display:flex;flex-direction:column;gap:12px;color:var(--mut);font-size:14px}
 summary{display:flex;align-items:center;min-height:44px;width:fit-content;color:var(--acc);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
-#shops{columns:250px;column-gap:32px;margin-top:12px}
-#shops li{break-inside:avoid;padding:4px 0;overflow-wrap:anywhere}
-#shops b{color:var(--ink);font-weight:600}
 .tabs{display:none}
 
 /* pictures: the shop's photo, or a drawn shape for that type when there is none */
@@ -223,6 +221,21 @@ details[open]>summary .shut,details:not([open])>summary .opened{display:none}
 .acts{display:flex;justify-content:flex-end;gap:8px}
 .acts .b:not(.ic){width:124px;padding:0 6px}
 .own{display:block;font-size:14px;line-height:1.4;font-weight:400;color:var(--mut);overflow-wrap:anywhere}
+/* the flag beside each listing: 44 px to press, without making its row taller */
+.stk{white-space:nowrap}
+.flag{position:relative;display:inline-grid;place-items:center;width:44px;height:44px;margin:-12px -6px;padding:0;border:0;border-radius:12px;background:none;color:var(--mut);vertical-align:middle;cursor:pointer}
+.flag svg,.tell svg{width:16px;height:16px}
+.flag:hover{color:var(--ink)}
+.flag.on{color:var(--acc)}.flag.on svg{fill:currentColor}
+.tell{display:flex;align-items:center;gap:8px;margin-top:16px}
+
+/* the shops we check. A whole block can be pressed, not only the name */
+.shops{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:0 32px}
+.shops li{position:relative;padding:12px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.shops a,.shops strong{color:var(--ink);font-weight:650}
+.shops a{text-decoration-color:var(--field)}
+.shops a::after{content:"";position:absolute;inset:0}
+.about{padding:16px 20px}
 
 /* compare: a dialog on wide screens, a sheet from the bottom on phones */
 dialog{width:min(620px,calc(100vw - 32px));max-height:min(86vh,860px);padding:0;border:1px solid var(--line);border-radius:20px;background:var(--panel);color:var(--ink)}
@@ -398,6 +411,7 @@ dialog::backdrop{background:rgba(8,9,22,.72)}
 /* The page Cloudflare sends has no button yet, so it only leaves the other shops out for people whose browser will draw one. */
 @media (max-width:1040px) and (scripting:enabled){.tb.still .rest{display:none}}
 @media (max-width:900px){
+  .acts .b:not(.ic){width:104px;font-size:14px} /* leaves the shop's name for it more room */
   .hd:has(.bell:not([hidden]))>div{gap:12px;padding:12px 20px} /* room for the bell */
   .hd:has(.bell:not([hidden])) .nav{gap:0}
   .hd:has(.bell:not([hidden])) .nav a{padding:0 9px}
@@ -472,7 +486,6 @@ dialog::backdrop{background:rgba(8,9,22,.72)}
   .cost,.cmp-list .rt{grid-area:cost}
   .stk{grid-area:stk}
   .go,.cmp-list .acts{grid-area:acts}
-  .acts .b:not(.ic){width:104px;font-size:14px}
   dialog{width:100%;max-width:none;max-height:88vh;max-height:88dvh;margin:auto 0 0;border-width:1px 0 0;border-radius:24px 24px 0 0}
   .cmp-head{padding:16px}.cmp-list{padding:0 16px}.cmp-list .part{margin:0 -16px;padding:10px 16px}
   .cmp-foot{padding:12px 16px calc(16px + env(safe-area-inset-bottom))}

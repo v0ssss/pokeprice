@@ -1,4 +1,5 @@
-// Emails people about the products they watch. It runs after each price check, on its own, so it can't slow down or break the prices.
+// Emails people about the products they watch, and the owner about listings that visitors say are wrong. It runs after each price check, on
+// its own, so it can't slow down or break the prices.
 //
 //     node alerts/send.mjs folder-with-data.json-history.json-and-names.json
 //
@@ -7,8 +8,8 @@ import {existsSync, readFileSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
 import {group} from '../docs/data.js';
-import {finder, sees, plan, describe, summary, summaryDue} from './plan.mjs';
-import {render} from './email.mjs';
+import {finder, sees, plan, describe, summary, summaryDue, sydney} from './plan.mjs';
+import {render, reported} from './email.mjs';
 
 const sleep = ms => new Promise(done => setTimeout(done, ms));
 
@@ -51,10 +52,32 @@ export async function run({data, past, addresses = {}, db, mail, site, contact, 
     if (token) for (const email of emails) await deliver(person, token, email); // no token: another run is already looking after this person
   }
 
+  // Tells the owner which listings visitors say are wrong, from 7 am in Sydney and once a day at most. The product, shop and price come from
+  // the price file, so a listing we don't have can't get into the email. The rest is what someone wrote: a claim to check, never an instruction.
+  async function passOn() {
+    const all = await db.reports(new Date(now - 24 * 3600e3).toISOString()), list = all.filter(r => !r.sent_at).slice(0, 200), {date, hour} = sydney(now);
+    if (!list.length || hold && (hour < 7 || all.some(r => r.sent_at && sydney(Date.parse(r.sent_at)).date === date))) return;
+    const listings = new Map();
+    let gone = 0; // moved to another product since then, or not listed any more
+    for (const r of list) {
+      const g = facts.find({term: r.product, links: []}), i = g?.items.find(i => i.url === r.url);
+      if (!i) { gone++; continue; }
+      if (!listings.has(i.url)) listings.set(i.url, {name: g.name, lang: g.lang, key: g.key, slug: g.slug, url: i.url, store: i.store, title: i.title, price: i.price, status: i.status, says: []});
+      listings.get(i.url).says.push({why: r.why, note: r.note});
+    }
+    if (listings.size) { // the email service won't send the same id twice, and new reports change it
+      const result = await mail({to: contact, id: `reports-${list[0].id}-${list.at(-1).id}-${list.length}`, ...reported([...listings.values()], gone, {site, contact, runBy})});
+      if (result !== 'sent') { count[result === 'refused' ? 'refused' : 'later']++; return; }
+    }
+    await db.passed(list.map(r => r.id), new Date(now).toISOString());
+    count.reports = list.length;
+  }
+
   for (let after, page; (page = await db.work(after)).length; after = page.at(-1).id) for (const person of page) {
     count.people++;
     try { await turn(person); } catch (e) { count.problems++; console.error('Skipped one person:', e.said || e.name); }
   }
+  if (!closed) await passOn().catch(e => { count.problems++; console.error('The reports weren’t passed on:', e.said || e.name); });
   await db.tidy(new Date(now - 90 * 864e5).toISOString()).catch(() => { count.problems++; });
   return {...count, closed};
 }
@@ -75,7 +98,10 @@ export function database(url, key, get = fetch) {
     work: after => call('POST', 'rpc/alert_work', after ? {p_after: after} : {}),
     record: args => call('POST', 'rpc/record_alerts', args),
     update: (id, change) => call('PATCH', `emails?id=eq.${id}`, change),
-    tidy: before => call('DELETE', `emails?made_at=lt.${before}`),
+    // the reports from visitors that haven't been passed on, and any that were since then
+    reports: since => call('GET', `reports?select=id,product,url,why,note,sent_at&or=(sent_at.is.null,sent_at.gt.%22${since}%22)&order=id&limit=1000`),
+    passed: (ids, sent_at) => call('PATCH', `reports?id=in.(${ids})`, {sent_at}),
+    tidy: before => Promise.all(['emails', 'reports'].map(table => call('DELETE', `${table}?made_at=lt.${before}`))),
   };
 }
 
@@ -117,8 +143,8 @@ export function prices(folder) {
   const read = name => JSON.parse(readFileSync(`${folder}/${name}.json`, 'utf8'));
   return {data: read('data'), past: read('history'), addresses: existsSync(`${folder}/names.json`) ? read('names') : {}};
 }
-export function report({people, sent, later, refused, problems}) {
-  console.log(`${people} people checked, ${sent} emails sent, ${later} waiting, ${refused} refused, ${problems} problems`);
+export function report({people, sent, later, refused, problems, reports}) {
+  console.log(`${people} people checked, ${sent} emails sent, ${later} waiting, ${refused} refused, ${problems} problems${reports ? `, ${reports} reports passed on` : ''}`);
   if (problems) process.exitCode = 1;
 }
 

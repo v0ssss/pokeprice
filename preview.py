@@ -138,7 +138,7 @@ class Preview(SimpleHTTPRequestHandler):
     def do_POST(self):
         if self.path == "/_mail/pretend":
             return self.pretend()
-        if self.path == "/count":
+        if self.path in ("/count", "/wrong-match"):
             return self.page(self.rfile.read(int(self.headers.get("Content-Length") or 0)))
         self.pass_on() if self.path.startswith("/_api/") else self.answer(b"", status=404)
 

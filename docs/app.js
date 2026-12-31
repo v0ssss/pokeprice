@@ -1,7 +1,8 @@
 import {STOCK, LANGS, TYPES, group, fromIndex, fromFile, shops, search, results, newFilters, noFilters, readFilters, writeFilters, maxPrice,
-  pageFilters, browseLink, firstLook, inStock, weekChange} from './data.js';
+  pageFilters, browseLink, firstLook, inStock, weekChange, shopList} from './data.js';
 import {h, put, icon, cross, mark, lens, money, amount, plural, ago, productLink, status, picture, shopLink} from './ui.js';
-import {productView, productHead, listHead, tile as card, compareWords, parts, partTitle, isCheapest, lateNote, preNote, secondHand, named} from './views.js';
+import {productView, productHead, listHead, tile as card, compareWords, parts, partTitle, isCheapest, lateNote, preNote, secondHand, named, shopsView, shopPanel, SHOPS} from './views.js';
+import {reportButton} from './wrong-match.js';
 import * as config from './config.js';
 import * as account from './account.js';
 import * as pages from './account-pages.js';
@@ -36,7 +37,7 @@ function compare(g) {
   const fill = g => {
     put(about, `${g.lang}, ${plural(g.total, 'shop')}, `, checked('', g.checked));
     put(list, parts(g).map(p => h('section', null, h('h3', {class: 'part'}, partTitle(p)), h('ul', null, p.items.map(i => h('li', null,
-      h('div', null, h('h4', null, i.store), status(i.status), h('span', {class: 'own'}, i.title), i.late && lateNote()),
+      h('div', null, h('h4', null, i.store), h('div', {class: 'stk'}, status(i.status), report(g, i)), h('span', {class: 'own'}, i.title), i.late && lateNote()),
       h('div', {class: 'rt'}, h('div', {class: 'pr'}, amount(i.price)), isCheapest(g, i) && h('span', {class: 'dn'}, 'Cheapest')),
       h('div', {class: 'acts'}, shopWatch(g, i), shopLink(i))))))));
   };
@@ -87,6 +88,9 @@ function toast(text, ...actions) {
   put(toastBox, h('span', null, text), actions.length > 0 && h('span', {class: 'row'}, actions.map(a => h('button', {class: 'link', type: 'button', onclick: () => { toastBox.replaceChildren(); back(); a.run(); }}, a.label))));
   toastEnds = setTimeout(end, actions.length ? 10e3 : 5e3);
 }
+
+// The flag beside a shop's listing. Reports go into the same database as accounts.
+const report = (g, i) => account.on && reportButton(g, i, {ask, close: () => asking.close(), toast});
 
 // ---------- watching ----------
 // The item to save, for every shop or for one. Its shop pages go with it, that shop's own first, so it can be found again if its key ever changes.
@@ -321,7 +325,7 @@ function browse() {
     h('button', {class: 'b q', type: 'button', onclick: clear}, 'Clear all filters'), done);
   const sort = h('select', {class: 'in', 'aria-label': 'Sort', autocomplete: 'off', onchange: () => change(() => f.sort = sort.value)},
     [['shops', 'Most shops first'], ['new', 'Just restocked'], ['low', 'Cheapest first'], ['high', 'Dearest first']].map(([v, t]) => h('option', {value: v}, t)));
-  const count = h('strong', {role: 'status'}), pills = h('div', {class: 'row g8'}), list = h('div', {class: 'tiles', id: 'results'}), empty = h('div', {class: 'panel col'}), instead = h('div', {class: 'instead', role: 'status'});
+  const count = h('strong', {role: 'status'}), pills = h('div', {class: 'row g8'}), list = h('div', {class: 'tiles', id: 'results'}), empty = h('div', {class: 'panel col'}), instead = h('div', {class: 'instead', role: 'status'}), shopInfo = h('div');
   const more = h('button', {class: 'b q', type: 'button', onclick: () => { const n = shown; shown += PAGE; update(); list.children[n]?.querySelector('a').focus({preventScroll: true}); }}, 'Show more');
   const links = h('div', {class: 'col'});
 
@@ -368,6 +372,9 @@ function browse() {
       (pills.children[Math.min(i, pills.children.length - 1)] || q).focus({preventScroll: true});
     }}, a.label, cross())));
     list.replaceChildren(...found.slice(0, shown).map(({g, best}) => tile(g, best, {from: f.store ? 'At ' + best.store : ''})));
+    const shop = f.store && shopList(data.stores, groups).find(s => s.name === f.store);
+    shopInfo.hidden = !shop;
+    put(shopInfo, shop && shopPanel(shop, {checked, when: ago}));
     if (instead.dataset.for !== `${pre} ${found.length}`) { instead.dataset.for = `${pre} ${found.length}`; put(instead, preNote(pre, found.length)); } // it's read out each time it changes
     more.hidden = found.length <= shown;
     empty.hidden = found.length > 0;
@@ -388,7 +395,7 @@ function browse() {
     h('div', {class: 'side'},
       h('div', {class: 'bar-top row sp'}, toggle, h('p', {class: 'count'}, count, ' ', h('span', {class: 'mut'}, checked())), h('label', {class: 'sort'}, h('span', {class: 'mut sm'}, 'Sort'), sort)),
       panel,
-      h('div', {class: 'res col'}, h('h2', {class: 'hide'}, 'Products'), pills, instead, list, empty, more, links)));
+      h('div', {class: 'res col'}, shopInfo, h('h2', {class: 'hide'}, 'Products'), pills, instead, list, empty, more, links)));
   update();
 }
 
@@ -402,7 +409,7 @@ function product({name, id}) {
   if (!opened.has(g.key)) opened.set(g.key, {});
   const open = opened.get(g.key);
   put(main, productView(g, {hist: g.history || past[g.key], at: g.checked || data.checked, checked: before => checked(before, g.checked), notice: oldNotice(g.checked),
-    watch: account.on && watchButton(asItem(g), g, true), watching: account.on && watchingAll(g), bookmark: i => shopWatch(g, i), alert: account.on && alerts.panel(g, asItem(g), open), open}));
+    watch: account.on && watchButton(asItem(g), g, true), watching: account.on && watchingAll(g), bookmark: i => shopWatch(g, i), report: account.on && (i => report(g, i)), alert: account.on && alerts.panel(g, asItem(g), open), open}));
   arrange();
 }
 // In one column the shops come before the alert, the history and the details. On wide screens the alert and the details are beside the photo,
@@ -421,9 +428,15 @@ function missing(heading = 'We can’t find that page', text = 'The link may be 
   put(main, h('div', {class: 'col'}, h('h1', {class: 'mid', tabindex: -1}, heading), h('p', {class: 'mut'}, text), h('div', null, h('a', {class: 'b', href: '/browse'}, 'Browse all products'))));
 }
 
-// ---------- pages and addresses: /, /browse?q=etb, /product/NAME, /set/NAME, /type/NAME, /shop/ID and the account pages ----------
+// ---------- the shops we check ----------
+function shopsPage() {
+  document.title = SHOPS.title;
+  put(main, shopsView(shopList(data.stores, groups), {checked, when: ago}));
+}
+
+// ---------- pages and addresses: /, /browse?q=etb, /product/NAME, /set/NAME, /type/NAME, /shop/ID, /shops and the account pages ----------
 // Cloudflare sends the first page with its words already in it (cloudflare/pages.mjs). From then on, pages are drawn here.
-const PRICES = {home, product, browse({kind, name, params}) {
+const PRICES = {home, product, shops: shopsPage, browse({kind, name, params}) {
   landed = null;
   f = kind ? pageFilters(kind, name, data) : readFilters(params);
   if (!f) { f = newFilters(); return missing(); }
@@ -575,18 +588,11 @@ account.when('watches', () => {
 });
 addEventListener('visibilitychange', () => { if (!document.hidden && account.user && !busy()) account.refresh(); }); // changes made on another device
 
-// ---------- header, footer ----------
+// ---------- header ----------
 $('head-search').addEventListener('submit', e => {
   e.preventDefault();
   go(browseLink({...newFilters(), q: e.target.querySelector('input').value}));
 });
-$('health').closest('details').addEventListener('toggle', () => { if (!data) { $('health').textContent = 'Loading…'; load(); } });
-function footer() {
-  const all = Object.entries(data.stores || {}).sort((a, b) => a[1].ok - b[1].ok || a[0].localeCompare(b[0])), count = {};
-  for (const g of groups.values()) for (const i of g.items) count[i.store] = (count[i.store] || 0) + 1;
-  $('health').replaceChildren(`${all.filter(s => s[1].ok).length} of ${plural(all.length, 'shop')} answered their last check.`);
-  $('shops').replaceChildren(...all.map(([name, s]) => h('li', null, h('b', null, name), s.ok ? `, ${plural(count[name] || 0, 'listing')}` : h('span', {class: 'warn'}, `: ${s.error || 'not checked yet'}`))));
-}
 function themes() {
   document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === chosen));
 }
@@ -639,7 +645,6 @@ const load = () => loading ??= (async () => {
   const first = !data;
   ({data, groups} = d.value);
   Object.entries(data.moved || {}).forEach(([key, to]) => moves.set(key, to));
-  footer();
   mend();
   if (!first) redraw();
 })().finally(() => { loading = null; });

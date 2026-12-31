@@ -2,8 +2,8 @@
 import test from 'node:test';
 import {deepEqual, equal, match, doesNotMatch, ok} from 'node:assert/strict';
 import {gunzipSync} from 'node:zlib';
-import {addresses, split} from '../split.mjs';
-import {group, fromIndex, fromFile, search, results, firstLook, newFilters, browseLink, pageFilters, readFilters, slug, PLURAL, TYPES, typeOf, typical, today, stretches} from '../docs/data.js';
+import {addresses, split, websites} from '../split.mjs';
+import {group, fromIndex, fromFile, search, results, firstLook, newFilters, browseLink, pageFilters, readFilters, slug, PLURAL, TYPES, typeOf, typical, today, stretches, shopList, WRONG} from '../docs/data.js';
 
 const NOW = Math.floor(Date.now() / 1000);
 let n = 0;
@@ -106,7 +106,26 @@ test('the record of every day opens out into stretches, and stops at the last ch
 });
 test('the sitemap has the pages search engines are asked to list, and no others', () => {
   const five = ['A', 'B', 'C', 'D', 'E'].map(s => listing({store: 'Shop ' + s})), map = run([...five, loose('Rare Box')]).get('sitemap.xml'), links = [...map.matchAll(/<loc>([^<]*)<\/loc>/g)].map(m => m[1].replace('https://pokeprice.org', ''));
-  deepEqual(links, ['/', '/browse', '/type/booster-boxes', '/type/collection-boxes', '/set/delta-reign', '/product/delta-reign-booster-box-english']);
+  deepEqual(links, ['/', '/browse', '/shops', '/type/booster-boxes', '/type/collection-boxes', '/set/delta-reign', '/product/delta-reign-booster-box-english']);
+});
+test('the list of shops counts products the way each shop’s own page does', () => {
+  const thing = (key, store, status, more) => listing({key, name: key, title: key, store, status, ...more});
+  const items = [thing('Red Tin', 'Shop B', 'in'), thing('Red Tin', 'Shop B', 'sold'), thing('Red Tin', 'Shop B', 'in', {price: 5}), thing('Red Tin', 'Shop B', 'preorder'), thing('Blue Tin', 'Shop B', 'preorder'), thing('Grey Tin', 'Shop B', 'sold'),
+    thing('Red Tin', 'Shop A', 'listed'), thing('Binder', 'Shop D', 'in', {kind: 'accessory', type: 'Accessories & merch'}), thing('Red Tin', 'Shop C', 'sold')];
+  const sites = {'shop-a': 'https://a.example/', 'shop-b': 'https://b.example/'}, files = run(items, {sites}), index = JSON.parse(gunzipSync(files.get('search.json.gz'))), list = json(files, 'shops.json').shops, groups = fromIndex(index);
+  deepEqual(list.map(s => [s.name, s.in, s.listed, s.pre, s.all]), [['Shop A', 0, 1, 0, 1], ['Shop B', 1, 0, 2, 3], ['Shop C', 0, 0, 0, 1], ['Shop D', 0, 0, 0, 0], ['Shop E', 0, 0, 0, 0]]);
+  deepEqual(shopList(index.stores, groups), list.map(s => ({site: undefined, error: undefined, read: undefined, ...s})), 'the browser works out the same from the search index');
+  for (const s of list) for (const [stock, n] of [['in', s.in], ['listed', s.listed], ['preorder', s.pre]]) equal(search(groups, {...newFilters(), store: s.name, stock: [stock]}).length, n, `${s.name} ${stock}`);
+  deepEqual(json(files, 'shop/shop-b.json').shop, list[1]);
+  equal(json(files, 'shop/shop-d.json'), null, 'no page for a shop with nothing sealed');
+});
+test('every shop has a website to link to, and nothing private goes with it', () => {
+  const sites = websites(), shops = JSON.parse(readFileSync(new URL('../stores.json', import.meta.url), 'utf8'));
+  equal(Object.keys(sites).length, shops.length);
+  for (const s of shops) match(sites[s.id], /^https:\/\/[a-z0-9.-]+\/$/, s.name);
+  const data = world([listing()]);
+  data.stores['Shop A'].asks = {rules: 'long'};
+  equal('asks' in JSON.parse(gunzipSync(split({data}).get('search.json.gz'))).stores['Shop A'], false, 'what its robots.txt says stays in the price file');
 });
 test('every type and set has an address that leads back to it', () => {
   const d = {sets: ['Delta Reign', 'Pokémon GO', 'Sword & Shield'], stores: {'Shop A': {id: 'shop-a'}}};
@@ -198,7 +217,7 @@ test('a shop’s words can’t become part of the page', async () => {
 });
 test('search engines are asked to skip products only a few shops sell', async () => {
   equal(hidden(await open('/product/flowing-fists-booster-box-english')), true);
-  for (const path of ['/set/delta-reign', '/type/booster-boxes', '/browse', '/privacy']) equal(hidden(await open(path)), false, path);
+  for (const path of ['/set/delta-reign', '/type/booster-boxes', '/browse', '/shops', '/privacy']) equal(hidden(await open(path)), false, path);
   for (const path of ['/shop/shop-a', '/browse?q=etb', '/login', '/watchlist', '/product?id=x', '/product/nothing']) equal(hidden(await open(path)), true, path);
 });
 test('sets, types and shops list their products', async () => {
@@ -209,6 +228,46 @@ test('sets, types and shops list their products', async () => {
   match(next.main, /Nothing that matches is in stock, so here’s a pre-order\..*Flowing Fists Booster Box.*Pre-order/); // nobody has it in stock yet, so its page shows what's on pre-order
   doesNotMatch(set.main + shop.main, /Nothing that matches/);
   for (const link of ['/type/booster-boxes', '/set/delta-reign', '/set/flowing-fists']) ok(all.main.includes(`href="${link}"`), link);
+});
+test('the shops page lists every shop, and says in plain words why some have no prices', async () => {
+  const items = [listing({store: 'Shop A'}), listing({store: 'Shop C', status: 'preorder'}), loose('Old tin', {store: 'Shop B', status: 'sold'})], data = world(items), was = files.get('shops.json');
+  Object.assign(data.stores['Shop C'], {last_ok: Date.parse('2027-01-13T02:00Z') / 1000, error: 'couldn\'t be reached'}); // a shop that doesn't answer keeps its last prices
+  const why = {'blocks automatic checks (403)': 'turns away', 'answered with error 401': 'turns away', 'asked us to slow down (429)': 'slow down', 'answered with error 404': 'can’t find a product list', 'has no public product list': 'can’t find a product list', 'answered with error 418': 'answered with an error',
+    'answered with error 503': 'answered with an error', 'couldn\'t be reached': 'didn’t answer', 'took too long to read': 'too long', 'asks not to be checked automatically': 'so we don’t', 'no Pokémon products found': 'no Pokémon products there', 'its product list is empty': 'list is empty',
+    'prices are in USD, not Australian dollars': 'aren’t in Australian dollars', 'sent too much to read': 'can’t read', 'its feed has no title column': 'can’t read', [NASTY]: 'can’t read'};
+  Object.keys(why).forEach((error, n) => { data.stores[`Quiet shop ${n}`] = {ok: false, id: `quiet-${n}`, error}; });
+  data.stores['New shop'] = {id: 'new-shop'};
+  const made = split({data, sites: {'quiet-0': 'https://quiet.example/'}});
+  files.set('shops.json', made.get('shops.json')); files.set('shop/late.json', made.get('shop/shop-c.json')); files.set('shop/quiet.json', JSON.stringify({...json(made, 'shop/shop-a.json'), shop: json(made, 'shops.json').shops.find(s => s.id === 'quiet-0')}));
+  try {
+    const p = await open('/shops'), rows = [...p.main.matchAll(/<li>(.*?)<\/li>/g)].map(m => m[1].replace(/<span class="hide">[^<]*<\/span>/g, '').replace(/<[^>]*>/g, '|').replace(/\|+/g, '|'));
+    deepEqual([p.status, hidden(p), asked.length], [200, false, 1]);
+    match(p.head, /<title>Shops we check \| PokePrice<\/title>[^]*<link rel="canonical" href="https:\/\/pokeprice\.org\/shops">/);
+    match(p.main, /3 shops with prices, <time[^>]*>checked at /);
+    deepEqual(rows.slice(0, 3), ['|Shop A|1 in stock|', '|Shop B|Everything is sold out|', '|Shop C|1 on pre-order|We couldn’t check it last time. These prices are from 1:00 pm on 13 January 2027 (Sydney time).|']);
+    Object.values(why).forEach((words, n) => ok(rows.find(r => r.startsWith(`|Quiet shop ${n}|`))?.includes(words), words));
+    ok(rows.includes('|New shop|We haven’t checked it yet|'));
+    match(p.main, /<a href="\/shop\/shop-a">Shop A<\/a>/);
+    match(p.main, /<a href="https:\/\/quiet\.example\/" target="_blank" rel="noopener" data-shop="">Quiet shop 0</);
+    doesNotMatch(p.main, /40[134]|418|429|503|<img|<button/); // no codes, and nothing a shop said
+    match((await open('/shop/late')).main, /<strong>1 on pre-order<\/strong>.*We couldn’t check it last time/);
+    match((await open('/shop/quiet')).main, /No prices from this shop right now\. Its website turns away automatic checks\..*Visit the shop/);
+    files.delete('shops.json');
+    match((await open('/shops')).main, /Loading prices/); // before the first check with the new split.mjs, the browser makes the list
+    equal((await open('/shops/x')).status, 404);
+  } finally { files.set('shops.json', was); files.delete('shop/late.json'); files.delete('shop/quiet.json'); }
+});
+test('a shop’s own page says what it has, and leads to its pre-orders and its website', async () => {
+  const items = [listing(), listing({lang: 'Japanese', key: 'Japanese|Booster Box|Delta Reign'}), listing({set: 'Flowing Fists', key: 'English|Booster Box|Flowing Fists', name: 'Flowing Fists Booster Box', status: 'preorder'})], data = world(items);
+  data.stores['Shop A'].last_ok = Date.parse('2027-01-13T02:00Z') / 1000;
+  files.set('shop/shown.json', split({data, sites: {'shop-a': 'https://a.example/'}}).get('shop/shop-a.json'));
+  const {main} = await open('/shop/shown');
+  files.delete('shop/shown.json');
+  match(main, /<strong>2 in stock, 1 on pre-order<\/strong>/);
+  match(main, /This shop was last checked at 1:00 pm on 13 January 2027 \(Sydney time\)/);
+  match(main, /<a class="b q" href="\/browse\?store=Shop\+A&#38;stock=preorder">See pre-orders/);
+  match(main, /<a class="b q" href="https:\/\/a\.example\/" target="_blank" rel="noopener" data-shop="">Visit the shop/);
+  doesNotMatch((await open('/set/delta-reign')).main, /Visit the shop/);
 });
 test('old and untidy addresses lead to the right one', async () => {
   const old = await open('/product/old-name');
@@ -290,4 +349,41 @@ test('the browser, the worker and the database agree on what counts', async () =
   equal(/p_shop ~ '([^']+)'/.exec(sql)[1], /SHOP = \/(.+?)\/;/.exec(code)[1].replace('(?=.{4,100}$)', ''));
   const {PRIVATE, APP} = await import('./pages.mjs');
   for (const page of Object.keys({...PRIVATE, ...APP})) ok(/^[a-z-]{1,20}$/.test(page), page); // each of the site's own pages can be counted
+});
+
+// ---------- reports of wrong matches ----------
+const WORDS = {product: 'English|Booster Box|Delta Reign', url: 'https://shop.example/1?a=b', why: 'product', note: 'It’s a “tin”'};
+async function sendReport(what, {origin = 'https://pokeprice.org', method = 'POST', answer = 204, stream} = {}) {
+  const saved = [], body = stream || (typeof what === 'string' ? what : JSON.stringify(what)), quiet = console.error, lines = [];
+  globalThis.fetch = async (url, options) => { saved.push({url: String(url), ...options, body: JSON.parse(options.body)}); if (!answer) throw new Error('down'); return new Response(null, {status: answer}); };
+  console.error = (...a) => lines.push(a.join(' '));
+  try {
+    const r = await worker.fetch(new Request('https://pokeprice.org/wrong-match', {method, duplex: 'half', body: method === 'POST' ? body : undefined, headers: {Origin: origin, 'User-Agent': PHONE, 'CF-Connecting-IP': '203.0.113.9', Cookie: 'a=b', Referer: 'https://pokeprice.org/product/x'}}),
+      {ASSETS: {fetch: async () => new Response(shell)}}, {waitUntil() {}});
+    return {status: r.status, saved, lines, headers: r.headers};
+  } finally { globalThis.fetch = real; console.error = quiet; }
+}
+test('a report passes on what someone said, and nothing about who said it', async () => {
+  const {status, saved, headers} = await sendReport({...WORDS, email: 'a@example.com', user: 'x'});
+  deepEqual([status, headers.get('Set-Cookie')], [204, null]);
+  deepEqual(saved.map(s => [s.url, s.method, Object.keys(s.headers).sort(), s.body]), [['https://abcdefgh.supabase.co/rest/v1/rpc/report_match', 'POST', ['Content-Type', 'apikey'], {p_product: WORDS.product, p_url: WORDS.url, p_why: 'product', p_note: WORDS.note}]]);
+});
+test('a report from another site, or of the wrong shape, goes no further', async () => {
+  for (const what of [{...WORDS, note: undefined}, {...WORDS, url: ['x']}, {...WORDS, why: 1}, {...WORDS, product: null}, {}, [], null, 'no', '']) deepEqual(await sendReport(what).then(r => [r.status, r.saved.length]), [400, 0], JSON.stringify(what));
+  for (const more of [{origin: 'https://elsewhere.example'}, {origin: ''}]) deepEqual(await sendReport(WORDS, more).then(r => [r.status, r.saved.length]), [400, 0], JSON.stringify(more));
+  deepEqual(await sendReport({...WORDS, note: 'x'.repeat(4000)}).then(r => [r.status, r.saved.length]), [400, 0], 'too long');
+  let read = 0;
+  const stream = new ReadableStream({pull(to) { if (++read > 100) to.error(new Error('still reading')); else to.enqueue(new Uint8Array(1000).fill(32)); }});
+  deepEqual(await sendReport('', {stream}).then(r => [r.status, r.saved.length]), [400, 0], 'one that never ends');
+  ok(read < 10, `it stops reading at the limit (${read})`);
+  equal((await sendReport(WORDS, {method: 'GET'})).status, 404);
+});
+test('the visitor hears whether it was kept, was too many for one day, or went wrong', async () => {
+  for (const [answer, want, lines] of [[204, 204, 0], [400, 400, 0], [429, 429, 0], [401, 502, 1], [500, 502, 1], [0, 502, 1]]) deepEqual(await sendReport(WORDS, {answer}).then(r => [r.status, r.lines.length]), [want, lines], String(answer));
+  doesNotMatch((await sendReport(WORDS, {answer: 500})).lines.join(), /shop\.example|tin/); // these logs say nothing about it
+});
+test('the site and the database know the same reasons, and robots stay away', () => {
+  const sql = readFileSync(new URL('../supabase/migrations/20261231050000_reports.sql', import.meta.url), 'utf8');
+  deepEqual([.../why in \(([^)]*)\)/.exec(sql)[1].matchAll(/'(\w+)'/g)].map(m => m[1]), Object.keys(WRONG));
+  match(readFileSync(new URL('../.site/robots.txt', import.meta.url), 'utf8'), /^Disallow: \/wrong-match$/m);
 });

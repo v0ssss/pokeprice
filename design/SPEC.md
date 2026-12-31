@@ -29,6 +29,7 @@ All values are in `pages/pokeprice.css` and `screenshots/desktop/style-guide.png
 | Home | Everyone | 1 |
 | Browse | Everyone | 1 |
 | Product | Everyone | 1 |
+| Shops we check, and a page for each shop | Everyone | Growth 3a |
 | Log in, Create account, Reset password | Logged out | 2 |
 | Dashboard, Watchlist, Settings | Logged in | 2 |
 | Alerts and emails | Logged in | 3 |
@@ -38,7 +39,7 @@ Header, desktop: logo, Browse, search, then Log in and Create account. Logged in
 
 Phone tab bar: Home, Browse, Watchlist, Alerts, Account. In phase 1 show only Home and Browse.
 
-Footer: "Prices don't include postage. Confirm the price and stock on the shop's own page before you pay.", the shops checked with their status, and a line saying the site isn't affiliated with The Pokémon Company or any shop. Drop the words "Design concept: ... sample data".
+Footer: "Prices don't include postage. Confirm the price and stock on the shop's own page before you pay.", a line saying the site isn't affiliated with The Pokémon Company or any shop, and links to Shops we check, the privacy policy and the terms. Drop the words "Design concept: ... sample data".
 
 ## Browse: the most important page
 
@@ -73,7 +74,7 @@ Screens: `browse-logged-out`, `browse-compare-open`, `browse-filters-open` (phon
 - Show 48, then a Show more button.
 - **Nothing in stock:** when someone is looking for stock and nothing that matches has any, pre-orders that match are shown too, with a line that says so. The filters stay as they were. When everything that matches is sold out, it says that and offers to show them.
 
-**Compare** is a dialog on desktop and a bottom sheet on phones. It lists every shop, sold out included, in the same order. Each availability has its own heading, such as "In stock, 36 shops, cheapest first", because prices start again from the cheapest in each part. The product page does the same. Mark the first one Cheapest if it's in stock and there is more than one shop. Show the shop's own listing title, since shops word things differently. Buttons: Buy, Check stock, Pre-order, View. Links open in a new tab. If a shop's last check failed, say its price may be out of date. The list scrolls inside the window, with the product's name above it and the way to the product page below it, both always in view. The photo, the name and a "View product page and price history" button all open the product page. Closing returns to the same place in the results.
+**Compare** is a dialog on desktop and a bottom sheet on phones. It lists every shop, sold out included, in the same order. Each availability has its own heading, such as "In stock, 36 shops, cheapest first", because prices start again from the cheapest in each part. The product page does the same. Mark the first one Cheapest if it's in stock and there is more than one shop. Show the shop's own listing title, since shops word things differently. Buttons: Buy, Check stock, Pre-order, View. Links open in a new tab. If a shop's last check failed, say its price may be out of date. The list scrolls inside the window, with the product's name above it and the way to the product page below it, both always in view. The photo, the name and a "View product page and price history" button all open the product page. Closing returns to the same place in the results. Each shop has the flag from "Report a wrong match" below.
 
 **Nothing found:** name the filters in the way and offer Clear all filters.
 
@@ -107,8 +108,24 @@ Screens: `browse-logged-out`, `browse-compare-open`, `browse-filters-open` (phon
 - **First five:** one column shows five shops, then "Show all 18 shops". Focus moves to the sixth. Sold-out shops are folded into "Show 16 sold-out shops" at every width, unless nobody has it. It says "listings" instead when a shop has more than one. What someone opened stays open when prices refresh and when they come back.
 - **Email me when** is one line in one column until it's tapped, showing the alert that's on. Saving folds it away again.
 - Email me when (phase 3): price reaches, price moves by %, back in stock, any change. Logged-out visitors can fill it in, then make an account to save it.
+- Each shop's listing has a flag beside its stock. See "Report a wrong match".
 - Watched by: phase 2.
 - An address that can be shared, and a clear message if the product no longer exists.
+
+## Report a wrong match
+
+- A flag beside each shop's stock, on the product page and in Compare. It's 44 px to press, doesn't make its row taller, and is named for screen readers, such as "Report a wrong match: TITLE, at SHOP". A line under the table on the product page says what the flags are for.
+- It opens a small window with the shop's title for the item, the product we have it as, and one question: "What's wrong with it?" The answers are a different product, another language, a different amount, the wrong price or stock, or something else, which needs a note. Choosing the price says that prices change between checks.
+- No account is needed, and it says that who sent it isn't kept.
+- After sending, a short message says thanks, the flag is filled in, and the window closes to where they were. If it can't be sent, it says why and keeps what they typed.
+- With accounts switched off there are no flags, because reports are kept in the same database.
+
+## Shops we check, and shop pages
+
+- `/shops` lists every shop A to Z with how much it has in stock, to check and on pre-order. The whole block opens the shop's page.
+- Shops without prices have a list of their own below, each with a plain reason, such as "It asks not to be checked automatically, so we don't". Never show error codes. Those names go to the shop's own site.
+- A shop's page, `/shop/ID`, starts with the same counts, when that shop was last checked, See pre-orders if it has any, and Visit the shop. Choosing one shop in Browse shows the same.
+- If the last check of a shop failed, both say so, with the time its prices are from.
 
 ## Phase 2 as built
 
