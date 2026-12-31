@@ -14,6 +14,16 @@ const RANK = {in: 0, listed: 1, preorder: 2, sold: 3};
 export const PLURAL = {'Booster Box': 'Booster boxes', 'Elite Trainer Box': 'Elite Trainer Boxes', 'Pokémon Center ETB': 'Pokémon Center ETBs', 'Booster Bundle': 'Booster bundles',
   'Ultra / Super Premium': 'Ultra and Super Premium collections', 'Collection Box': 'Collection boxes', 'Tin': 'Tins', 'Mini Tin': 'Mini tins', 'Blister': 'Blister packs', 'Booster Pack': 'Booster packs',
   'Sleeved Pack': 'Sleeved booster packs', 'Build & Battle': 'Build & Battle boxes', 'Deck': 'Decks', 'Case / multi-buy': 'Cases and multi-buys', [ACCESSORIES]: ACCESSORIES};
+// The six kinds of product. Each has a colour of its own, everywhere on the site, and a button on Browse: `label` is on the button and `name` is
+// the heading for the whole kind. Accessories have the last one's colour, but only show when someone picks them as a type.
+export const GROUPS = {
+  box: {label: 'Booster Box', name: 'Booster boxes and cases', types: ['Booster Box', CASES]},
+  etb: {label: 'Elite Trainer Box', name: 'Elite Trainer Boxes', types: ['Elite Trainer Box', 'Pokémon Center ETB']},
+  bundle: {label: 'Booster Bundle', name: 'Booster bundles and decks', types: ['Booster Bundle', 'Build & Battle', 'Deck']},
+  pack: {label: 'Booster Pack', name: 'Booster packs', types: ['Booster Pack', 'Sleeved Pack']},
+  blister: {label: 'Blister', name: 'Blister packs', types: ['Blister']},
+  collection: {label: 'Collection', name: 'Collections and tins', types: ['Collection Box', 'Ultra / Super Premium', 'Tin', 'Mini Tin', ACCESSORIES]}};
+export const groupOf = type => Object.keys(GROUPS).find(k => GROUPS[k].types.includes(type)) || 'collection';
 
 // ---------- search ----------
 // same clean-up as norm() in catalog.py: change both together
@@ -28,6 +38,14 @@ export const plainWords = s => norm(s).replace(/[^a-z0-9]+/g, ' ');
 // ---------- one entry per product, with every shop's listing inside ----------
 const tidy = t => t.replace(/^\s*(?:pok[eé]mon)?[\s:–—-]*(?:tcg|trading card game)?[\s:–—-]*/i, '').replace(/(?:\s*[([](?:new|fs|mi|sealed|unopened)[)\]])+$/i, '').trim() || t;
 export const shops = items => new Set(items.map(i => i.store)).size;
+// A product's photo is a shop's own. These shops have a dark or a busy background, or put their logo in each one, so another shop's photo comes first.
+// `dark` is for when there's no other: the photo then fills its place, because it can't sit on a colour.
+const DARK = ['heaps-good-cards', 'pokeplatinum', 'tcgroup-au', 'the-card-spot', 'ace-collectibles'];
+const BUSY = ['savvy-trainer', 'stellar-vault', 'blue-flag-collectables', 'boomerang-collectables', 'collectible-madness', 'tabletop-warfare', 'the-wandering-collector', 'trainer-town'];
+function photoOf(items) {
+  const all = items.filter(i => i.image), not = ids => all.find(i => !ids.includes(i.shop)), best = not([...DARK, ...BUSY]) || not(DARK) || all[0];
+  return {image: best?.image, dark: DARK.includes(best?.shop) || undefined};
+}
 
 export function group(data) {
   // The first time a shop is read, every listing gets that moment as its "since". Nothing was restocked
@@ -51,18 +69,28 @@ export function group(data) {
     g.items.sort((a, b) => RANK[a.status] - RANK[b.status] || a.price - b.price);
     const f = g.items[0];
     Object.assign(g, {type: f.type, set: f.set, lang: f.lang, kind: f.kind, total: shops(g.items), texts: [...new Set(g.items.map(i => i.text))],
-      image: (g.items.find(i => i.image) || {}).image,
+      ...photoOf(g.items),
       name: f.name || tidy(g.items.map(i => i.title).sort((a, b) => a.length - b.length)[0])});
   }
   return groups;
+}
+// The photos on the buttons above a shelf, by kind, and '' for everything. Each is of a real product: the one at the most shops that someone has in
+// stock, from a set the other buttons don't show.
+export function faces(groups) {
+  const all = [...groups.values()].filter(g => g.kind === 'sealed' && g.image && !g.dark && g.items[0].status === 'in').sort((a, b) => b.total - a.total), used = new Set();
+  return Object.fromEntries([...Object.keys(GROUPS), ''].map(k => {
+    const g = all.find(g => (!k || g.type === GROUPS[k].types[0]) && !used.has(g.set || g.key));
+    used.add(g?.set || g?.key);
+    return [k, g?.image];
+  }));
 }
 
 // ---------- the small files split.mjs makes from the price file ----------
 // The search index: every product, with what a list or a search needs. Its listings have no titles or links: those are in the product's own file.
 export function fromIndex(d) {
   const shop = Object.keys(d.stores), groups = new Map();
-  for (const [address, key, name, type, set, lang, image, extra, flat] of d.products) {
-    const g = {name, type: d.types[type], set: d.setNames[set] || '', lang: LANGS[lang] || '', image, items: []}, base = ' ' + plainWords([name, g.set, g.type, g.lang].join(' ')) + ' ';
+  for (const [address, key, name, type, set, lang, image, extra, flat, dark] of d.products) {
+    const g = {name, type: d.types[type], set: d.setNames[set] || '', lang: LANGS[lang] || '', image, dark: Boolean(dark) || undefined, items: []}, base = ' ' + plainWords([name, g.set, g.type, g.lang].join(' ')) + ' ';
     g.key = key || [g.lang, g.type, g.set].join('|');
     g.slug = address || usualSlug(g);
     for (let n = 0; n < flat.length; n += 4) g.items.push({store: shop[flat[n]], shop: d.stores[shop[flat[n]]].id, status: Object.keys(STOCK)[flat[n + 1]], price: flat[n + 2] ?? Infinity, changed: flat[n + 3], late: d.stores[shop[flat[n]]].ok === false});
@@ -132,7 +160,7 @@ export function released(releases = [], groups, wanted = () => true) {
 // stands for all of it. `in`, `listed` and `pre` count shops, and `total` is how many list anything in it. The rest is only for ones still to come
 // out: `open` has the products on pre-order at the most shops, `opens` how many there are, `shops` who has them, and `closed` the kinds of product nobody has.
 export function releaseList({releases, sets = []}, groups, wanted) {
-  const about = ({key, slug, name, type, set, lang, image}) => ({key, slug, name, type, set, lang, image});
+  const about = ({key, slug, name, type, set, lang, image, dark}) => ({key, slug, name, type, set, lang, image, dark});
   const where = (list, status) => new Set(list.flatMap(g => g.items.filter(i => !status || i.status === status).map(i => i.store)));
   return [...released(releases, groups, wanted)].map(([{keys, ...r}, all]) => {
     all.sort((a, b) => (a.type === CASES) - (b.type === CASES) || (b.type === 'Booster Box') - (a.type === 'Booster Box') || b.total - a.total);
@@ -147,13 +175,14 @@ export function releaseList({releases, sets = []}, groups, wanted) {
 
 // ---------- filters ----------
 export const DEFAULT_STOCK = ['in', 'listed'];
-export const noFilters = () => ({stock: [], lang: [], type: '', set: '', store: '', max: ''});
+export const noFilters = () => ({stock: [], lang: [], group: '', type: '', set: '', store: '', max: ''});
 export const newFilters = () => ({q: '', sort: 'shops', ...noFilters(), stock: [...DEFAULT_STOCK]});
 export const maxPrice = f => { const n = parseFloat(String(f.max).replace(/[$,\s]/g, '')); return n > 0 ? n : 0; };
 
 export function readFilters(params) {
   const f = newFilters(), list = (name, ok) => (params.get(name) || '').split(',').filter(v => ok.includes(v));
   for (const k of ['q', 'type', 'set', 'store', 'max']) f[k] = params.get(k) || '';
+  if (!f.type && Object.hasOwn(GROUPS, params.get('group') || '')) f.group = params.get('group'); // a type says more than its kind
   if (params.has('stock')) f.stock = list('stock', Object.keys(STOCK));
   f.lang = list('lang', LANGS);
   if (['new', 'low', 'high'].includes(params.get('sort'))) f.sort = params.get('sort');
@@ -161,7 +190,7 @@ export function readFilters(params) {
 }
 export function writeFilters(f) {
   const p = new URLSearchParams();
-  for (const k of ['q', 'type', 'set', 'store', 'max']) if (f[k].trim()) p.set(k, f[k].trim());
+  for (const k of ['q', 'group', 'type', 'set', 'store', 'max']) if (f[k].trim()) p.set(k, f[k].trim());
   if (f.lang.length) p.set('lang', f.lang.join(','));
   if ([...f.stock].sort().join() !== [...DEFAULT_STOCK].sort().join()) p.set('stock', f.stock.join(',') || 'any');
   if (f.sort !== 'shops') p.set('sort', f.sort);
@@ -172,7 +201,7 @@ export function search(groups, f, sets = []) {
   const q = words(f.q), max = maxPrice(f), found = [];
   const newest = s => { const n = sets.indexOf(s); return n < 0 ? 999 : n; };
   for (const g of groups.values()) {
-    if (f.type ? g.type !== f.type : g.kind !== 'sealed') continue;
+    if (f.type ? g.type !== f.type : g.kind !== 'sealed' || f.group && groupOf(g.type) !== f.group) continue;
     if (f.set && g.set !== f.set || f.lang.length && !f.lang.includes(g.lang)) continue;
     const fits = g.items.filter(i => (!f.stock.length || f.stock.includes(i.status)) && (!f.store || i.store === f.store) && (!max || i.price <= max));
     if (!fits.length || q.length && !g.texts.some(t => q.every(w => t.includes(' ' + w)))) continue;

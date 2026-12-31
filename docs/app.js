@@ -1,7 +1,7 @@
-import {STOCK, LANGS, TYPES, group, fromIndex, fromFile, shops, search, results, newFilters, noFilters, readFilters, writeFilters, maxPrice,
+import {STOCK, LANGS, TYPES, GROUPS, groupOf, faces, group, fromIndex, fromFile, shops, search, results, newFilters, noFilters, readFilters, writeFilters, maxPrice,
   pageFilters, browseLink, firstLook, inStock, weekChange, dayOf, shopList, releaseList, releaseOf, isOut} from './data.js';
-import {h, put, icon, cross, mark, letter, tick, lens, money, amount, plural, day, ago, productLink, status, picture, shopLink} from './ui.js';
-import {productView, productHead, listHead, tile as card, compareWords, parts, partTitle, isCheapest, lateNote, preNote, secondHand, named, shopsView, shopPanel, SHOPS,
+import {h, put, icon, cross, mark, letter, tick, lens, money, plural, day, ago, productLink, status, photo, picture, shopLink} from './ui.js';
+import {productView, productHead, listHead, bay as lit, shelf, darkShelf, kinds, field, SORTS, compareWords, parts, shopRows, preNote, secondHand, named, shopsView, shopPanel, SHOPS,
   releasesView, comingPanel, releaseLink, countdown, RELEASES} from './views.js';
 import {reportButton} from './wrong-match.js';
 import {shareButton} from './pass-on.js';
@@ -34,14 +34,11 @@ const oldNotice = (at = data.checked) => Date.now() / 1000 - at > 3 * 3600 && h(
 // It opens straight away, and the shops' titles and links follow from the product's own file.
 let comparing;
 function compare(g) {
-  const close = h('button', {class: 'b q ic', type: 'button', 'aria-label': 'Close', onclick: () => dialog.close()}, cross()), list = h('div', {class: 'cmp-list'}), about = h('p', {class: 'mut sm'});
+  const close = h('button', {class: 'corner', type: 'button', 'aria-label': 'Close', onclick: () => dialog.close()}, cross()), list = h('div', {class: 'cmp-list'}), about = h('p');
   const mine = comparing = {};
   const fill = g => {
     put(about, `${g.lang}, ${plural(g.total, 'shop')}, `, checked('', g.checked));
-    put(list, parts(g).map(p => h('section', null, h('h3', {class: 'part'}, partTitle(p)), h('ul', null, p.items.map(i => h('li', null,
-      h('div', null, h('h4', null, i.store), h('div', {class: 'stk'}, status(i.status), report(g, i)), h('span', {class: 'own'}, i.title), i.late && lateNote()),
-      h('div', {class: 'rt'}, h('div', {class: 'pr'}, amount(i.price)), isCheapest(g, i) && h('span', {class: 'dn'}, 'Cheapest')),
-      h('div', {class: 'acts'}, shopWatch(g, i), shopLink(i))))))));
+    put(list, parts(g).map(p => h('section', null, shopRows(g, p, {bookmark: i => shopWatch(g, i), report: i => report(g, i)}))));
   };
   const get = () => {
     if (g.items[0].url) return fill(g);
@@ -50,9 +47,8 @@ function compare(g) {
     details(g).then(full => { if (comparing === mine && dialog.open) fill(full); }, () => { if (comparing === mine) put(list, h('div', {class: 'col'}, h('p', {class: 'mut', role: 'alert'}, 'The shops didn’t load. Check your connection, then try again.'), h('div', null, h('button', {class: 'b', type: 'button', onclick: get}, 'Try again')))); });
   };
   dialog.replaceChildren(
-    h('div', {class: 'cmp-head'}, h('a', {class: 'nm', href: productLink(g)}, picture(g, 's'), h('div', null, h('h2', {id: 'compare-name'}, g.name), about)), close), list,
-    h('div', {class: 'cmp-foot'}, h('p', {class: 'mut sm'}, 'Prices don’t include postage.'),
-      h('a', {class: 'b q full', href: productLink(g)}, 'View product page and price history')));
+    h('div', {class: `cmp-head type-${groupOf(g.type)}`}, photo(g, 's'), h('div', null, h('h2', {id: 'compare-name'}, h('a', {href: productLink(g)}, g.name)), about), close), list,
+    h('div', {class: 'cmp-foot'}, h('p', null, 'Prices don’t include postage.'), h('a', {class: 'b', href: productLink(g)}, 'View product page')));
   open(dialog);
   get();
   list.scrollTop = 0;
@@ -196,8 +192,8 @@ async function mend() {
   for (const w of lost) { const g = w.links.map(u => byLink.get(u)).find(Boolean); if (g) move(w, groups.get(g.key) || g); }
 }
 
-// ---------- product tiles ----------
-const tile = (g, best, more) => card(g, best, {...more, corner: account.on && watchButton(asItem(g), g), button: h('button', {class: 'b', type: 'button', 'aria-haspopup': 'dialog', onclick: () => compare(g)}, compareWords(g))});
+// ---------- a product on a shelf ----------
+const bay = (g, best, more) => lit(g, best, {...more, corner: account.on && watchButton(asItem(g), g), button: h('button', {class: 'b q', type: 'button', 'aria-haspopup': 'dialog', onclick: () => compare(g)}, compareWords(g))});
 
 // ---------- home ----------
 // One popular product at a time. It waits while someone is pointing at it, using the keyboard in it or comparing.
@@ -282,7 +278,7 @@ function home() {
         h('div', {class: 'row g8'}, shortcut('Booster boxes', 'Booster Box'), shortcut('Elite Trainer Boxes', 'Elite Trainer Box'), shortcut('Tins', 'Tin'), shortcut('Booster bundles', 'Booster Bundle'))),
       popular.length > 0 && showcase(popular, at)),
     sets.length > 2 && h('section', {class: 'col g20'}, h('h2', null, 'Newest sets'),
-      h('div', {class: 'sets'}, sets.map(({set, status, n, face}) => h('a', {class: 'tile', href: browseLink({...newFilters(), set, stock: [status]})}, picture(face),
+      h('div', {class: 'sets'}, sets.map(({set, status, n, face}) => h('a', {href: browseLink({...newFilters(), set, stock: [status]})}, picture(face),
         h('span', null, h('span', {class: 'ttl'}, set), h('span', {class: 'sub mut sm'}, `${plural(n, 'product')} ${status === 'in' ? 'in stock' : 'on pre-order'}`)))))),
     soon.length > 0 && h('section', {class: 'panel col'}, h('div', {class: 'row sp'}, h('h2', null, 'Coming out soon'), h('a', {class: 'see', href: '/releases'}, 'Release calendar')),
       h('ul', {class: 'news'}, soon.map(r => h('li', null, h('a', {href: releaseLink(r) || '/releases'}, picture(r.first || r, 's'),
@@ -290,9 +286,9 @@ function home() {
         h('strong', {class: 'num'}, countdown(r))))))),
     more.length === 4 && h('section', {class: 'col g20'},
       h('div', {class: 'row sp'}, h('h2', null, 'More pre-orders'), h('a', {class: 'see', href: '/browse?stock=preorder'}, 'See all pre-orders')),
-      h('div', {class: 'g4'}, more.map(g => tile(g, g.items.find(i => i.status === 'preorder'), {level: 'h3'})))),
+      shelf(more.map(g => bay(g, g.items.find(i => i.status === 'preorder'))))),
     drops.length === 4 && h('section', {class: 'col g20'}, h('h2', null, 'Biggest price drops this week'),
-      h('div', {class: 'g4'}, drops.map(({g, c}) => tile(g, inStock(g), {level: 'h3', extra: h('span', {class: 'dn'}, `▼ ${-c.percent}%, was ${money(c.was)}`)})))),
+      shelf(drops.map(({g, c}) => bay(g, inStock(g), {extra: h('span', {class: 'dn'}, `▼ ${-c.percent}%, was ${money(c.was)}`)})))),
     fresh.length > 2 && h('section', {class: 'panel col'}, h('h2', null, 'Just in stock'),
       h('ul', {class: 'news'}, fresh.map(({g, i}) => h('li', null, h('a', {href: productLink(g)}, picture(g, 's'),
         h('span', null, h('span', {class: 'ttl'}, g.name), h('span', {class: 'sub mut sm'}, `${g.lang === 'English' ? '' : g.lang + ', '}${i.store}, ${ago(i.changed)}`)),
@@ -307,95 +303,86 @@ function home() {
 // ---------- browse ----------
 function browse() {
   const flip = (k, v) => { f[k] = f[k].includes(v) ? f[k].filter(x => x !== v) : [...f[k], v]; };
-  const change = fn => { fn(); clearTimeout(typing); shown = PAGE; update(); };
-  const later = fn => { fn(); clearTimeout(typing); typing = setTimeout(() => { shown = PAGE; update(); }, 150); };
+  // the heading and the shop's panel can get taller or shorter, and the filters must stay under the finger that's using them
+  const again = () => { const was = strip.getBoundingClientRect().top; shown = PAGE; update(); scrollBy(0, strip.getBoundingClientRect().top - was); };
+  const change = fn => { fn(); clearTimeout(typing); again(); };
+  const later = fn => { fn(); clearTimeout(typing); typing = setTimeout(again, 150); };
 
-  const title = h('h1', {class: 'mid', tabindex: -1});
-  const q = h('input', {class: 'in', type: 'search', 'aria-label': 'Search products', placeholder: 'Search a product, set or type', autocomplete: 'off', enterkeyhint: 'search', oninput: () => later(() => f.q = q.value)});
-  const langs = [['All languages', ''], ...LANGS.map(l => [l, l])].map(([label, l]) => {
-    const b = h('button', {class: 'chip', type: 'button', onclick: () => change(() => l ? flip('lang', l) : f.lang = [])}, label);
-    b.sync = () => b.setAttribute('aria-pressed', l ? f.lang.includes(l) : !f.lang.length);
+  const title = h('h1', {tabindex: -1});
+  // a type belongs to one of the kinds, so choosing either puts the other away, and the kind of the chosen type stays lit
+  const kind = kinds(faces(groups), (k, ...inside) => {
+    const b = h('button', {class: k && 'type-' + k, type: 'button', onclick: () => change(() => Object.assign(f, {group: f.group === k ? '' : k, type: ''}))}, inside);
+    b.sync = () => b.setAttribute('aria-pressed', (f.type ? groupOf(f.type) : f.group) === k);
     return b;
   });
-  const ticks = Object.keys(STOCK).map(s => {
-    const c = h('input', {type: 'checkbox', autocomplete: 'off', onchange: () => change(() => flip('stock', s))});
-    c.sync = () => c.checked = f.stock.includes(s);
-    return h('label', {class: 'ck'}, c, STOCK[s]);
-  });
-  const pick = (label, k, first, options) => {
-    if (f[k] && !options.includes(f[k])) options = [f[k], ...options]; // from an old link: keep it visible so it can be removed
-    const s = h('select', {class: 'in', autocomplete: 'off', onchange: () => change(() => f[k] = s.value)}, h('option', {value: ''}, first), options.map(o => h('option', {value: o}, o)));
+  const q = h('input', {class: 'in', type: 'search', placeholder: 'Product, set or type', autocomplete: 'off', enterkeyhint: 'search', oninput: () => later(() => f.q = q.value)});
+  const pick = (label, k, options) => {
+    if (f[k] && !options.some(([v]) => v === f[k])) options = [...options, [f[k], f[k]]]; // from an old link: keep it visible so it can be removed
+    const s = h('select', {class: 'in', autocomplete: 'off', onchange: () => change(() => { f[k] = s.value; if (k === 'type') f.group = ''; })}, options.map(([v, text]) => h('option', {value: v}, text)));
     s.sync = () => s.value = f[k];
-    return h('label', {class: 'fld'}, label, s);
+    return field(label, s);
   };
-  const all = [...groups.values()], used = new Set(all.map(g => g.set));
-  const max = h('input', {class: 'in num', inputmode: 'decimal', placeholder: 'Max $', autocomplete: 'off', oninput: () => later(() => f.max = max.value)});
-  const clear = () => change(() => Object.assign(f, noFilters()));
-
-  const openPanel = (open, back) => {
-    panel.classList.toggle('open', open);
-    toggle.setAttribute('aria-expanded', open);
-    syncToggle();
-    if (back) { toggle.focus({preventScroll: true}); toggle.scrollIntoView({block: 'start'}); }
+  const same = list => list.map(v => [v, v]), used = new Set([...groups.values()].map(g => g.set));
+  const max = h('input', {class: 'in num', inputmode: 'decimal', placeholder: 'Max $', autocomplete: 'off', enterkeyhint: 'done', oninput: () => later(() => f.max = max.value)});
+  // phones have the list below all of this, so searching from the keyboard goes down to it
+  const strip = h('form', {class: 'strip', role: 'search', onsubmit: e => { e.preventDefault(); document.activeElement.blur(); if (count.getBoundingClientRect().top > innerHeight * .6) count.scrollIntoView(); }},
+    field('Search', q, true), pick('Product type', 'type', [['', 'All product types'], ...same(Object.keys(TYPES))]), pick('Set', 'set', [['', 'All sets'], ...same((data.sets || []).filter(s => used.has(s)))]),
+    pick('Shop', 'store', [['', 'All shops'], ...same(Object.keys(data.stores).sort((a, b) => a.localeCompare(b)))]), pick('Sort', 'sort', SORTS), field('Highest price', max));
+  const chip = (label, is, fn) => {
+    const b = h('button', {class: 'chip', type: 'button', onclick: () => change(fn)}, label);
+    b.sync = () => b.setAttribute('aria-pressed', is());
+    return b;
   };
-  const toggle = h('button', {class: 'b q only', type: 'button', 'aria-expanded': 'false', 'aria-controls': 'filters', onclick: () => openPanel(!panel.classList.contains('open'))});
-  const done = h('button', {class: 'b only', type: 'button', onclick: () => openPanel(false, true)});
-  const panel = h('div', {class: 'filt col g20', id: 'filters', role: 'group', 'aria-label': 'Filters'},
-    h('fieldset', null, h('legend', null, 'Availability'), ticks),
-    pick('Product type', 'type', 'All product types', Object.keys(TYPES)),
-    pick('Set', 'set', 'All sets', (data.sets || []).filter(s => used.has(s))),
-    pick('Shop', 'store', 'All shops', Object.keys(data.stores).sort((a, b) => a.localeCompare(b))),
-    h('label', {class: 'fld'}, 'Highest price', max),
-    h('button', {class: 'b q', type: 'button', onclick: clear}, 'Clear all filters'), done);
-  const sort = h('select', {class: 'in', 'aria-label': 'Sort', autocomplete: 'off', onchange: () => change(() => f.sort = sort.value)},
-    [['shops', 'Most shops first'], ['new', 'Just restocked'], ['low', 'Cheapest first'], ['high', 'Dearest first']].map(([v, t]) => h('option', {value: v}, t)));
-  const count = h('strong', {role: 'status'}), pills = h('div', {class: 'row g8'}), list = h('div', {class: 'tiles', id: 'results'}), empty = h('div', {class: 'panel col'}), instead = h('div', {class: 'instead', role: 'status'}), shopInfo = h('div'), dates = h('div');
-  const more = h('button', {class: 'b q', type: 'button', onclick: () => { const n = shown; shown += PAGE; update(); list.children[n]?.querySelector('a').focus({preventScroll: true}); }}, 'Show more');
+  const langs = [chip('All languages', () => !f.lang.length, () => f.lang = []), ...LANGS.map(l => chip(l, () => f.lang.includes(l), () => flip('lang', l)))];
+  const stock = Object.keys(STOCK).map(s => chip(STOCK[s], () => f.stock.includes(s), () => flip('stock', s)));
+  const clear = () => change(() => Object.assign(f, noFilters())), taken = h('div', {role: 'group', 'aria-label': 'Chosen filters'});
+  const pills = h('div', {class: 'pills'}, h('div', {role: 'group', 'aria-label': 'Language'}, langs), h('div', {role: 'group', 'aria-label': 'Availability'}, stock), h('button', {class: 'link', type: 'button', onclick: clear}, 'Clear all filters'), taken);
+  const total = h('strong', {role: 'status'}), count = h('p', {class: 'count'}, total, ' ', h('span', {class: 'mut'}, checked())), list = h('div', {id: 'results'}), empty = h('div', {class: 'none'}), instead = h('div', {class: 'instead', role: 'status'}), shopInfo = h('div'), dates = h('div');
+  const more = h('button', {class: 'b', type: 'button', onclick: () => { const n = shown; shown += PAGE; update(); list.querySelectorAll('.bay-info>a')[n]?.focus({preventScroll: true}); }}, 'Show more');
   const links = h('div', {class: 'col'});
 
   const active = () => [
     ...f.stock.map(s => ({k: 'stock', label: STOCK[s], off: () => flip('stock', s)})),
     ...f.lang.map(l => ({k: 'lang', label: l, off: () => flip('lang', l)})),
+    ...(f.group ? [{k: 'group', label: GROUPS[f.group].name, off: () => f.group = ''}] : []),
     ...['type', 'set', 'store'].filter(k => f[k]).map(k => ({k, label: f[k], off: () => f[k] = ''})),
     ...(maxPrice(f) ? [{k: 'max', label: `Up to ${money(maxPrice(f))}`, off: () => f.max = ''}] : [])];
   let on = [];
-  const syncToggle = () => { toggle.textContent = (panel.classList.contains('open') ? 'Hide filters' : 'Filters') + (on.length ? ` (${on.length})` : ''); };
 
   function nothing() {
     const asked = f.q.trim(), without = search(groups, {...f, ...noFilters()}, data.sets).length;
     // the right products, but not the right availability: say which, because taking off one stock filter alone wouldn't help
     const other = f.stock.length ? search(groups, {...f, stock: []}, data.sets) : [], n = other.length;
-    if (n) return put(empty, h('h2', null, 'No products match'), h('p', {class: 'mut'}, `${plural(n, 'product')} would match, but ${other.every(x => x.best.status === 'sold') ? n === 1 ? 'it’s sold out' : 'they’re all sold out' : 'not with the availability you chose'}.`),
-      h('div', null, h('button', {class: 'b', type: 'button', onclick: () => { change(() => f.stock = []); list.querySelector('a')?.focus({preventScroll: true}); }}, n === 1 ? 'Show it' : 'Show them')));
+    if (n) return put(empty, h('h2', null, 'No products match'), h('p', null, `${plural(n, 'product')} would match, but ${other.every(x => x.best.status === 'sold') ? n === 1 ? 'it’s sold out' : 'they’re all sold out' : 'not with the availability you chose'}.`),
+      h('button', {class: 'b ink', type: 'button', onclick: () => { change(() => f.stock = []); list.querySelector('a')?.focus({preventScroll: true}); }}, n === 1 ? 'Show it' : 'Show them'));
     // which filters, taken off one at a time, would bring something back?
     const blocking = on.filter(a => results(groups, {...f, [a.k]: noFilters()[a.k]}, data.sets).found.length);
     const names = list => new Intl.ListFormat('en-AU').format([...new Set(list.map(a => a.label))]);
-    put(empty, h('h2', null, 'No products match'), h('p', {class: 'mut'},
+    put(empty, h('h2', null, 'No products match'), h('p', null,
       !without && asked ? `No shop we check lists “${asked}”. Check the spelling or try fewer words.`
         : blocking.length ? `In the way: ${names(blocking)}. Remove ${blocking.length > 1 ? 'one of them' : 'it'} to see more.`
           : `These filters don’t have a product in common: ${names(on)}.`),
-      on.length > 0 && without > 0 && h('div', null, h('button', {class: 'b', type: 'button', onclick: () => { clear(); q.focus(); }}, 'Clear all filters')));
+      on.length > 0 && without > 0 && h('button', {class: 'b ink', type: 'button', onclick: () => { clear(); q.focus(); }}, 'Clear all filters'));
   }
 
   function update() {
-    const {found, pre} = results(groups, f, data.sets), n = plural(found.length, 'product');
+    const {found, pre} = results(groups, f, data.sets);
     on = active();
-    const p = writeFilters(f), url = landed?.as === p ? landed.path : browseLink(f, data), kind = /^\/(set|type|shop)\//.exec(url)?.[1], about = kind && listHead(kind, f[kind === 'shop' ? 'store' : kind]);
-    title.textContent = f.q.trim() ? `Results for “${f.q.trim()}”` : about ? about.name : 'All products';
+    const p = writeFilters(f), url = landed?.as === p ? landed.path : browseLink(f, data), page = /^\/(set|type|shop)\//.exec(url)?.[1], about = page && listHead(page, f[page === 'shop' ? 'store' : page]);
+    title.textContent = f.q.trim() ? `Results for “${f.q.trim()}”` : about ? about.name : f.group ? GROUPS[f.group].name : 'All products';
     document.title = about ? about.title : (f.q.trim() ? `${f.q.trim()}, ` : '') + 'Browse, PokePrice';
     if (q.value.trim() !== f.q.trim()) q.value = f.q;
     if (max.value.trim() !== f.max.trim()) max.value = f.max;
-    sort.value = f.sort;
-    [...langs, ...panel.querySelectorAll('input,select')].forEach(e => e.sync?.());
-    count.textContent = n;
-    done.textContent = `Show ${n}`;
-    syncToggle();
-    pills.hidden = !on.length;
-    pills.replaceChildren(...on.map((a, i) => h('button', {class: 'chip act', type: 'button', 'aria-label': 'Remove filter ' + a.label, onclick: () => {
+    [...kind.children, ...strip.querySelectorAll('select'), ...langs, ...stock].forEach(e => e.sync());
+    total.textContent = plural(found.length, 'product');
+    // the buttons above already show the kind, the languages and the availability. What's chosen from a menu gets one of its own
+    const own = on.filter(a => ['type', 'set', 'store', 'max'].includes(a.k));
+    taken.hidden = !own.length;
+    put(taken, own.map((a, i) => h('button', {class: 'chip act', type: 'button', 'aria-label': 'Remove filter ' + a.label, onclick: () => {
       change(a.off);
-      (pills.children[Math.min(i, pills.children.length - 1)] || q).focus({preventScroll: true});
+      (taken.children[Math.min(i, taken.children.length - 1)] || q).focus({preventScroll: true});
     }}, a.label, cross())));
-    list.replaceChildren(...found.slice(0, shown).map(({g, best}) => tile(g, best, {from: f.store ? 'At ' + best.store : ''})));
+    put(list, found.length > 0 && shelf(found.slice(0, shown).map(({g, best}) => bay(g, best, {from: f.store ? 'At ' + best.store : ''}))));
     const shop = f.store && shopList(data.stores, groups).find(s => s.name === f.store);
     shopInfo.hidden = !shop;
     put(shopInfo, shop && shopPanel(shop, {checked, when: ago}));
@@ -410,19 +397,13 @@ function browse() {
     const saved = writeFilters({...f, sort: 'shops'}), asked = saved && saved.length <= 500 && {kind: 'search', term: saved, label: [f.q.trim() && `“${f.q.trim()}”`, ...on.filter(a => a.k !== 'stock').map(a => a.label),
       ...(saved.includes('stock=') ? [f.stock.length ? new Intl.ListFormat('en-AU', {type: 'disjunction'}).format(f.stock.map(s => STOCK[s])) : 'Any availability'] : [])].filter(Boolean).join(', ').slice(0, 200)};
     put(links, account.on && asked && h('div', {class: 'panel row sp'}, h('div', {class: 'grow'}, h('h3', null, 'Come back to this search'), h('p', {class: 'mut sm'}, 'Save it to your watchlist to see what matches later.')), watchButton(asked, null, true)), secondHand('Check second-hand listings too.',
-      ['pokemon', f.lang.length === 1 && f.lang[0] !== 'English' && f.lang[0], f.q.trim(), f.set, TYPES[f.type]].filter(Boolean).join(' ')));
+      ['pokemon', f.lang.length === 1 && f.lang[0] !== 'English' && f.lang[0], f.q.trim(), f.set, TYPES[f.type || GROUPS[f.group]?.types[0]]].filter(Boolean).join(' ')));
     if (here() !== url) history.replaceState(history.state, '', url);
     canonical();
   }
   updateBrowse = update;
 
-  put(main,
-    h('div', {class: 'col g20'}, title, h('form', {class: 'srch', role: 'search', onsubmit: e => { e.preventDefault(); q.blur(); }}, lens(), q),
-      h('div', {class: 'row g8 langs', role: 'group', 'aria-label': 'Language'}, langs), oldNotice()),
-    h('div', {class: 'side'},
-      h('div', {class: 'bar-top row sp'}, toggle, h('p', {class: 'count'}, count, ' ', h('span', {class: 'mut'}, checked())), h('label', {class: 'sort'}, h('span', {class: 'mut sm'}, 'Sort'), sort)),
-      panel,
-      h('div', {class: 'res col'}, shopInfo, dates, h('h2', {class: 'hide'}, 'Products'), pills, instead, list, empty, more, links)));
+  put(main, h('div', {class: 'browse'}, title, oldNotice(), shopInfo, dates, kind, strip, pills, h('h2', {class: 'hide'}, 'Products'), count, instead, list, empty, more), links);
   update();
 }
 
@@ -558,14 +539,16 @@ function show(moved) {
     const link = state.link && [...main.querySelectorAll('a')].find(a => a.getAttribute('href') === state.link);
     (link || main.querySelector('h1') || main).focus({preventScroll: true});
   }
-  scrollTo(0, state.y || 0);
+  // On a phone, Browse has its list below all the filters. Someone who came with a search starts at the list.
+  const list = page === 'browse' && f.q && main.querySelector('.count'), below = list ? list.getBoundingClientRect().top + scrollY : 0;
+  scrollTo(0, state.y ?? (below > innerHeight * .9 ? below - 12 : 0));
   const part = page === 'settings' && !state.y && document.getElementById(r.params.get('go')); // one section of the settings
   if (part) { part.scrollIntoView(); part.querySelector('h2')?.focus({preventScroll: true}); }
 }
 function waiting() {
   if (!failed && main.dataset.first === location.pathname) return; // the page Cloudflare sent is already worth reading
   main.replaceChildren(failed ? h('div', {class: 'col'}, h('h1', {class: 'mid', tabindex: -1}, 'Prices didn’t load'), h('p', {class: 'mut', role: 'alert'}, 'Check your connection, then try again.'),
-    h('div', null, h('button', {class: 'b', type: 'button', onclick: () => { failed = false; show(); }}, 'Try again'))) : h('p', {class: 'mut', role: 'status'}, 'Loading prices…'));
+    h('div', null, h('button', {class: 'b', type: 'button', onclick: () => { failed = false; show(); }}, 'Try again'))) : h('div', null, darkShelf()));
 }
 history.scrollRestoration = 'manual';
 const remember = link => drawn && history.replaceState({...history.state, y: Math.round(scrollY), shown, ...(link ? {link} : {})}, '');
@@ -710,7 +693,7 @@ function laterLink(g, pick = full => inStock(full) || full.items[0]) {
 const shared = {main, header, load, go, known, arrive, ask, watchPrompt, closeAsk: () => asking.close(), toast, unwatch, compare, checked, lens, shopLink: laterLink, shopName, checks,
   get data() { return data; }, get groups() { return groups; }, get past() { return past; },
   releases: names => releaseList(data, groups, r => names.includes(r.name)), // `data` is here on every page that asks
-  suggestions: () => search(groups, {...newFilters(), stock: ['in']}, data.sets).filter(x => x.g.image).slice(0, 4).map(({g, best}) => tile(g, best, {level: 'h3'}))};
+  suggestions: () => search(groups, {...newFilters(), stock: ['in']}, data.sets).filter(x => x.g.image).slice(0, 5).map(({g, best}) => bay(g, best))};
 pages.use(shared);
 alerts.use(shared);
 account.start();

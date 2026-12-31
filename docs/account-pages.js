@@ -2,7 +2,7 @@
 import * as account from './account.js';
 import {h, put, svg, tick, cross, letter, money, amount, plural, picture, productLink, status} from './ui.js';
 import {inStock, atShops, meets, shops, weekChange, line, readFilters, results, isOut, STOCK} from './data.js';
-import {dateOf, releaseLink} from './views.js';
+import {dateOf, releaseLink, shelf} from './views.js';
 import {form, field, stop} from './forms.js';
 import {edit, going, menu, recent, says} from './alert-pages.js';
 import {guard} from './guard.js';
@@ -291,7 +291,7 @@ export function dashboard() {
     const q = h('input', {class: 'in', type: 'search', 'aria-label': 'Search products', placeholder: 'Try “elite trainer box”', autocomplete: 'off', enterkeyhint: 'search'});
     put(site.main, head, h('section', {class: 'panel col'}, h('h2', null, 'Find something to watch'), h('p', {class: 'mut'}, 'Tap the bookmark on any product and its price shows up here.'),
       h('form', {class: 'find', role: 'search', 'aria-label': 'Find something to watch', onsubmit: e => { e.preventDefault(); site.go('/browse?' + new URLSearchParams({q: q.value})); }}, h('div', {class: 'srch'}, site.lens(), q), h('button', {class: 'b', type: 'submit'}, 'Search'))),
-    h('section', {class: 'col g20'}, h('h2', null, 'In stock at the most shops'), h('div', {class: 'g4'}, site.suggestions())));
+    h('section', {class: 'col g20'}, h('h2', null, 'In stock at the most shops'), shelf(site.suggestions())));
     return;
   }
   const news5 = recent(), known = list.filter(i => i.change), saved = known.reduce((sum, i) => sum + i.change.now - i.change.was, 0);

@@ -1,4 +1,5 @@
-import {STOCK} from './data.js';
+import {STOCK, groupOf} from './data.js';
+import {drawing} from './art.js';
 
 // ---------- building blocks. Shop titles only ever go in as text, never as HTML ----------
 export function h(tag, props, ...children) {
@@ -31,6 +32,16 @@ export const lens = () => icon({r: 7, cx: 11, cy: 11}, {d: 'm20 20-4-4'});
 export const money = n => '$' + n.toLocaleString('en-AU', {minimumFractionDigits: 2, maximumFractionDigits: 2});
 // a sold-out listing whose last price can't be right has none: see group() in data.js
 export const amount = n => n < Infinity ? money(n) : h('span', {class: 'mut noprice'}, 'No price');
+// A price the way the site draws it: a small $, the dollars, and raised cents that are left out when they're .00. Screen readers get it in full.
+export function splitPrice(n) {
+  const full = money(n), [dollars, cents] = full.slice(1).split('.');
+  return {dollars, cents: cents === '00' ? '' : cents, full};
+}
+export function price(n) {
+  if (!(n < Infinity)) return amount(Infinity);
+  const {dollars, cents, full} = splitPrice(n);
+  return h('span', {class: 'price'}, h('span', {class: 'hide'}, full), h('span', {'aria-hidden': 'true'}, h('i', null, '$'), dollars, cents ? h('sup', null, cents) : null));
+}
 export const plural = (n, w) => `${n.toLocaleString('en-AU')} ${w}${n === 1 ? '' : 's'}`;
 export const day = (d, year) => new Date(d * 864e5).toLocaleDateString('en-AU', {day: 'numeric', month: 'long', timeZone: 'UTC', ...(year ? {year: 'numeric'} : {})});
 export function ago(seconds) {
@@ -41,24 +52,29 @@ export const productLink = g => g.slug ? '/product/' + g.slug : '/product?' + ne
 export const status = s => h('span', {class: 'st s-' + s}, STOCK[s]);
 
 const SHAPE = {'Elite Trainer Box': 'etb', 'Pokémon Center ETB': 'etb', 'Booster Pack': 'pack', 'Sleeved Pack': 'pack', 'Booster Bundle': 'pack', 'Blister': 'pack', 'Tin': 'tin', 'Mini Tin': 'tin'};
-// the box we draw when there's no photo: its shape, and which of the six colours it has. The same set always has the same colour
+// the box in the picture that goes with a shared link: its shape, and which of its six colours it has. The same set always has the same colour
 export const look = g => ({shape: SHAPE[g.type] || 'box', colour: [...(g.set || g.name)].reduce((n, c) => n + c.charCodeAt(0), 0) % 6 + 1});
-export function picture(g, size = '') {
-  const {shape: kind, colour} = look(g), box = h('div', {class: `th ${kind} c${colour} ${size}`});
-  const shape = () => { box.classList.remove('photo'); box.replaceChildren(h('i')); };
+// where a shop's photo is, at about the size it's shown
+function source(image, size) {
   let u;
-  try { u = new URL(g.image); } catch { /* no photo */ }
-  if (!u || !/^https?:$/.test(u.protocol)) { shape(); return box; }
+  try { u = new URL(image); } catch { return null; }
+  if (!/^https?:$/.test(u.protocol)) return null;
   if (u.pathname.includes('/cdn/shop/') || u.hostname === 'cdn.shopify.com') u.searchParams.set('width', {l: '800', s: '200'}[size] || '400');
-  box.classList.add('photo');
+  return u;
+}
+// A product's picture: a shop's own photo, or our drawing when no shop has one or it doesn't load. Put it on the colour of its kind, where style.css
+// makes a photo's white background disappear. One with a dark background fills its place instead.
+export function photo(g, size = '') {
+  const drawn = () => drawing(groupOf(g.type), g.set || g.name), u = source(g.image, size);
+  if (!u) return h('img', {alt: '', src: drawn()});
   const small = size === 'l' && u.searchParams.has('width') && new URL(u); // one column shows the big photo small
   if (small) small.searchParams.set('width', '400');
-  const img = h('img', {alt: '', ...(small ? {srcset: `${small.href} 400w, ${u.href} 800w`, sizes: '(max-width: 1040px) 180px, 480px'} : {}), loading: size === 'l' ? null : 'lazy', decoding: 'async'});
-  img.onerror = shape;
-  img.setAttribute('src', u.href);
-  box.append(img);
-  return box;
+  const instead = e => { if (e.target.className) { e.target.className = ''; e.target.removeAttribute('srcset'); e.target.src = drawn(); } };
+  return h('img', {class: g.dark ? 'photo whole' : 'photo', alt: '', ...(small ? {srcset: `${small.href} 400w, ${u.href} 800w`, sizes: '(max-width: 1040px) 180px, 480px'} : {}), loading: size === 'l' ? null : 'lazy', decoding: 'async', onerror: instead, src: u.href});
 }
+// only a photo, and an empty space without one
+export const face = image => { const u = source(image); return h('span', {class: 'face'}, u && h('img', {alt: '', decoding: 'async', src: u.href})); };
+export const picture = (g, size = '') => h('div', {class: `th type-${groupOf(g.type)} ${size}`.trim()}, photo(g, size));
 
 const ACT = {in: 'Buy', listed: 'Check stock', preorder: 'Pre-order', sold: 'View'};
 export function shopLink(i, long) {

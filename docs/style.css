@@ -5,11 +5,11 @@
   --side:max(16px,3vw,env(safe-area-inset-left),env(safe-area-inset-right));
   color-scheme:dark;--bg:#101122;--block:#1c2047;--hover:#2a3075;--deep:#0b0c19;--rule:#2c3270;--text:#fff;--text-muted:#b4bae0;--accent:#b1bbfd;
   --btn:#fff;--btn-text:#101122;--btn-hover:#e6e9ff;--selected:#b1bbfd;--selected-text:#101122;--text-success:#6fd695;--text-note:#ffb8d6;--check:#ffb27a;--track:#363d80;
-  --field:#fff;--underline:none;--footer:#0b0c19;
+  --field:#fff;--underline:none;--footer:#0b0c19;--tag:#fff;--tag-text:#101122;--tag-hole:#101122;--tag-pre:#b1bbfd;--tag-pre-text:#101122;--strip:#fff;--unlit:linear-gradient(#4c54a0,#2b3070);
   --arrow:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23101122' stroke-width='2.5'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")}
 :root.light{color-scheme:light;--bg:#f5f6ff;--block:#fff;--hover:#dfe4ff;--deep:#e6e9ff;--rule:#c3caf6;--text:#101122;--text-muted:#565b86;--accent:#4450c4;
   --btn:#4450c4;--btn-text:#fff;--btn-hover:#343fa8;--selected:#4450c4;--selected-text:#fff;--text-success:#0e7540;--text-note:#a3195b;--check:#a8430d;--track:#d3d9fb;
-  --underline:inset 0 -3px 0 #4450c4;--footer:#101122}
+  --underline:inset 0 -3px 0 #4450c4;--footer:#101122;--tag:#101122;--tag-text:#fff;--tag-hole:#f5f6ff;--tag-pre:#4450c4;--tag-pre-text:#fff;--strip:#b1bbfd;--unlit:linear-gradient(#e1e5fc,#c6cdf5)}
 *,*::before,*::after{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html:has(dialog[open]){overflow:hidden;padding-right:var(--bar,0)}
@@ -30,13 +30,21 @@ main:focus,h1:focus,h2:focus,dialog:focus{outline:0;box-shadow:none!important}
 .skip{position:absolute;left:-9999px}
 .skip:focus{left:8px;top:8px;z-index:9;background:var(--lilac);color:var(--ink);padding:12px 16px;font-weight:700}
 .hide{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-.w{width:100%;max-width:1360px;margin:0 auto;padding:clamp(24px,3vw,40px) var(--side) 72px;display:flex;flex-direction:column;gap:48px;flex:1}
+/* the page: everything goes down the middle, and anything .wide goes from one edge to the other */
+.w{flex:1;display:grid;grid-template-columns:minmax(var(--side),1fr) minmax(0,calc(1360px - 2*var(--side))) minmax(var(--side),1fr);align-content:start;gap:48px 0;padding:clamp(24px,3vw,40px) 0 72px}
+.w>*{grid-column:2}
+.w>.wide{grid-column:1/-1}
+.w:has(>.wide:first-child){padding-top:0}
 .row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .sp{justify-content:space-between}
 .col{display:flex;flex-direction:column;gap:16px}
 .g8{gap:8px}.g20{gap:20px}.g24{gap:24px}
 .mut{color:var(--text-muted)}.sm{font-size:14px;line-height:1.45}
 .num,.dn,.up{font-variant-numeric:tabular-nums}
+/* a small $, the dollars, and raised cents */
+.price{display:inline-block;font-family:Archivo,"Arial Narrow",sans-serif;font-stretch:66%;font-weight:900;line-height:.82;letter-spacing:-.03em;white-space:nowrap;font-variant-numeric:lining-nums}
+.price i{margin-right:.03em;font-style:normal;font-size:.5em;vertical-align:.62em;letter-spacing:0}
+.price sup{margin-left:.07em;font-size:.42em;vertical-align:.86em;letter-spacing:0;line-height:0}
 .pr{font-stretch:66%;font-weight:900;font-size:30px;line-height:1;letter-spacing:-.02em;white-space:nowrap}
 .pr.big{font-size:clamp(64px,9vw,120px)}
 .noprice{font:600 16px/1.3 Archivo,system-ui,sans-serif;letter-spacing:0}
@@ -52,11 +60,14 @@ main:focus,h1:focus,h2:focus,dialog:focus{outline:0;box-shadow:none!important}
 .b.full{width:100%}
 .b.bare{box-shadow:none;color:var(--text-muted);text-decoration:underline;text-underline-offset:3px}
 .b.danger{color:var(--check)}
+/* on a coloured block, which is the same in both themes */
+.b.ink{background:var(--ink);color:#fff}
+.b.ink:hover{background:#2a3075}
 .b svg,.ico{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round}
 .panel{background:var(--block);padding:24px}
 .in{width:100%;min-height:50px;padding:0 14px;border:0;border-radius:0;background:var(--field);color:var(--ink);box-shadow:var(--underline);font-weight:500;color-scheme:light}
 /* drawn arrow, because Safari's own dropdown style ignores ours */
-select.in{appearance:none;-webkit-appearance:none;padding-right:40px;background:var(--field) var(--arrow) no-repeat right 12px center/18px;text-overflow:ellipsis}
+select.in,.pick{appearance:none;-webkit-appearance:none;padding-right:40px;background:var(--field) var(--arrow) no-repeat right 12px center/18px;text-overflow:ellipsis}
 textarea.in{display:block;padding:12px 14px;resize:vertical}
 .in::placeholder{color:#5a608f;opacity:1}
 /* white fields would disappear on a white panel */
@@ -116,50 +127,115 @@ summary::-webkit-details-marker{display:none}
 @media (scripting:none){.theme{display:none}}
 @media (max-width:760px),(pointer:coarse){.ft li a{min-height:44px}}
 
-/* pictures: the shop's photo, or a drawn shape for that type when there is none */
-.th{--c:#7f8df0;position:relative;display:grid;place-items:center;background:color-mix(in srgb,var(--c) 20%,var(--hover));aspect-ratio:4/3;width:100%;overflow:hidden;flex:none}
-.th{isolation:isolate}
-.th.photo{background:var(--pale)}
-.th img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;padding:6px;mix-blend-mode:multiply}
-.th i{position:relative;display:block;background:var(--c);box-shadow:inset 0 0 0 3px rgba(255,255,255,.28),0 10px 20px rgba(0,0,0,.22)}
-.th i::after{content:"";position:absolute;left:50%;top:46%;width:34%;aspect-ratio:1;transform:translate(-50%,-50%) rotate(45deg);background:rgba(255,255,255,.72)}
-.th.etb i{width:44%;aspect-ratio:1/.92}.th.etb i::before{content:"";position:absolute;inset:0 0 76%;background:rgba(0,0,0,.24)}.th.etb i::after{top:60%}
-.th.box i{width:58%;aspect-ratio:1.7}.th.box i::after{width:20%}
-.th.pack i{width:28%;aspect-ratio:.6;box-shadow:inset 0 9px 0 rgba(255,255,255,.35),inset 0 -9px 0 rgba(255,255,255,.35),0 10px 20px rgba(0,0,0,.22)}
-.th.tin i{width:36%;aspect-ratio:.86}
-.th.s{width:64px;aspect-ratio:1}
-.th.s i{box-shadow:inset 0 0 0 2px rgba(255,255,255,.28)}
-.th.s img{padding:3px}
+/* the six kinds of product. Each has its colour in both themes, always with --ink on top */
+.type-box{--type:var(--lilac)}.type-etb{--type:var(--pale)}.type-bundle{--type:var(--mid-lilac)}.type-pack{--type:var(--violet)}.type-blister{--type:var(--mint)}.type-collection{--type:var(--pink)}
+/* a small picture. Multiply makes a photo's white background disappear into the colour behind it. Our drawings don't need it */
+.photo{mix-blend-mode:multiply}
+.th{position:relative;flex:none;isolation:isolate;overflow:hidden;width:100%;aspect-ratio:4/3;background:var(--type)}
+.th img{position:absolute;inset:0;width:100%;height:100%;padding:6px;object-fit:contain}
+.th.s{width:64px;aspect-ratio:1}.th.s img{padding:3px}
 .th.m{width:112px;aspect-ratio:1}
 .th.l{aspect-ratio:1.15}.th.l img{padding:16px}
-.c2{--c:#e58a6a}.c3{--c:#4fa58f}.c4{--c:#c9a03e}.c5{--c:#b779c9}.c6{--c:#5b9bd0}
 
-/* product tiles */
-.g4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
-.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,170px),1fr));gap:16px}
-.tile{display:flex;flex-direction:column;gap:12px;min-width:0;background:var(--block);padding:14px}
-.tile:hover{background:var(--hover)}
-.nm{display:block;min-height:44px;color:var(--text);text-decoration:none}
-.nm h2,.nm h3,.ttl{font:750 17px/1.25 Archivo,system-ui,sans-serif;letter-spacing:0;overflow-wrap:anywhere}
-.nm:hover h2,.nm:hover h3,.nm:hover .ttl{text-decoration:underline}
-.tiles .nm .sm{display:block}
-.end{margin-top:auto;overflow-wrap:anywhere}
-.end .st{margin-top:6px}
-.tile .b{width:100%;padding:0 8px;font-size:14px}
+/* shelves: bays with no gaps between them, each lit from the top in the colour of its kind. The lights are the one place with shadows */
+.shelf{container-type:inline-size;background:var(--deep)}
+.bays{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+.bay{position:relative;display:flex;flex-direction:column;background:var(--block)}
+.bay:focus-within{z-index:1}
+.bay-light{position:relative;isolation:isolate;overflow:hidden;aspect-ratio:1/1.02;background:var(--type);box-shadow:inset 9px 0 11px -9px #0b0d2cb0,inset -9px 0 11px -9px #0b0d2cb0,inset 0 5px 0 var(--strip)}
+@supports (color:color-mix(in srgb,red,blue)){.bay-light{background:radial-gradient(95% 62% at 50% 0,#fff 0,color-mix(in srgb,var(--type) 66%,#fff) 46%,color-mix(in srgb,var(--type) 88%,#39418f) 100%)}}
+.bay-light::after{content:"";position:absolute;left:12%;right:12%;bottom:1%;height:8%;background:radial-gradient(closest-side,#0b0d2c90,transparent)}
+.bay-light img{position:absolute;z-index:1;left:7%;top:8%;width:86%;height:91%;object-fit:contain;object-position:50% 100%;transform-origin:50% 95%}
+/* a photo with a dark background fills its place, with the bay's edges over it */
+.photo.whole{mix-blend-mode:normal;object-fit:cover}
+:is(.bay-light,.th) .photo.whole{inset:0;width:100%;height:100%;padding:0;object-fit:cover;object-position:50%}
+.bay-light:has(.whole)::after{z-index:1;inset:0;height:auto;background:none;box-shadow:inset 9px 0 11px -9px #0b0d2c,inset -9px 0 11px -9px #0b0d2c,inset 0 5px 0 var(--strip)}
+.shelf-edge{height:15px;background:linear-gradient(#fff,var(--lilac) 38%,#6974ca)}
+.bay-info{flex:1;display:flex;flex-direction:column;gap:3px;padding:0 14px 18px;color:var(--text-muted);font-size:14px;line-height:1.38}
+.bay-info>a{color:var(--text);text-decoration:none}
+.bay-info>a::after{content:"";position:absolute;inset:0} /* the whole bay can be pressed */
+.bay-info :is(h2,h3){display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:5;overflow:hidden;font:750 17px/1.22 Archivo,system-ui,sans-serif;letter-spacing:0;text-wrap:wrap}
+.bay-info>a:hover :is(h2,h3){text-decoration:underline}
+.bay-info>a span{display:block;margin-top:3px;color:var(--text-muted)}
+.bay-info .st{color:var(--text)}
+.bay-info .b{position:relative;z-index:1;width:100%;min-height:44px;margin-top:auto;padding:0 4px;font-size:15px}
+.bay-info>:nth-last-child(2){margin-bottom:9px}
+/* the tag hangs from the edge of the shelf, with a hole punched in it. It comes after the name when it's read out */
+.price-tag{order:-1;position:relative;z-index:1;align-self:flex-start;display:flex;align-items:center;min-height:48px;margin:-10px 0 5px;padding:10px 13px 9px 29px;pointer-events:none;background:radial-gradient(circle at 14px 50%,var(--tag-hole) 0 4px,transparent 4.5px) var(--tag);color:var(--tag-text);clip-path:polygon(10px 0,100% 0,100% 100%,10px 100%,0 calc(100% - 10px),0 10px);transform-origin:14px 0}
+.price-tag .price{font-size:36px}
+.price-tag .noprice{color:inherit}
+.price-tag.pre{background-color:var(--tag-pre);color:var(--tag-pre-text)}
+@media (hover:hover) and (prefers-reduced-motion:no-preference){
+  .bay-light img,.price-tag,.types img{transition:scale .2s,rotate .2s}
+  .bay:hover .bay-light img{scale:1.05}.bay:hover .price-tag{rotate:3deg}.types>:hover img{scale:1.07}
+}
+/* unlit bays fill a short last row: n4 shows when there are four columns. unlit() in views.js marks them */
+.is-unlit{display:none}
+.is-unlit .bay-light{background:var(--unlit);box-shadow:inset 9px 0 11px -9px #0b0d2c70,inset -9px 0 11px -9px #0b0d2c70}
+.is-unlit .bay-light::after{display:none}
+.is-unlit .bay-info{min-height:60px}
+@container (max-width:449.9px){.bays{grid-template-columns:repeat(2,minmax(0,1fr))}.n2{display:flex}}
+@container (min-width:450px) and (max-width:819.9px){.bays{grid-template-columns:repeat(3,minmax(0,1fr))}.n3{display:flex}}
+@container (min-width:820px) and (max-width:1024.9px){.bays{grid-template-columns:repeat(4,minmax(0,1fr))}.n4{display:flex}}
+@container (min-width:1025px) and (max-width:1229.9px){.bays{grid-template-columns:repeat(5,minmax(0,1fr))}.n5{display:flex}}
+@container (min-width:1230px){.bays{grid-template-columns:repeat(6,minmax(0,1fr))}.n6{display:flex}}
 
 /* browse */
-.side{display:grid;grid-template:"filt bar" auto "filt res" 1fr/264px minmax(0,1fr);gap:16px 32px;align-items:start}
-.side>.bar-top{grid-area:bar}.side>.filt{grid-area:filt}.side>.res{grid-area:res}
-.bar-top .in{min-height:44px;width:auto}
-.sort{display:flex;align-items:center;gap:8px;min-width:0}
+.browse>:is(.warn,div:has(>.about)){margin-top:20px}
+.types{display:grid;grid-template-columns:repeat(7,1fr);margin:22px 0 4px}
+.types>*{position:relative;display:flex;flex-direction:column;padding:0;border:0;background:var(--type,#fff);color:var(--ink);font-weight:780;font-size:15px;line-height:1.15;text-align:center;text-decoration:none;cursor:pointer}
+.types>*>:last-child{flex:1;display:grid;place-content:center;min-height:46px;padding:6px 8px}
+.face{display:block;height:132px;padding:14px 10px 10px;background:#fff}
+.face img{display:block;width:100%;height:100%;object-fit:contain}
+.types :is([aria-pressed=true],.on){background:var(--ink);color:#fff}
+.types :is([aria-pressed=true],.on)::after{content:"";position:absolute;inset:0;border:5px solid var(--type,#fff);pointer-events:none}
+.types :focus-visible{position:relative;z-index:1}
+/* each field fills its white block, with its name written over the top of it */
+.strip{display:grid;grid-template-columns:1.9fr repeat(4,1.1fr) .9fr;gap:4px}
+.strip label{position:relative;display:block;background:var(--field);color:var(--ink);line-height:1}
+.strip label>span:first-child{position:absolute;z-index:1;left:14px;top:9px;font-size:13px;font-weight:650;pointer-events:none}
+.strip .in{display:block;min-height:62px;padding-top:23px;padding-bottom:3px;line-height:36px;white-space:nowrap;overflow:hidden}
+.strip :is(select,.pick){background-position:right 12px bottom 12px}
+.space .in:not(.pick){color:#5a608f}
+.pills{display:flex;flex-wrap:wrap;gap:8px 22px;margin:4px 0 22px}
+.pills>div{display:flex;flex-wrap:wrap;gap:4px}
+.pills .link{display:inline-flex;align-items:center}
+.count{margin-bottom:12px;scroll-margin-top:12px}
+/* until the browser takes over, these say the whole time and date. One line, so the page doesn't move when they get shorter */
+@media (scripting:enabled){[data-first] :is(.count,.about .mut){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
+.instead:not(:empty){margin-bottom:12px}
+.instead:empty{position:absolute} /* it has to stay on the page to be read out, but must not leave a gap */
+#results~.b,.shelf+p{margin-top:22px}
+.none{display:flex;flex-direction:column;align-items:flex-start;gap:10px 0;padding:44px 28px;background:var(--pale);color:var(--ink)}
+.none p{max-width:54ch;margin-bottom:8px}
 .only{display:none}
 .note{background:var(--hover);padding:6px 16px;column-gap:20px}
 .note a{display:inline-flex;align-items:center;min-height:44px}
 .note span{padding:6px 0}
 .note.say{padding:14px 16px}
-.instead:empty{position:absolute} /* it has to stay on the page to be read out, but must not leave a gap */
+@media (scripting:none){.space,.dark{display:none}}
+@media (max-width:1000px){
+  .strip{grid-template-columns:repeat(3,1fr)}
+  .strip .wide{grid-column:1/-1}
+  .strip>:last-child{grid-column:span 2}
+}
+@media (max-width:820px){
+  .types{grid-template-columns:repeat(4,1fr)}
+  .types>*{font-size:14px}
+  .face{height:100px;padding:10px 8px 6px}
+  .types>:first-child{grid-column:span 2}
+}
+@media (max-width:559px){
+  .strip{grid-template-columns:repeat(2,1fr)}
+  .strip>:last-child{grid-column:1/-1}
+  .bay-info .b{font-size:14px}
+}
 
 /* home */
+.nm{display:block;min-height:44px;color:var(--text);text-decoration:none}
+.nm h2,.nm h3,.ttl{font:750 17px/1.25 Archivo,system-ui,sans-serif;letter-spacing:0;overflow-wrap:anywhere}
+.nm:hover h2,.nm:hover h3,.nm:hover .ttl{text-decoration:underline}
+.end{margin-top:auto;overflow-wrap:anywhere}
 .hero{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:56px;align-items:center}
 .lead{font-size:18px;max-width:34em}
 .find{display:flex;gap:8px}.find .b{min-height:48px}
@@ -185,7 +261,7 @@ li:first-child>.bar{opacity:1}
 .badge{padding:3px 10px;font-size:13px;font-weight:650;background:var(--hover);color:var(--text-success)}
 .badge.soon{color:var(--accent)}
 .sets{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:16px}
-.sets a{color:var(--text);text-decoration:none}
+.sets a{display:flex;flex-direction:column;gap:12px;padding:14px;background:var(--block);color:var(--text);text-decoration:none}
 .sets a:hover .ttl{text-decoration:underline}
 @media (prefers-reduced-motion:no-preference){.slide.on{transition:opacity .35s}}
 
@@ -250,6 +326,7 @@ details[open]>summary .shut,details:not([open])>summary .opened{display:none}
 .acts{display:flex;justify-content:flex-end;gap:8px}
 .acts .b:not(.ic){width:124px;padding:0 6px}
 .own{display:block;font-size:14px;line-height:1.4;font-weight:400;color:var(--text-muted);overflow-wrap:anywhere}
+.own.warn{color:var(--check)}
 /* the flag beside each listing: 44 px to press, without making its row taller */
 .stk{white-space:nowrap}
 .flag{position:relative;display:inline-grid;place-items:center;width:44px;height:44px;margin:-12px -6px;padding:0;border:0;background:none;color:var(--text-muted);vertical-align:middle;cursor:pointer}
@@ -265,32 +342,54 @@ details[open]>summary .shut,details:not([open])>summary .opened{display:none}
 .shops a{text-decoration-color:var(--accent)}
 .shops a::after{content:"";position:absolute;inset:0}
 .about{padding:16px 20px}
+.about>.col{flex:1 1 240px}
 /* the release calendar */
 .plain{display:inline-block;padding:8px 0;margin:-8px 0;color:inherit;text-decoration-color:var(--accent)}
 .panel>details{margin-top:-8px}.panel>details .shops{margin-top:8px}
 
-/* compare: a dialog on wide screens, a sheet from the bottom on phones */
+/* shops in a list: the shop and its name for the product, the price, then the buttons */
+h3.part{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:12px 0;border-bottom:2px solid var(--rule);font-size:15px;font-weight:600;color:var(--text-muted)}
+h3.part .st{font-size:17px;color:var(--text)}
+.shop-list li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px 14px;align-items:center;padding:9px 0;border-bottom:2px solid var(--rule);line-height:1.25}
+.shop-list h4{margin:0;font-size:16px;line-height:1.25;font-weight:750;overflow-wrap:anywhere}
+.shop-list .price{font-size:38px}
+.shop-list .acts{position:relative;z-index:1;gap:4px}
+.shop-list .acts .b{min-height:44px;background:var(--lilac);color:var(--ink);box-shadow:none}
+.shop-list .acts .b:hover{background:var(--text);color:var(--bg)}
+.shop-list .acts .b:not(.ic){width:auto;min-width:74px;padding:0 12px;font-size:16px}
+.shop-list .acts .ic{width:44px;background:var(--block);color:var(--text)}
+.shop-list .acts .ic:hover{background:var(--hover);color:var(--text)}
+.shop-list .acts .ic[aria-pressed=true]{background:var(--text);color:var(--bg)}
+.shop-list .own .flag{margin:-14px -8px}
+@media (max-width:560px){
+  .shop-list li{grid-template-columns:minmax(0,1fr) auto;row-gap:12px}
+  .shop-list li>:first-child{grid-column:1/-1}
+  .shop-list .acts .b:not(.ic){min-width:96px}
+}
+
+/* small windows, and Compare, which fills a phone's screen */
 dialog{width:min(620px,calc(100vw - 32px));max-height:min(86vh,860px);padding:0;border:0;background:var(--block);color:var(--text)}
 dialog[open]{display:flex;flex-direction:column}
-dialog::backdrop{background:rgba(8,9,22,.72)}
-.cmp-head{display:flex;align-items:center;gap:12px;padding:20px 24px 16px;border-bottom:2px solid var(--rule);flex:none}
-.cmp-head .nm{flex:1;min-width:0;display:flex;align-items:center;gap:12px}
-.cmp-head .nm>div:last-child{flex:1;min-width:0}
-.cmp-head h2{font-size:26px}
+dialog::backdrop{background:#0b0c19cc}
+#compare{width:min(680px,calc(100vw - 32px));max-width:none;max-height:min(860px,calc(100vh - 32px));max-height:min(860px,calc(100dvh - 32px));background:var(--bg)}
+.cmp-head{position:relative;isolation:isolate;flex:none;display:flex;align-items:center;gap:16px;min-height:112px;padding:14px 64px 14px 18px;background:var(--type);color:var(--ink)}
+.cmp-head img{flex:none;width:84px;height:84px;object-fit:contain}
+.cmp-head .whole{object-fit:cover}
+.cmp-head h2{font-size:30px}
+.cmp-head h2 a{display:inline-block;padding:4px 0;text-decoration:none}
+.cmp-head h2 a:hover{text-decoration:underline}
+.cmp-head .corner{top:0;width:48px;height:48px}
 /* flex must start from "auto". From 0, iPhones size the window without the list and no shops show. */
-.cmp-list{position:relative;scroll-padding:56px 0 12px;overflow-y:auto;padding:0 24px;flex:0 1 auto;min-height:96px;overscroll-behavior:contain}
-.cmp-list li{display:flex;align-items:center;gap:14px;padding:12px 0;border-top:2px solid var(--rule)}
-.cmp-list li:first-child{border-top:0}
-.cmp-list li>div:first-child{flex:1;min-width:0}
-.cmp-list .rt{text-align:right}
-.cmp-list .part{position:sticky;top:0;z-index:1;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px;margin:0 -24px;padding:10px 24px;background:var(--hover);font-weight:600}
-.cmp-list h4{margin:0;font-size:16px;line-height:1.3;font-weight:650;overflow-wrap:anywhere}
-.cmp-foot{display:flex;flex-direction:column;gap:12px;padding:14px 24px 20px;border-top:2px solid var(--rule);flex:none}
+.cmp-list{position:relative;flex:1 1 auto;min-height:96px;overflow-y:auto;overscroll-behavior:contain;scroll-padding:56px 0 12px;padding:0 18px}
+.cmp-list>:not(section){padding:18px 0}
+.cmp-list .part{position:sticky;top:0;z-index:2;background:var(--bg)}
+.cmp-list section:last-child li:last-child{border-bottom:0}
+.cmp-foot{flex:none;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 20px;padding:14px 18px;background:var(--block)}
 
 /* watch buttons and messages */
-.tile{position:relative}
-.corner{position:absolute;top:0;right:0;z-index:2;width:46px;height:46px;padding:0;display:grid;place-items:center;border:0;background:var(--ink);color:#fff;cursor:pointer}
+.corner{position:absolute;top:5px;right:0;z-index:2;width:46px;height:46px;padding:0;display:grid;place-items:center;border:0;background:var(--ink);color:#fff;cursor:pointer}
 .corner:hover{background:#2a3075}
+.corner svg{stroke-width:2.2}
 .corner[aria-pressed=true]{background:#fff;color:var(--ink)}
 .w8[aria-pressed=true] svg{fill:currentColor}
 .b.w8[aria-pressed=true]{background:var(--selected);color:var(--selected-text);box-shadow:none}
@@ -304,6 +403,7 @@ dialog::backdrop{background:rgba(8,9,22,.72)}
 #ask{width:min(460px,calc(100vw - 32px))}
 #ask>div:not(#toast){padding:24px;overflow-y:auto}
 .grow{flex:1;min-width:0}
+.panel.row>.grow{flex-basis:240px}
 .grow h3,.why h3{font-size:16px;line-height:1.35;font-weight:650;overflow-wrap:anywhere}
 
 /* log in, create account, reset */
@@ -405,7 +505,6 @@ dialog::backdrop{background:rgba(8,9,22,.72)}
 @media (max-width:1040px){
   .hd:has([data-who]:not([hidden])) .srch{display:none} /* no room beside the account links */
   .auth{grid-template-columns:minmax(0,480px)}
-  .g4{grid-template-columns:repeat(2,minmax(0,1fr))}
   .sets{grid-template-columns:repeat(3,minmax(0,1fr))}
   .hero{grid-template:none/minmax(0,1fr);gap:32px}
   /* a product in one column: a small photo beside the name and price, then everything else below in the order it's written */
@@ -447,7 +546,7 @@ dialog::backdrop{background:rgba(8,9,22,.72)}
 @media (max-width:760px){
   .item h1{font-size:26px}
   .item .two{grid-template-columns:minmax(0,1.7fr) minmax(0,1fr)} /* shop names are longer than Watch */
-  .w{padding-bottom:48px;gap:40px}
+  .w{padding-bottom:48px;row-gap:40px}
   /* the menu is a row of its own under the logo. The dashboard is on the homepage and at the foot of the page */
   .hd>div{flex-wrap:wrap;gap:0 8px;padding-top:8px}
   .hd .bell{margin:0}
@@ -479,17 +578,9 @@ dialog::backdrop{background:rgba(8,9,22,.72)}
   .set{grid-template-columns:minmax(0,1fr)}
   .sn{flex-direction:row;overflow-x:auto;margin:0 -16px;padding:0 16px;scrollbar-width:none}
   .panel{padding:18px 16px}
-  .g4,.tiles,.sets{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .sets{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.sets a{padding:10px}
   .th.m{width:88px}
-  .tile{padding:10px}
-  .langs .chip{padding:0 13px}
-  .tiles{gap:16px}
-  .side{display:flex;flex-direction:column;align-items:stretch;gap:16px}
-  .filt:not(.open){display:none}
-  .filt{background:var(--block);padding:18px 16px}
   .only{display:inline-flex}
-  .bar-top .count{order:3;width:100%}
-  .sort span{display:none}
   .news{grid-template-columns:minmax(0,1fr)}
   .pr.big{font-size:52px}
   .chg{text-align:left}
@@ -505,26 +596,28 @@ dialog::backdrop{background:rgba(8,9,22,.72)}
   .tb tbody:not(:last-child) tr:last-child{border-bottom:0}
   .tb tbody th,.tb tbody td{display:block;padding:0;border:0}
   /* the price sits above the two buttons, which leaves more room for the shop's name for it */
-  .tb tbody tr:not(.part) th,.cmp-list li>div:first-child{grid-area:who}
-  .cost,.cmp-list .rt{grid-area:cost}
+  .tb tbody tr:not(.part) th{grid-area:who}
+  .cost{grid-area:cost}
   .stk{grid-area:stk}
-  .go,.cmp-list .acts{grid-area:acts}
+  .go{grid-area:acts}
   dialog{width:100%;max-width:none;max-height:88vh;max-height:88dvh;margin:auto 0 0}
-  .cmp-head{padding:16px}.cmp-list{padding:0 16px}.cmp-list .part{margin:0 -16px;padding:10px 16px}
-  .cmp-foot{padding:12px 16px calc(16px + env(safe-area-inset-bottom))}
-  .cmp-list li{display:grid;grid-template:"who cost" auto "who acts" 1fr/minmax(0,1fr) auto;gap:6px 12px}
+}
+@media (max-width:560px){
+  #compare{width:100%;height:100vh;height:100dvh;max-height:none;margin:0}
+  .cmp-head{padding-top:calc(14px + env(safe-area-inset-top))}
+  .cmp-foot{padding-bottom:calc(14px + env(safe-area-inset-bottom))}
+  .cmp-foot .b{flex:1 0 100%}
 }
 /* very narrow phones: price and buttons go under the shop's name */
 @media (max-width:374px){
   .tb tbody tr{grid-template:"who who" "stk stk" "cost acts"/minmax(0,1fr) auto;align-items:center;gap:8px}
-  .cmp-list li{grid-template:"who who" "cost acts"/minmax(0,1fr) auto;gap:8px}
-  .tb tbody .cost,.cmp-list .rt{text-align:left}
+  .tb tbody .cost{text-align:left}
   .acts .b:not(.ic){width:96px}
 }
 /* a phone on its side: leave the room for the shops */
 @media (max-height:500px){
   dialog{max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px)}
-  .cmp-head{padding-block:8px}
-  .cmp-foot{flex-direction:row;align-items:center;justify-content:space-between;padding-block:8px}
-  .cmp-foot .b{width:auto}
+  #compare{max-height:none}
+  .cmp-head{min-height:0;padding-block:6px}.cmp-head img{width:52px;height:52px}
+  .cmp-foot{padding-block:6px}.cmp-foot .b{flex:none}
 }

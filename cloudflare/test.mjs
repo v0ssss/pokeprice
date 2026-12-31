@@ -3,7 +3,7 @@ import test from 'node:test';
 import {deepEqual, equal, match, doesNotMatch, ok} from 'node:assert/strict';
 import {crc32, gunzipSync, inflateSync} from 'node:zlib';
 import {addresses, split, websites} from '../split.mjs';
-import {group, fromIndex, fromFile, search, results, firstLook, newFilters, browseLink, pageFilters, readFilters, slug, PLURAL, TYPES, typeOf, typical, today, stretches, shopList, releaseList, releaseOf, WRONG} from '../docs/data.js';
+import {group, fromIndex, fromFile, search, results, firstLook, newFilters, browseLink, pageFilters, readFilters, slug, PLURAL, TYPES, GROUPS, ACCESSORIES, groupOf, faces, typeOf, typical, today, stretches, shopList, releaseList, releaseOf, WRONG} from '../docs/data.js';
 
 const NOW = Math.floor(Date.now() / 1000);
 let n = 0;
@@ -170,7 +170,7 @@ test('every type and set has an address that leads back to it', () => {
 Object.assign(process.env, {SUPABASE_URL: 'https://abcdefgh.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test'}); // made up. Nothing here goes further than a stand-in for fetch()
 await import('./build.mjs');
 const {default: worker} = await import('./worker.mjs');
-const {readFileSync} = await import('node:fs'), {pictureWords, pictureLink} = await import('../docs/views.js'), {picture} = await import('../docs/ui.js'), {draw} = await import('./picture.mjs'), {FONTS, PAIRS, OWN, COLOURS} = structuredClone(await import('./letters.mjs').then(m => ({...m})));
+const {readFileSync} = await import('node:fs'), {pictureWords, pictureLink, shelf, darkShelf} = await import('../docs/views.js'), {h, splitPrice, price, photo} = await import('../docs/ui.js'), {drawing, pattern} = await import('../docs/art.js'), {html} = await import('./html.mjs'), {draw} = await import('./picture.mjs'), {FONTS, PAIRS, OWN, COLOURS} = structuredClone(await import('./letters.mjs').then(m => ({...m})));
 const shell = readFileSync(new URL('../.site/index.html', import.meta.url), 'utf8'), real = globalThis.fetch;
 const NASTY = '<img src=x onerror=alert(1)></script><script>alert(2)</script>"\'&';
 const five = ['A', 'B', 'C', 'D', 'E'].map((s, n) => listing({store: 'Shop ' + s, price: 300 + n, title: s === 'B' ? NASTY : undefined, ...(s === 'E' ? {status: 'sold', price: null} : {})}));
@@ -371,6 +371,90 @@ test('every answer carries the security headers, and pages stay as they were mad
   match(readFileSync(new URL('../.site/robots.txt', import.meta.url), 'utf8'), /Sitemap: https:\/\/pokeprice\.org\/sitemap\.xml/);
 });
 
+// ---------- the look ----------
+test('a price is split into dollars and cents, and screen readers get all of it', () => {
+  const cut = n => { const {dollars, cents, full} = splitPrice(n); return [dollars, cents, full]; };
+  deepEqual([190, 259.95, 1339, 9789.1, .5].map(cut), [['190', '', '$190.00'], ['259', '95', '$259.95'], ['1,339', '', '$1,339.00'], ['9,789', '10', '$9,789.10'], ['0', '50', '$0.50']]);
+  equal(html(price(259.95)), '<span class="price"><span class="hide">$259.95</span><span aria-hidden="true"><i>$</i>259<sup>95</sup></span></span>');
+  doesNotMatch(html(price(190)), /<sup>/);
+  match(html(price(Infinity)), /No price/);
+});
+test('every type is one of the six kinds, and choosing a kind finds all of its types', () => {
+  deepEqual(Object.values(GROUPS).flatMap(g => g.types).sort(), Object.keys(TYPES).sort());
+  equal(groupOf('Something new'), 'collection');
+  const groups = group(world(Object.keys(TYPES).map(type => listing({type, key: type, name: type, kind: type === ACCESSORIES ? 'accessory' : 'sealed'})))), find = f => search(groups, {...newFilters(), ...f}).map(x => x.g.type).sort();
+  for (const [k, {types}] of Object.entries(GROUPS)) deepEqual(find({group: k}), types.filter(t => t !== ACCESSORIES).sort(), k);
+  deepEqual(find({type: ACCESSORIES}), [ACCESSORIES], 'accessories only show when they’re asked for');
+  deepEqual(['group=etb', 'group=x', 'group=constructor', 'group=etb&type=Tin'].map(q => readFilters(new URLSearchParams(q)).group), ['etb', '', '', ''], 'a type says more than its kind');
+  equal(browseLink({...newFilters(), group: 'etb'}, {}), '/browse?group=etb');
+});
+test('a product’s photo is a clean one if any shop has one, a dark one fills its place, and our drawing is only for a product without a photo', () => {
+  const from = (stores, more) => [...group(world(stores.map((store, n) => listing({store, price: 100 + n, image: `https://x.example/${slug(store)}.jpg`, ...more})))).values()][0], shop = (...stores) => /example\/(.*)\.jpg/.exec(from(stores).image)?.[1];
+  equal(shop('Heaps Good Cards', 'Savvy Trainer', 'Shop A', 'Shop B'), 'shop-a');
+  equal(shop('Heaps Good Cards', 'Savvy Trainer'), 'savvy-trainer', 'a busy background is better than a dark one');
+  equal(shop('Heaps Good Cards'), 'heaps-good-cards', 'and a dark one is better than a drawing');
+  const one = store => from([store]), files = run([listing({store: 'Heaps Good Cards'})]), [light] = fromIndex(JSON.parse(gunzipSync(files.get('search.json.gz')))).values();
+  deepEqual([one('Heaps Good Cards').dark, one('Savvy Trainer').dark, one('Shop A').dark, light.dark, json(files, 'product/delta-reign-booster-box-english.json').dark, json(files, 'set/delta-reign.json').products[0].dark], [true, undefined, undefined, true, true, true]);
+  match(html(photo(one('Heaps Good Cards'))), /^<img class="photo whole" /);
+  equal(faces(group(world([listing({store: 'Heaps Good Cards'})]))).box, undefined, 'the buttons are white, so they need a clean one');
+  const g = {type: 'Booster Box', set: 'Delta Reign'};
+  for (const image of [undefined, '', 'nowhere', 'javascript:alert(1)', 'data:image/png;base64,AA']) equal(html(photo({...g, image})), `<img alt="" src="${drawing('box', 'Delta Reign')}">`);
+  match(html(photo({...g, image: 'https://cdn.shopify.com/a.jpg?v=1'}, 's')), /^<img class="photo" alt="" [^>]*src="https:\/\/cdn\.shopify\.com\/a\.jpg\?v=1&#38;width=200">$/);
+});
+test('the button for each kind has a real product on it, the same one before and after the browser takes over', async () => {
+  const thing = (type, set, many, more) => [...'ABCDE'].slice(0, many).map(s => listing({store: 'Shop ' + s, type, set, key: `English|${type}|${set}`, name: `${set} ${type}`, image: `https://x.example/${slug(set + ' ' + type)}.jpg`, ...more}));
+  const items = [thing('Booster Box', 'Delta Reign', 5), thing('Booster Box', 'Flowing Fists', 4), thing('Elite Trainer Box', 'Delta Reign', 4), thing('Elite Trainer Box', 'Flowing Fists', 2), thing('Tin', 'Chaos Rising', 3), thing('Booster Pack', 'Perfect Order', 5, {status: 'sold'}), thing('Blister', 'Pitch Black', 5, {image: ''}), thing(ACCESSORIES, '151', 5, {kind: 'accessory'})].flat();
+  const made = run(items), shows = Object.fromEntries(Object.entries(faces(group(world(items)))).map(([k, image]) => [k || 'everything', image?.slice(18, -4)]));
+  deepEqual(shows, {box: 'delta-reign-booster-box', etb: 'flowing-fists-elite-trainer-box', bundle: undefined, pack: undefined, blister: undefined, collection: undefined, everything: 'chaos-rising-tin'}, 'each from another set, and nothing that’s sold out everywhere');
+  const plain = JSON.parse(JSON.stringify(faces(group(world(items)))));
+  deepEqual(faces(fromIndex(JSON.parse(gunzipSync(made.get('search.json.gz'))))), faces(group(world(items))));
+  for (const path of ['browse', 'set/delta-reign', 'type/tins', 'shop/shop-a']) deepEqual(json(made, path + '.json').faces, plain, path);
+  const was = files.get('browse.json');
+  files.set('browse.json', made.get('browse.json')); files.set('type/tins.json', made.get('type/tins.json'));
+  try {
+    const all = await open('/browse'), tins = await open('/type/tins'), kinds = p => /<div class="types"[^]*?<\/div>/.exec(p.main)[0];
+    ok(kinds(all).includes('<a class="on" href="/browse"><span class="face"><img alt="" decoding="async" src="https://x.example/chaos-rising-tin.jpg"></span><span>Everything</span></a>'));
+    ok(kinds(all).includes('<a class="type-etb" href="/type/elite-trainer-boxes"><span class="face"><img alt="" decoding="async" src="https://x.example/flowing-fists-elite-trainer-box.jpg"></span><span>Elite Trainer Box</span></a>'));
+    ok(kinds(all).includes('<a class="type-pack" href="/type/booster-packs"><span class="face"></span><span>Booster Pack</span></a>'), 'no photo, so no picture, and never a drawing');
+    equal(kinds(all).match(/<a /g).length, 7);
+    match(kinds(tins), /<a class="type-collection on" href="\/type\/collection-boxes">/);
+    equal(kinds(tins).match(/ on"|"on"/g).length, 1);
+    files.set('browse.json', JSON.stringify({...json(files, 'browse.json'), faces: undefined}));
+    match(kinds(await open('/browse')), /<span class="face"><\/span><span>Everything/); // price files from before there were photos in them
+  } finally { files.set('browse.json', was); files.delete('type/tins.json'); }
+});
+test('the last row of a shelf is always full, however many fit across', () => {
+  const unlit = (page, across) => (page.match(/class="bay is-unlit [^"]*"/g) || []).filter(c => c.slice(7, -1).split(' ').includes('n' + across)).length;
+  for (const across of [2, 3, 4, 5, 6]) {
+    for (let n = 1; n <= 13; n++) { const page = html(shelf(Array.from({length: n}, () => h('article', {class: 'bay'})))), extra = unlit(page, across); deepEqual([(n + extra) % across, extra < across], [0, true], `${n} products, ${across} across`); equal(page.match(/<article/g).length, n); }
+    equal(unlit(html(darkShelf()), across), 2 * across, 'two rows while the prices load');
+  }
+  for (const bay of html([darkShelf(), shelf([h('article')])]).match(/<div class="bay is-unlit[^>]*>/g)) match(bay, /aria-hidden="true"/);
+});
+test('a page keeps the place of its filters, without anything that needs a script', async () => {
+  for (const [path, ...chosen] of [['/browse'], ['/set/delta-reign', 'Delta Reign'], ['/type/booster-boxes', 'Booster Box'], ['/shop/shop-a', 'Shop A']]) {
+    const {main} = await open(path), place = /<div class="space" aria-hidden="true">([^]*?)<h2/.exec(main)[1];
+    for (const words of ['Search', 'Product type', 'Highest price', 'Most shops first', 'All languages', 'Japanese', 'Pre-order', 'Clear all filters', ...chosen]) ok(place.includes(`>${words}<`), `${path} ${words}`);
+    equal(place.match(/aria-pressed="true"/g).length, 3, 'every language, in stock and check with shop');
+    doesNotMatch(main, /<(button|input|select|a [^>]*href="#)/);
+  }
+});
+test('our drawings are small, safe to put in a page, and the same for every set we have no look for', () => {
+  for (const set of ['Delta Reign', '30th Celebration', 'Something new', '', undefined, 'constructor', '__proto__', NASTY]) for (const src of [pattern(set), ...Object.keys(GROUPS).map(k => drawing(k, set)), drawing('box', set, 36)]) {
+    match(src, /^data:image\/svg\+xml,%3Csvg /);
+    doesNotMatch(src, /["<>&#]|NaN|undefined|script/, String(set));
+    ok(src.length < 12e3, `${set} ${src.length}`);
+  }
+  equal(new Set(['Something new', '', undefined, 'constructor', NASTY].map(set => drawing('etb', set))).size, 1);
+  equal(pattern('Valentine\'s Box'), pattern('Valentine’s Box'));
+  equal(new Set(['Valentine’s Box', 'Delta Reign', 'x'].map(pattern)).size, 3);
+});
+test('the three newest sets are at the foot of every page', () => {
+  const links = [.../Newest sets<\/h2><ul>(.*?)<\/ul>/.exec(shell)[1].matchAll(/<li><a href="\/set\/([^"]+)">([^<]+)<\/a><\/li>/g)], known = readFileSync(new URL('../catalog.py', import.meta.url), 'utf8').split('SETS = {')[1];
+  equal(links.length, 3);
+  for (const [, address, name] of links) { equal(address, slug(name)); ok(known.includes(`"${name}": "`)); }
+});
+
 // ---------- the pictures shown with shared links ----------
 // What's in a PNG, checking every part's sum on the way: the dots without the byte that starts each row, and the colours they stand for.
 function look(png) {
@@ -421,14 +505,13 @@ test('a product’s picture says its name, price, shop and date, and has our add
   deepEqual(look(Buffer.from(draw({...SHOWN, name: 'Something else', price: 'Sold out', small: ''}))).dots.length, 630);
   deepEqual(says(look(Buffer.from(draw(SHOWN))).dots), [SHOWN.name, SHOWN.price, SHOWN.where, SHOWN.more, SHOWN.small], 'nothing is left over from the picture before');
 });
-test('the box is the one the site draws for that product, in the same colour', () => {
+test('the box has the shape for its type, and one of six colours', () => {
   const boxes = ['box', 'etb', 'pack', 'tin'].map(shape => look(Buffer.from(draw({...SHOWN, shape}))).dots.slice(292, 528).map(row => row.subarray(836, 1136).toString('latin1')).join());
   equal(new Set(boxes).size, 4);
   const colours = new Set();
   for (const [type, shape] of [['Booster Box', 'box'], ['Elite Trainer Box', 'etb'], ['Booster Pack', 'pack'], ['Tin', 'tin'], ['Something new', 'box']]) for (let n = 0; n < 6; n++) {
     const g = {name: `Set ${n} ${type}`, type, set: `Set ${n}`, lang: 'English', total: 1, items: [listing()]}, words = pictureWords(g, NOW);
     equal(words.shape, shape);
-    match(String(picture(g)), new RegExp(`^<div class="th ${shape} c${words.colour}\\b`));
     colours.add(words.colour);
   }
   deepEqual([...colours].sort(), [1, 2, 3, 4, 5, 6]);

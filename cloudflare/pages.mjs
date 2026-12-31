@@ -3,14 +3,15 @@
 // `shell` is docs/index.html as build.mjs published it. `read` gives one of the small files split.mjs made, as text, or null if there's no such file.
 import {html, esc} from './html.mjs'; // must come first: the site's display code needs it
 import {h, money, plural, productLink} from '../docs/ui.js';
-import {fromFile, typeOf, isOut} from '../docs/data.js';
-import {productView, productHead, listHead, pictureWords, pictureLink, pictureAlt, tile, compareWords, preNote, shopsView, shopPanel, SHOPS, releasesView, comingPanel, RELEASES} from '../docs/views.js';
+import {fromFile, typeOf, isOut, slug, newFilters, groupOf, GROUPS, PLURAL} from '../docs/data.js';
+import {productView, productHead, listHead, pictureWords, pictureLink, pictureAlt, bay, shelf, darkShelf, kinds, filterSpace, compareWords, preNote, shopsView, shopPanel, SHOPS, releasesView, comingPanel, RELEASES} from '../docs/views.js';
 
 const SITE = 'https://pokeprice.org', MANY = 5; // the same as in split.mjs: search engines are asked to list a product once this many shops sell it
 // the pages docs/app.js draws by itself. Search engines are asked to leave out the ones about someone's account
 export const APP = {privacy: 'Privacy policy', terms: 'Terms of use'};
 export const PRIVATE = {login: 'Log in', register: 'Create account', reset: 'Reset your password', 'new-password': 'Choose a new password', confirm: 'Confirm your email', unsubscribe: 'Unsubscribe',
   dashboard: 'Dashboard', watchlist: 'Watchlist', alerts: 'Alerts and emails', settings: 'Settings', product: 'Product'};
+const WAITS = ['dashboard', 'watchlist', 'alerts', 'product']; // these need the prices as well
 
 const swap = (page, name, text) => { // the parts between <!-- name --> and <!-- /name --> in docs/index.html
   const from = page.indexOf(`<!-- ${name} -->`), to = page.indexOf(`<!-- /${name} -->`);
@@ -36,7 +37,9 @@ const checked = usual => (before = '', seconds = usual) => h('time', {datetime: 
 money(1); plural(1, 'shop'); checked(0)();
 
 const build = (shell, about, parts, data = '') => swap(swap(shell, 'head', head(about)), 'main', `<main class="w" id="main" tabindex="-1" data-first="${esc(about.path)}">${html(parts)}</main>${data}`);
-const loading = () => h('p', {class: 'mut', role: 'status'}, 'Loading prices…');
+const loading = () => h('div', null, darkShelf());
+// The top of Browse, laid out like the finished page. The buttons for each kind are links here, to the page about its main type.
+const top = (title, f, faces, ...more) => [h('h1', {tabindex: -1}, title), ...more, kinds(faces, (k, ...inside) => h('a', {class: [k && 'type-' + k, k === (f.type ? groupOf(f.type) : '') && 'on'].filter(Boolean).join(' '), href: k ? '/type/' + slug(PLURAL[GROUPS[k].types[0]]) : '/browse'}, inside)), filterSpace(f), h('h2', {class: 'hide'}, 'Products')];
 const missing = (heading, text) => [h('div', {class: 'col'}, h('h1', {class: 'mid', tabindex: -1}, heading), h('p', {class: 'mut'}, text), h('div', null, h('a', {class: 'b', href: '/browse'}, 'Browse all products')))];
 
 // Gives {status, page} or {to: another address}.
@@ -59,13 +62,12 @@ export async function answer(path, search, {shell, read}) {
   if (['set', 'type', 'shop'].includes(first) && name) {
     const text = tidy && await read(`${first}/${name}.json`);
     if (!text) return nothing();
-    const {name: about, checked: at, count, pre, products, shop, release} = JSON.parse(text), info = listHead(first, first === 'type' ? typeOf[name] : about);
-    // laid out like the finished page, so the products don't jump when the search and filters arrive
-    return {status: 200, page: build(shell, {...info, path, index: first !== 'shop'}, [h('h1', {class: 'mid', tabindex: -1}, info.name), h('div', {class: 'side'},
-      h('div', {class: 'bar-top'}, h('p', {class: 'count'}, h('strong', null, plural(count, 'product')), ' ', h('span', {class: 'mut'}, checked(at)()))),
-      h('div', {class: 'filt'}, h('a', {class: 'see', href: '/browse'}, 'All products')),
-      h('div', {class: 'res col'}, shop && shopPanel(shop, {checked: checked(at), when: clock}), release && !isOut(release) && comingPanel(release), preNote(pre, count), h('div', {class: 'tiles'}, products.map(g => tile(g, {...g.best, price: g.best.price ?? Infinity}, {from: first === 'shop' ? 'At ' + g.best.store : '', button: h('a', {class: 'b', href: productLink(g)}, compareWords(g))}))),
-        count > products.length && h('p', {class: 'mut'}, `These are the first ${products.length}.`)))])};
+    const {name: about, checked: at, count, pre, products, shop, release, faces} = JSON.parse(text), info = listHead(first, first === 'type' ? typeOf[name] : about);
+    const f = {...newFilters(), [first === 'shop' ? 'store' : first]: first === 'type' ? typeOf[name] : about}, panel = shop ? shopPanel(shop, {checked: checked(at), when: clock}) : release && !isOut(release) && comingPanel(release);
+    return {status: 200, page: build(shell, {...info, path, index: first !== 'shop'}, h('div', {class: 'browse'}, top(info.name, f, faces, panel && h('div', null, panel)),
+      h('p', {class: 'count'}, h('strong', null, plural(count, 'product')), ' ', h('span', {class: 'mut'}, checked(at)())), pre > 0 && h('div', {class: 'instead'}, preNote(pre, count)),
+      shelf(products.map(g => bay(g, {...g.best, price: g.best.price ?? Infinity}, {from: first === 'shop' ? 'At ' + g.best.store : '', button: h('a', {class: 'b q', href: productLink(g)}, compareWords(g))}))),
+      count > products.length && h('p', {class: 'mut'}, `These are the first ${products.length}.`)))};
   }
 
   if (first === 'shops' && !name) { // app.js makes this list for itself while there's no file, before the first check with a new split.mjs
@@ -79,15 +81,15 @@ export async function answer(path, search, {shell, read}) {
   }
 
   if (first === 'browse' && !name) {
-    const text = await read('browse.json'), {types = [], sets = [], checked: at} = text ? JSON.parse(text) : {};
+    const text = await read('browse.json'), {types = [], sets = [], checked: at, faces} = text ? JSON.parse(text) : {};
     const links = (title, list) => list.length > 0 && h('section', {class: 'col'}, h('h2', null, title), h('div', {class: 'row g8'}, list.map(([label, href, n]) => h('a', {class: 'chip', href}, `${label} (${n})`))));
     // The list needs the search index, so app.js draws it. Without JavaScript, these links lead to every set and type.
-    return {status: 200, page: build(shell, {title: 'Browse Pokémon TCG prices in Australia | PokePrice', path: '/browse', index: !search}, [loading(), h('noscript', null,
-      h('div', {class: 'col g24'}, h('h1', {class: 'mid', tabindex: -1}, 'All products'), at && h('p', {class: 'mut'}, checked(at)('Prices ')), links('Product types', types), links('Sets', sets)))])};
+    return {status: 200, page: build(shell, {title: 'Browse Pokémon TCG prices in Australia | PokePrice', path: '/browse', index: !search}, h('div', {class: 'browse'}, top('All products', newFilters(), faces),
+      h('noscript', null, h('div', {class: 'col g24'}, at && h('p', {class: 'mut'}, checked(at)('Prices ')), links('Product types', types), links('Sets', sets))), h('div', {class: 'dark'}, darkShelf())))};
   }
 
   if (!name && Object.hasOwn({...APP, ...PRIVATE}, first)) {
-    return {status: 200, page: build(shell, {title: `${APP[first] || PRIVATE[first]}, PokePrice`, path: '/' + first, index: first in APP}, [loading(), h('noscript', null, h('p', null, 'This page needs JavaScript.'))])};
+    return {status: 200, page: build(shell, {title: `${APP[first] || PRIVATE[first]}, PokePrice`, path: '/' + first, index: first in APP}, [WAITS.includes(first) ? loading() : h('p', {class: 'mut', role: 'status'}, 'Loading…'), h('noscript', null, h('p', null, 'This page needs JavaScript.'))])};
   }
   return nothing();
 }

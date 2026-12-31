@@ -1,7 +1,7 @@
 // Parts of a page that are the same in the browser and in the page Cloudflare sends first. cloudflare/html.mjs runs them there,
 // so nothing in here may look at the browser: no window, no location, no waiting. Shop titles only ever go in as text.
-import {STOCK, PLURAL, LANGS, shops, slug, today, dayOf, isOut, weekChange, goodPrice, typical, newFilters, browseLink} from './data.js';
-import {h, money, amount, plural, day, productLink, status, picture, look, shopLink, flag} from './ui.js';
+import {STOCK, PLURAL, LANGS, GROUPS, groupOf, shops, slug, today, dayOf, isOut, weekChange, goodPrice, typical, newFilters, browseLink} from './data.js';
+import {h, money, amount, price, plural, day, productLink, status, photo, face, picture, look, shopLink, flag, cross} from './ui.js';
 import {historyPanel} from './chart.js';
 
 // ---------- what a page is called, in the tab, in search results and in shared links ----------
@@ -117,14 +117,48 @@ function comingOut(r, button) {
 // above the products on the page of a set that's still to come out
 export const comingPanel = (r, button) => h('div', {class: 'panel row sp about'}, h('div', {class: 'col g8'}, h('p', null, h('strong', null, 'Comes out on ', dateOf(r, true))), h('p', {class: 'mut sm'}, countdown(r) + '. ', h('a', {class: 'see', href: '/releases'}, 'See the release calendar'))), button);
 
-// ---------- a product in a list. `corner` is the watch button and `button` the way to compare ----------
-export function tile(g, best, {level = 'h2', from, extra, corner, button} = {}) {
-  return h('article', {class: 'tile'}, picture(g), corner,
-    h('a', {class: 'nm', href: productLink(g)}, h(level, null, g.name), h('span', {class: 'mut sm'}, g.lang)),
-    h('div', {class: 'end'}, h('div', {class: 'mut sm'}, from || (g.total > 1 ? 'Best price, ' : 'At ') + best.store),
-      h('div', {class: 'pr'}, amount(best.price)), extra || status(best.status)), button);
+// ---------- shelves. Any full list of products goes on one ----------
+// A product in its bay, lit in the colour of its kind. `corner` is the watch button, `button` the way to compare, and `from` who has this price, if
+// that's one shop. The name comes before the price in here, because that's the order to hear them in.
+const bestShop = (g, {status, price, store}) => `${g.total < 2 || price === Infinity ? 'At' : status === 'sold' ? 'Last price at' : 'Best at'} ${store}`;
+export function bay(g, best, {level = 'h3', from, extra, corner, button} = {}) {
+  return h('article', {class: `bay type-${groupOf(g.type)}`}, h('div', {class: 'bay-light'}, photo(g)), corner, h('div', {class: 'shelf-edge'}),
+    h('div', {class: 'bay-info'}, h('a', {href: productLink(g)}, h(level, null, g.name), g.lang && g.lang !== LANGS[0] && h('span', null, g.lang)),
+      h('div', {class: 'price-tag' + (best.status === 'preorder' ? ' pre' : '')}, price(best.price)), extra || status(best.status), h('span', null, from || bestShop(g, best)), button));
 }
+// Unlit bays fill the last row when it's short. How many that takes depends on how many fit across, so each is marked with where it shows: n4 is
+// for when there are four columns. style.css has the widths. This way it's right before any script runs, and when the window changes.
+const COLUMNS = [2, 3, 4, 5, 6];
+const unlit = (many, shows) => Array.from({length: many}, (_, k) => COLUMNS.filter(n => shows(k, n)).map(n => 'n' + n).join(' ')).filter(Boolean)
+  .map(where => h('div', {class: 'bay is-unlit ' + where, 'aria-hidden': 'true'}, h('div', {class: 'bay-light'}), h('div', {class: 'shelf-edge'}), h('div', {class: 'bay-info'})));
+export const shelf = bays => h('div', {class: 'shelf'}, h('div', {class: 'bays'}, bays, unlit(5, (k, n) => k < (n - bays.length % n) % n)));
+// two dark rows while the prices load
+export const darkShelf = () => [h('p', {class: 'count mut', role: 'status'}, 'Loading prices…'), h('div', {class: 'shelf'}, h('div', {class: 'bays'}, unlit(12, (k, n) => k < 2 * n)))];
 export const compareWords = g => [g.total > 1 ? `Compare ${g.total} shops` : 'See 1 shop', h('span', {class: 'hide'}, ` for ${g.name}, ${g.lang}`)];
+
+// ---------- above a shelf ----------
+// One button for everything and one for each kind, with a real product over its name. `make` makes them: buttons in the browser, and links in the page
+// Cloudflare sends. The photos come from faces() in data.js.
+export const kinds = (photos, make) => h('div', {class: 'types', role: 'group', 'aria-label': 'Kind of product'}, ['', ...Object.keys(GROUPS)].map(k => make(k, face(photos?.[k]), h('span', null, k ? GROUPS[k].label : 'Everything'))));
+export const field = (label, control, wide) => h('label', {class: wide && 'wide'}, h('span', null, label), control);
+export const SORTS = [['shops', 'Most shops first'], ['new', 'Just restocked'], ['low', 'Cheapest first'], ['high', 'Dearest first']];
+// The filters need a script. The page Cloudflare sends only keeps their place, so nothing moves when they arrive. `f` is what the page is about.
+export function filterSpace(f) {
+  const cell = (label, value, cls = 'pick') => field(label, h('span', {class: 'in ' + cls}, value), cls === 'wide'), chip = (label, on) => h('span', {class: 'chip', 'aria-pressed': String(on)}, label), about = [f.type, f.set, f.store].filter(Boolean);
+  return h('div', {class: 'space', 'aria-hidden': 'true'}, h('div', {class: 'strip'}, cell('Search', 'Product, set or type', 'wide'), cell('Product type', f.type || 'All product types'), cell('Set', f.set || 'All sets'), cell('Shop', f.store || 'All shops'), cell('Sort', SORTS[0][1]), cell('Highest price', 'Max $', '')),
+    h('div', {class: 'pills'}, h('div', null, ['All languages', ...LANGS].map((l, n) => chip(l, !n))), h('div', null, Object.entries(STOCK).map(([s, label]) => chip(label, f.stock.includes(s)))), h('span', {class: 'link'}, 'Clear all filters'),
+      about.length > 0 && h('div', null, about.map(label => h('span', {class: 'chip act'}, label, cross())))));
+}
+
+// ---------- shops in a list, on the product's page and in Compare ----------
+// `bookmark` and `report` make the buttons to watch and to report one shop's listing
+function shopRow(g, i, {bookmark, report}) {
+  const last = i.title.lastIndexOf(' ') + 1, keep = report && i.title.length - last < 16; // the flag stays beside the last word, never alone on a line
+  return h('li', null, h('div', null, h('h4', null, i.store), h('span', {class: 'own'}, keep ? [i.title.slice(0, last), h('span', {class: 'stk'}, i.title.slice(last), report(i))] : [i.title, report && report(i)]),
+      i.late && lateNote(), isCheapest(g, i) && h('span', {class: 'dn'}, 'Cheapest')),
+    price(i.price), h('div', {class: 'acts'}, bookmark && bookmark(i), shopLink(i)));
+}
+export const shopRows = (g, {s, items}, tools = {}) => [h('h3', {class: 'part'}, partTitle({s, items})), h('ul', {class: 'shop-list'}, items.map(i => shopRow(g, i, tools)))];
 
 // ---------- the product page ----------
 // `hist` is history.json's prices, `at` the time of the last check, and `checked` the words for it.
