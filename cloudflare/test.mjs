@@ -172,7 +172,7 @@ test('every type and set has an address that leads back to it', () => {
 Object.assign(process.env, {SUPABASE_URL: 'https://abcdefgh.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test'}); // made up. Nothing here goes further than a stand-in for fetch()
 await import('./build.mjs');
 const {default: worker} = await import('./worker.mjs');
-const {readFileSync} = await import('node:fs'), {pictureWords, pictureLink, productView, bay, tile, shelf, darkShelf, emptyShelf, releasesView, shopsView, shopWall, setView, whyNot} = await import('../docs/views.js'), {h, splitPrice, price, photo, day} = await import('../docs/ui.js'), {homePage, budgetRows, buyRow} = await import('../docs/home.js'), {drawing, pattern, setColour} = await import('../docs/art.js'), {html} = await import('./html.mjs'), {draw} = await import('./picture.mjs'), {FONTS, PAIRS, OWN, COLOURS} = structuredClone(await import('./letters.mjs').then(m => ({...m})));
+const {readFileSync} = await import('node:fs'), {pictureWords, pictureLink, productView, bay, tile, shelf, darkShelf, emptyShelf, releasesView, shopsView, shopWall, setView, whyNot} = await import('../docs/views.js'), {h, splitPrice, price, photo, day} = await import('../docs/ui.js'), {homePage, budgetRows, buyRow} = await import('../docs/home.js'), {drawing, pattern, setColour} = await import('../docs/art.js'), {html} = await import('./html.mjs'), {draw} = await import('./picture.mjs'), {FONTS, PAIRS} = structuredClone(await import('./letters.mjs').then(m => ({...m})));
 const shell = readFileSync(new URL('../.site/index.html', import.meta.url), 'utf8'), real = globalThis.fetch;
 const NASTY = '<img src=x onerror=alert(1)></script><script>alert(2)</script>"\'&';
 const five = ['A', 'B', 'C', 'D', 'E'].map((s, n) => listing({store: 'Shop ' + s, price: 300 + n, title: s === 'B' ? NASTY : undefined, ...(s === 'E' ? {status: 'sold', price: null} : {})}));
@@ -947,57 +947,85 @@ function read(dots, font, x, y) {
   }
   return text.trim();
 }
-const SHOWN = {name: 'Delta Reign Booster Box', price: '$1,300.95', where: 'Cheapest in stock, at Shop A', more: 'Typical price $1,339.00 across 17 shops', small: 'Postage not included', date: '31 December 2026', shape: 'box', colour: 3};
-const says = (dots, name = [['name', 214]]) => [...name.map(([font, y]) => read(dots, font, 64, y)), read(dots, 'price', 60, 412), read(dots, 'shop', 64, 468), read(dots, 'small', 64, 512), read(dots, 'small', 64, 580)];
+// how far some words go across, the same sum as in picture.mjs
+const across = (font, text) => { const {about, letters, pairs, size} = FONTS[font]; return [...text].reduce((sum, c, i) => sum + about[letters.indexOf(c) * 5] + (i && (PAIRS[pairs][text[i - 1] + c] || 0) * size / 1000), 0); };
+// What a picture says: its name, the price on the tag, up to two lines and two more beside the tag, and what's under it. `name` is the size of each of
+// its lines and where it sits. The tag is as wide as its price, so what's beside it starts 40 dots after the last dark one.
+function says(dots, name = [['name', 330]]) {
+  const beside = dots[386].lastIndexOf(2) + 41, lines = (font, y, step) => { const all = []; for (let line; line = read(dots, font, beside, y + all.length * step);) all.push(line); return all; };
+  const sign = read(dots, 'mark', 148, 465), from = 148 + (sign ? Math.round(across('mark', '$')) + 2 : 0), dollars = read(dots, 'price', from, 516), cents = read(dots, 'mark', from + Math.round(across('price', dollars)) + 5, 465);
+  const where = lines('shop', 444, 40), more = lines('small', 446 + where.length * 40, 34);
+  return [name.map(([font, y]) => read(dots, font, 61, y)).join(' / '), sign + dollars + (cents && '.' + cents), where.join(' / '), more.join(' / '), read(dots, 'small', 64, 600)];
+}
+const SHOWN = {name: 'Delta Reign Booster Box', price: '$1,300.95', where: 'Cheapest in stock, at Shop A', more: 'Typical price $1,339.00 across 17 shops', small: 'Postage not included', date: '31 December 2026', type: 'box', pre: false};
+const drawn = more => look(Buffer.from(draw({...SHOWN, ...more})));
 
 test('a product’s picture says its name, price, shop and date, and has our address', () => {
-  const {dots, colours} = look(Buffer.from(draw(SHOWN))), of = c => [...colours.subarray(c * 3, c * 3 + 3)];
-  deepEqual(says(dots), [SHOWN.name, SHOWN.price, SHOWN.where, SHOWN.more, SHOWN.small]);
-  const date = [...Array(300).keys()].find(n => read(dots, 'small', 800 + n, 82) === SHOWN.date);
-  ok(date > 0 && dots.slice(55, 90).some(row => row[1134]), 'the date ends at the right-hand side');
-  deepEqual([of(0), of(47)], [[16, 17, 35], OWN[2]]); // the background, and the box in the product's own colour
-  const any = (top, bottom, left, right) => dots.slice(top, bottom).some(row => row.subarray(left, right).some(v => v));
-  ok(any(46, 94, 64, 118) && any(50, 90, 126, 300), 'our logo and name');
-  ok(dots[410][986] >= 46 && dots[565].subarray(918, 1136).some(v => v > 30 && v < 46), 'the box and our address');
-  deepEqual(look(Buffer.from(draw({...SHOWN, name: 'Something else', price: 'Sold out', small: ''}))).dots.length, 630);
-  deepEqual(says(look(Buffer.from(draw(SHOWN))).dots), [SHOWN.name, SHOWN.price, SHOWN.where, SHOWN.more, SHOWN.small], 'nothing is left over from the picture before');
+  const all = [SHOWN.name, SHOWN.price, SHOWN.where, SHOWN.more, SHOWN.small], first = Buffer.from(draw(SHOWN)), {dots} = look(first), date = Math.round(1136 - across('date', SHOWN.date));
+  deepEqual(says(dots), all);
+  equal(read(dots, 'date', date, 78), SHOWN.date, 'it ends at the right-hand side');
+  const any = (top, bottom, left, right) => dots.slice(top, bottom).some(row => row.subarray(left, right).some(v => v !== row[0]));
+  ok(any(40, 88, 64, 112) && any(48, 80, 126, 300) && !any(0, 88, 330, date - 4), 'our logo and name');
+  ok(any(576, 606, 920, 1136), 'our address');
+  deepEqual(says(drawn({name: 'Tin', price: 'Sold out', where: 'At Shop A', more: '', small: ''}).dots), ['Tin', 'Sold out', 'At Shop A', '', '']);
+  ok(first.equals(Buffer.from(draw(SHOWN))), 'nothing is left over from the picture before');
 });
-test('the box has the shape for its type, and one of six colours', () => {
-  const boxes = ['box', 'etb', 'pack', 'tin'].map(shape => look(Buffer.from(draw({...SHOWN, shape}))).dots.slice(292, 528).map(row => row.subarray(836, 1136).toString('latin1')).join());
-  equal(new Set(boxes).size, 4);
-  const colours = new Set();
-  for (const [type, shape] of [['Booster Box', 'box'], ['Elite Trainer Box', 'etb'], ['Booster Pack', 'pack'], ['Tin', 'tin'], ['Something new', 'box']]) for (let n = 0; n < 6; n++) {
-    const g = {name: `Set ${n} ${type}`, type, set: `Set ${n}`, lang: 'English', total: 1, items: [listing()]}, words = pictureWords(g, NOW);
-    equal(words.shape, shape);
-    colours.add(words.colour);
+test('a picture’s price is written the way the site writes it, on a tag that fits it', () => {
+  const price = p => { const {dots} = drawn({price: p}); return [says(dots)[1], dots[386].lastIndexOf(2)]; };
+  deepEqual(['$300.00', '$0.99', '$12.50', '$9,789.00', '$88,888.88'].map(p => price(p)[0]), ['$300', '$0.99', '$12.50', '$9,789', '$88,888.88']); // no cents when they're .00
+  ok(price('$9.00')[1] < price('$9.95')[1] && price('$9.95')[1] < price('$1,234.50')[1]);
+  const {dots} = drawn();
+  ok(dots.slice(382, 554).every((row, y) => row[140] === 2 && row[63] === row[0] && (y > 29 && y < 142) === (row[64] === 2)) && dots[381][140] !== 2 && dots[554][140] !== 2, 'its left-hand corners are cut off, and it’s 172 dots tall');
+  ok(dots[468].subarray(98, 115).some(v => v > 1 && v !== 2), 'and it has a hole');
+});
+test('a picture’s colours are the ones the site uses for each kind of product, and for pre-orders', () => {
+  const css = readFileSync(new URL('../docs/style.css', import.meta.url), 'utf8'), named = Object.fromEntries([...css.slice(0, css.indexOf('*,*::before')).matchAll(/--([\w-]+):([^;}]+)/g)].map(m => m.slice(1))); // the light theme comes last
+  const rgb = v => { v = v.replace(/^var\(--([\w-]+)\)$/, (_, n) => named[n]).slice(1); return (v.length === 3 ? [...v].map(c => c + c) : v.match(/../g)).map(c => parseInt(c, 16)); };
+  const colours = more => { const all = drawn(more).colours; return n => [...all.subarray(n * 3, n * 3 + 3)]; }, kinds = Object.keys(GROUPS);
+  equal(kinds.length, 6);
+  for (const k of kinds) deepEqual(colours({type: k})(0), rgb(new RegExp(`\\.type-${k}\\{--type:([^}]+)\\}`).exec(css)[1]), k);
+  const of = colours(), edge = /\.shelf-edge\{[^}]*linear-gradient\(([^,]+),(.+?) 38%,([^)]+)\)/.exec(css).slice(1).map(rgb), near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 3);
+  deepEqual([of(1), of(2), colours({pre: true})(2)], [rgb('#fff'), rgb(named.tag), rgb(named['tag-pre'])]);
+  deepEqual([0, 1, 2, 3, 4, 5].map(n => of(40 + n * 15)), ['ink', 'accent', 'text', 'text-muted', 'accent', 'tag-text'].map(n => rgb(named[n])), 'the name, logo, shop, small print, address and price');
+  deepEqual([of(4), of(25)], [edge[0], edge[2]], 'the edge of the shelf');
+  ok(near(of(12), edge[1]) && drawn().dots.slice(372, 394).every((row, n) => row.subarray(700).every(v => v === 4 + n)));
+  for (const [type, kind] of [...Object.entries(GROUPS).flatMap(([kind, {types}]) => types.map(type => [type, kind])), ['Something new', 'collection']]) for (const status of ['in', 'preorder']) {
+    const words = pictureWords({name: type, type, set: 'Delta Reign', lang: 'English', total: 1, items: [listing({status})]}, NOW);
+    deepEqual([words.type, words.pre], [kind, status === 'preorder'], type);
   }
-  deepEqual([...colours].sort(), [1, 2, 3, 4, 5, 6]);
 });
-test('long names get smaller, then stop in dots, and nothing runs into the box or off the side', () => {
-  const said = (more, lines) => says(look(Buffer.from(draw({...SHOWN, ...more}))).dots, lines);
-  equal(said({name: 'Shrouded Fable Kingdra ex Special Illustration Collection'}, [['name', 180], ['name', 248]]).slice(0, 2).join('|'), 'Shrouded Fable Kingdra ex Special|Illustration Collection');
-  equal(said({name: 'Dream Painting Vol.2 – Water Ecology Figurine Set (Simplified Chinese) (Display Case (12 Boxes)) and more words than there is room for on three lines'}, [['long', 160], ['long', 211], ['long', 262]]).slice(0, 3).join('|'),
-    'Dream Painting Vol.2 – Water Ecology Figurine Set|(Simplified Chinese) (Display Case (12 Boxes)) and|more words than there is room for on three lines');
-  equal(said({name: 'AV'.repeat(12) + 'A'})[0], 'AV'.repeat(12) + 'A'); // these fit on one line because they sit so close together
-  match(said({name: 'word '.repeat(60)}, [['long', 262]])[0], /^(word )+\w+…$/);
+test('long names get smaller, then stop in dots, and nothing runs into anything else or off the side', () => {
+  const said = (more, lines) => says(drawn(more).dots, lines), two = [['name', 242], ['name', 330]], long = n => Array.from({length: n}, (_, i) => ['long', 330 - (n - 1 - i) * 60]);
+  equal(said({name: 'Ascended Heroes Elite Trainer Box'}, two)[0], 'Ascended Heroes / Elite Trainer Box'); // as even as two lines can be
+  equal(said({name: 'Shrouded Fable Kingdra ex Special Illustration Collection'}, two)[0], 'Shrouded Fable Kingdra ex / Special Illustration Collection');
+  equal(said({name: '30th Celebration Umbreon ex Deluxe Deck Set (Simplified Chinese)'}, long(2))[0], '30th Celebration Umbreon ex Deluxe / Deck Set (Simplified Chinese)');
+  equal(said({name: '(Decidueye/Incineroar/Primarina) Tin'}, long(1))[0], '(Decidueye/Incineroar/Primarina) Tin', 'no word is broken if it fits in the smaller size');
+  equal(said({name: 'Dream Painting Vol.2 – Water Ecology Figurine Set (Simplified Chinese) (Display Case (12 Boxes)) and more words than there is room for on three lines'}, long(4))[0],
+    'Dream Painting Vol.2 – Water Ecology / Figurine Set (Simplified Chinese) (Display / Case (12 Boxes)) and more words than there / is room for on three lines');
+  equal(said({name: 'AV'.repeat(10) + 'A'})[0], 'AV'.repeat(10) + 'A'); // these fit on one line because they sit so close together
+  match(said({name: 'word '.repeat(80)}, long(4))[0], /^((word )+\/ ){3}(word )+\w+…$/);
+  equal(said({price: '$190.00', where: 'Cheapest in stock, at The Pokémon Boys Collectables'})[2], 'Cheapest in stock, at The Pokémon Boys / Collectables');
+  match(said({more: 'word '.repeat(60)})[3], /^(word )+\/ (word )+\w*…$/, 'two lines at most, so it never reaches the postage');
   for (let n = 0; n < 6; n++) match(said({where: 'i'.repeat(n) + ' a, (b)'.repeat(40)})[2], /[ab)]…$/, 'wherever it stops, not after a space, a comma or an opening bracket');
-  match(said({where: 'Cheapest in stock, at A Shop With A Remarkably Long Name'})[2], /^Cheapest in stock, at A Shop With A Rem\w+…$/);
-  for (const name of ['W'.repeat(200), 'word '.repeat(60), NASTY.repeat(3), 'Tin', '光', '']) {
-    const {dots} = look(Buffer.from(draw({...SHOWN, name, price: '$88,888.88', where: 'W'.repeat(90), more: 'W'.repeat(90)})));
-    ok(dots.every((row, y) => row.subarray(0, 58).every(v => !v) && row.subarray(1140).every(v => !v)), 'the sides are clear: ' + name.slice(0, 20));
-    ok(dots.slice(292, 528).every(row => row.subarray(818, 836).every(v => !v)), 'so is the gap before the box: ' + name.slice(0, 20));
-    ok(dots.slice(275, 292).every(row => row.every(v => !v)), 'and the one above it');
+  for (const name of ['W'.repeat(200), 'word '.repeat(80), NASTY.repeat(3), 'gjpqy '.repeat(6), 'Tin', '光', '']) for (const price of ['$88,888.88', '$1.00', 'Sold out']) {
+    const {dots} = drawn({name, price, where: 'Wy'.repeat(60), more: 'Wy'.repeat(60)}), end = dots[386].lastIndexOf(2) + 1, same = (rows, what) => ok(rows.every(row => row.every(v => v === row[0])), `${what}: ${name.slice(0, 20)} ${price}`);
+    ok(end > 200 && end < 760, 'the tag leaves room for what’s beside it');
+    ok(dots.every(row => row.subarray(0, 56).every(v => v === row[0]) && row.subarray(1141).every(v => v === row[0])), 'the sides are clear');
+    same(dots.slice(362, 372), 'so is the space under the name'); same(dots.slice(92, 96), 'and over it');
+    same(dots.slice(394, 568).map(row => row.subarray(end, end + 38)), 'and beside the tag'); same(dots.slice(568, 574), 'and under it all');
   }
 });
 test('letters we don’t have become plain ones, or are left out with their brackets', () => {
-  const said = name => says(look(Buffer.from(draw({...SHOWN, name}))).dots)[0];
-  equal(said('🎄 AVATAR Pokémon Tin™ ｜ Ťo (光) 5½'), 'AVATAR Pokémon Tin™ | To 5½');
-  equal(said('Poke\u0301mon\u00a0 Tin'), 'Pokémon Tin');
+  const said = (name, font) => says(drawn({name}).dots, [[font, 330]])[0];
+  equal(said('🎄 AVATAR Pokémon Tin｜Ťo (光) 5', 'name'), 'AVATAR Pokémon Tin|To 5');
+  equal(said('Poke\u0301mon\u00a0 Tin', 'name'), 'Pokémon Tin');
+  equal(said('🎄 Pokémon Tin™ ｜ Flabébé Ö 5½', 'long'), 'Pokémon Tin™ | Flabébé Ö 5½'); // the biggest size doesn't have all of these
+  equal(said('Tin™', 'long'), 'Tin™');
 });
 test('what a picture says depends on who has it, and it never names a dearer shop', () => {
   const words = (items, releases) => { const g = json(dated(items, releases), 'product/delta-reign-booster-box-english.json'); return pictureWords(fromFile(g), Date.parse('2026-11-30T14:01Z') / 1000); }, at = (store, price, status = 'in') => listing({store: 'Shop ' + store, price, status});
   const many = words([at('A', 10), at('B', 20), at('D', 30), at('E', 40), at('F', 50), at('G', 5, 'preorder')]);
-  deepEqual(many, {name: 'Delta Reign Booster Box', price: '$10.00', where: 'Cheapest in stock, at Shop A', more: 'Typical price $30.00 across 5 shops', small: 'Postage not included', date: '1 December 2026', shape: 'box', colour: many.colour}); // the day it was in Brisbane when the prices were checked
+  deepEqual(many, {name: 'Delta Reign Booster Box', price: '$10.00', where: 'Cheapest in stock, at Shop A', more: 'Typical price $30.00 across 5 shops', small: 'Postage not included', date: '1 December 2026', type: 'box', pre: false}); // the day it was in Brisbane when the prices were checked
   const some = (...list) => { const {price, where, more, small} = words(...list); return [price, where, more, small].filter(Boolean).join(' / '); };
   equal(some([at('A', 10)]), '$10.00 / In stock at Shop A / Postage not included');
   equal(some([at('A', 1234.5, 'listed'), at('B', 9, 'sold')]), '$1,234.50 / Check stock with Shop A / Postage not included');
@@ -1015,7 +1043,7 @@ test('a product’s page leads to its picture, and the address changes when the 
   match(alt, /^Delta Reign Booster Box, \$300\.00\. Cheapest in stock, at Shop A\. Postage not included\. \d+ [A-Z][a-z]+ 20\d\d$/);
   const r = await open(link);
   deepEqual([r.status, r.headers.get('content-type'), r.headers.get('cache-control'), r.headers.get('x-content-type-options')], [200, 'image/png', 'public, max-age=600', 'nosniff']);
-  deepEqual(says(look(r.bytes).dots), ['Delta Reign Booster Box', '$300.00', 'Cheapest in stock, at Shop A', '', 'Postage not included']);
+  deepEqual(says(look(r.bytes).dots), ['Delta Reign Booster Box', '$300', 'Cheapest in stock, at Shop A', '', 'Postage not included']);
   const g = fromFile(json(files, 'product/delta-reign-booster-box-english.json')), same = pictureWords(g, g.checked);
   equal(pictureLink(g, same), link); // the Share button in the browser works it out the same way
   for (const more of [{price: '$299.00'}, {where: 'Cheapest in stock, at Shop B'}, {date: '1 January 2020'}]) ok(pictureLink(g, {...same, ...more}) !== link, JSON.stringify(more));
@@ -1041,12 +1069,12 @@ test('a picture is drawn once while it says the same thing', async () => {
     files.set(file, was.replace('"price":300,', '"price":290,'));
     for (const k of kept.keys()) if (!k.includes('/_kept/')) kept.delete(k);
     const cheaper = await open(path, {caches});
-    equal(says(look(cheaper.bytes).dots)[1], '$290.00');
+    equal(says(look(cheaper.bytes).dots)[1], '$290');
     equal(pictures().length, 2);
     ok(!cheaper.bytes.equals(first.bytes));
   } finally { files.set(file, was); }
 });
-test('Cloudflare is told the pictures need its Node library', () => { // they have the old look until design/letters.html is redone
+test('Cloudflare is told the pictures need its Node library', () => {
   match(readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8'), /"compatibility_flags": \["nodejs_compat"\]/);
 });
 

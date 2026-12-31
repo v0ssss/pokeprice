@@ -15,21 +15,22 @@ The same booster box can be sold by dozens of shops, each with its own price, st
 - **Search.** Finds products by name, set, type or a shop's own wording. "etb" finds Elite Trainer Boxes. If nothing that matches is in stock, it shows what's on pre-order and says so.
 - **Filters.** Language (English, Japanese, Chinese, Korean), availability, product type, set, shop and highest price. They all work on phones, and the page address keeps them, so a search can be shared as a link.
 - **Sorting.** Most shops, just restocked, cheapest or dearest.
-- **Homepage.** Popular and upcoming products take turns, with the newest sets, the next releases and open pre-orders below. Popular means the most shops have it.
-- **Product pages.** The cheapest price, every shop, price history and details. Phones show the first five shops until you ask for the rest, and sold-out shops are folded away behind a count.
+- **Homepage.** Today's best deal, popular products, what's just come into stock, the newest sets and the next releases. The deal is the product furthest under its typical price. Popular means the most shops have it.
+- **Product pages.** The cheapest price, every shop, price history and more products like it. Slide to the most you'd pay, and the list shows the shops at that price or less. Twelve show at first, with a button for the rest, and sold-out shops are folded away behind a count.
+- **Set pages.** Photos from the set, when it came out or comes out, how many shops have it, and everything in it.
 - **Share a product.** The Share button on a product's page copies its link or opens your phone's share window. Most chats and groups show the link with a picture that has the name, the cheapest price and who has it, the date and our address. You can save the picture too. It needs no account.
 - **Report a wrong match.** Tap the flag beside a shop's listing to tell us it's a different product, amount or language, or that its price or stock is wrong. It needs no account, and nothing is kept about who sent it.
-- **Typical price.** The middle price across the shops with a product in stock, beside the cheapest, so you can see how good the cheapest is. It shows when 5 or more shops have it in stock.
-- **Price history.** A chart of the cheapest and typical price each day, over 30 days, 90 days, 1 year or all of it, with gaps for days when nothing was in stock. Point, touch or use the arrow keys to read a day, or show it as a table. Tracking began on 28 December 2026, and about two years are kept.
-- **Release calendar.** When new sets and boxes come out in Australia, how many days are left, and which shops have pre-orders. The dates come from Pokémon's own announcements. With an account, one tap gets you an email when a release's pre-orders open.
+- **Typical price.** The middle price across the shops with a product in stock, beside the cheapest, so you can see how good the cheapest is. Each shop's price says how far under or over it is. It shows when 5 or more shops have it in stock.
+- **Price history.** A chart of the cheapest and typical price each day, over 30 days, 90 days, 1 year or all of it, with gaps for days when nothing was in stock. Point, touch or use the arrow keys to read a day, or show it as a table. It appears once 14 days are saved. Tracking began on 28 December 2026, and about two years are kept.
+- **Release calendar.** When new sets and boxes come out in Australia, on a calendar and in a list, with the days left and which shops have pre-orders. The dates come from Pokémon's own announcements. With an account, one tap gets you an email when a release's pre-orders open.
 - **An address for every page.** Each product, set, product type and shop has its own, such as `/product/delta-reign-booster-box-english` or `/set/delta-reign`. They show prices without JavaScript, and older links still open the same page.
-- **Shops we check.** One page lists every shop, how much it has in stock and on pre-order, and why some have no prices right now. Each shop's own page also says when it was last checked.
+- **Shops we check.** One page has every shop, how much it has in stock and on pre-order, and why some have no prices right now. You can search it and sort it. Each shop's own page also says when it was last checked.
 - **Accounts.** Optional, and only needed to keep a watchlist. You log in with a link we email you, or with a password if you set one. Searching and comparing never need one.
-- **Watching.** Watch a product at every shop, or tap the bookmark beside one shop to follow only that one. The watchlist shows each product once, with every way you watch it inside.
+- **Watching.** Watch a product at every shop, or tap the bookmark beside one shop to follow only that one. Your watchlist is a shelf of your own. It has each product once, with its best price now and a box for the price you're waiting for.
 - **Email alerts.** For price drops, target prices, restocks and pre-orders on what you watch, with a daily or weekly summary if you want one. A target price only counts stock, unless you tick "Count pre-orders too". If something matches several of your watches, it's one line in one email, with every reason.
 - **Counts, not tracking.** The site keeps daily totals of pages opened, visits and clicks to each shop. It uses no cookies and keeps nothing about who made them.
 - **Second-hand links.** The same search on eBay and Facebook Marketplace.
-- **Light and dark themes.** Auto is light from 7 am to 7 pm. The switch is at the top of every page.
+- **Light and dark themes.** Auto is light from 7 am to 7 pm. The switch is at the foot of every page.
 
 It covers sealed products such as booster boxes, Elite Trainer Boxes, tins and collection boxes, plus accessories. It doesn't cover single cards or other card games, and leaves out promo cards on their own, code cards, empty boxes, and stock a shop says is opened or damaged.
 
@@ -76,9 +77,12 @@ Built with Python, plain HTML, CSS and JavaScript, GitHub Actions and Cloudflare
 | `requirements.txt` | The exact versions of what the checker needs |
 | `stores.json` | The shops to check, with an id and a permission for each |
 | `docs/index.html` | The website's page |
-| `docs/app.js` | Home, Browse, Compare, and moving between pages |
-| `docs/views.js` | The product page, product tiles, release calendar and list of shops, for the browser and Cloudflare alike |
-| `docs/data.js` | Matching, search, filters, addresses and price history |
+| `docs/app.js` | Browse, Compare, and moving between pages |
+| `docs/home.js` | The homepage |
+| `docs/views.js` | Product and set pages, shelves and tiles of products, the release calendar and the list of shops, for the browser and Cloudflare alike |
+| `docs/data.js` | Matching, search, filters, addresses, price history, and which photo a product has |
+| `docs/art.js` | Each set's colour, and drawings for products no shop has a photo of |
+| `docs/packs.js` | How many packs are in each product. The site doesn't use it until the numbers have been checked |
 | `docs/chart.js` | The price history chart and table |
 | `docs/ui.js` | Small parts the pages share, such as buttons and pictures |
 | `docs/account.js`, `docs/account-pages.js`, `docs/alert-pages.js`, `docs/forms.js` | Accounts, watchlists and alert settings |
@@ -94,7 +98,7 @@ Built with Python, plain HTML, CSS and JavaScript, GitHub Actions and Cloudflare
 | `wrangler.jsonc`, `cloudflare/` | Publishes the live site to Cloudflare, and makes the pages it sends first and the pictures for shared products |
 | `docs/robots.txt`, `docs/share.png` | Where search engines find the list of pages, and the picture shown with a link to any other page |
 | `docs/theme.js`, `docs/style.css` | Light and dark themes, and the look |
-| `design/` | The design the website is built from, and the page that makes the letters for the share pictures |
+| `design/` | How the website should look and work, how the code fits together, and the page that makes the letters for the share pictures |
 | `.github/workflows/check.yml`, `.github/workflows/prices.yml` | Start each check, then read the shops and save the prices |
 | `.github/workflows/test.yml` | Runs the tests on the `redesign` branch |
 
@@ -190,7 +194,7 @@ They count visits, not people: someone who comes back three times is three visit
 <details>
 <summary><b>Add a set or a release date</b></summary>
 
-Add a new set to `SETS` in `catalog.py`, with the words shops use for it. Its date goes in `releases.json`, with the newest date at the top:
+Add a new set to `SETS` in `catalog.py`, with the words shops use for it. Give it a colour in `docs/art.js`, or the top of its page is plain blue. Its date goes in `releases.json`, with the newest date at the top:
 
 ```json
 {"name": "Flowing Fists", "date": "2027-02-06", "from": "https://press.pokemon.com/en-AU/products/Pokemon-TCG-Mega-EvolutionFlowing-Fists"}
@@ -239,4 +243,4 @@ Each check starts the next one, and GitHub's schedule is a backup.
 
 ## Disclaimer
 
-PokePrice is an independent project. It isn't affiliated with, endorsed by or sponsored by Nintendo, The Pokémon Company or any shop listed. Product names and images belong to their owners. The letters in the share pictures are [Figtree](https://github.com/erikdkennedy/figtree), under [its own licence](cloudflare/letters-licence.txt).
+PokePrice is an independent project. It isn't affiliated with, endorsed by or sponsored by Nintendo, The Pokémon Company or any shop listed. Product names and images belong to their owners. The letters in the share pictures are [Archivo](https://github.com/Omnibus-Type/Archivo), under [its own licence](cloudflare/letters-licence.txt).

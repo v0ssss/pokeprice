@@ -2,7 +2,7 @@
 // so nothing in here may look at the browser: no window, no location, no waiting. Shop titles only ever go in as text.
 import {STOCK, PLURAL, LANGS, GROUPS, groupOf, shops, slug, today, dayOf, isOut, weekChange, goodPrice, typical, listingNotes, priceLimits, shopsWithin, newFilters, sorts, browseLink, releaseMonths, SHOP_SORTS, sortShops, stockStep, showcase} from './data.js';
 import {packsInside, perPack} from './packs.js';
-import {h, put, svg, shape, slider, money, price, plural, day, productLink, status, photo, face, picture, look, shopLink, flag, cross, mark, send, letter} from './ui.js';
+import {h, put, svg, shape, slider, money, price, plural, day, productLink, status, photo, face, picture, shopLink, flag, cross, mark, send, letter} from './ui.js';
 import {setColour} from './art.js';
 import {historyPanel} from './chart.js';
 
@@ -22,7 +22,7 @@ export function pictureWords(g, at) {
   const {release, items: [best]} = g, sold = best.status === 'sold', usual = typical(g);
   return {name: named(g), price: sold ? 'Sold out' : money(best.price), where: bestAt(g) || (g.total > 1 ? `At ${every(g)} shops that list it` : `At ${best.store}`),
     more: best.late && !sold ? 'This price may be out of date' : release && !isOut(release) ? `Comes out on ${day(dayOf(release.date), true)}` : usual ? `Typical price ${money(usual.price)} across ${plural(usual.shops, 'shop')}` : '',
-    small: sold ? '' : 'Postage not included', date: day(today(at * 1000), true), ...look(g)};
+    small: sold ? '' : 'Postage not included', date: day(today(at * 1000), true), type: groupOf(g.type), pre: best.status === 'preorder'};
 }
 export const pictureAlt = ({name, price, where, more, small, date}) => [`${name}, ${price}`, where, more, small, date].filter(Boolean).join('. ');
 // Its address changes when the words do, because the apps that show it keep each address's picture for a long time.

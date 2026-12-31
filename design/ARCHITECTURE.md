@@ -12,7 +12,7 @@
 - `docs/`: the whole site. It reads the small files from the `data` branch through `raw.githubusercontent.com`.
 - `docs/data.json`, `docs/history.json`, `docs/days.json.gz` and `docs/names.json` exist only while a check runs. Don't commit them: everything in `docs/` is published.
 
-Pushing changes to `check.py`, `catalog.py`, `corrections.json` or `stores.json` on `main` starts a check. Avoid touching them in phase 1.
+Pushing changes to `check.py`, `catalog.py`, `split.mjs`, `corrections.json` or `stores.json` on `main` starts a check.
 
 ## Real data, 28 December 2026
 
@@ -51,7 +51,7 @@ One listing in `data.json`:
 - Prices go back to 28 December 2026, so long ranges and price drops fill in over time.
 - The record has the cheapest shop each day, and nothing about the others.
 - Matching works on titles, so mistakes happen. Showing each shop's title in Compare lets people spot them.
-- `data.json` is 8.8 MB, and GitHub sends it uncompressed. The price check saves a 1 MB `data.json.gz` beside it, which the site reads first. `data.json` stays for older browsers, the alert emails and the next check.
+- `data.json` is 8.8 MB, and GitHub sends it uncompressed. That's why the site reads the small files instead.
 
 ## Target
 
@@ -143,7 +143,6 @@ To switch it off, turn it off in Supabase first.
 - **Names:** `split.mjs` names a product from its words and language, and adds a number if another product has that name. `names.json` on the `data` branch is the record. **Never delete it.** A name is never given to a different product. When better matching gives a product a new key, the old key points to wherever most of its listings went. Its old address then redirects, and watches and older emails follow it too.
 - **Files on the `data` branch:** `product/NAME.json` (one product, or `{"to": NAME}` for an old address), `search.json.gz` (every product, without listing titles or links), `set/`, `type/` and `shop/` (the first 48 products), `shops.json` (every shop and how much it has), `releases.json` (the release calendar), `browse.json`, `sitemap.xml` and `names.json`. `data.json`, `data.json.gz`, `history.json` and `days.json.gz` stay for the next check, the alert emails, and as the site's fallback.
 - **The first page** comes from `cloudflare/worker.mjs` and `pages.mjs`, for every address that isn't a file. They run the site's own `docs/views.js` through `html.mjs`, which escapes everything, so the browser and Cloudflare can't show different things. A product page carries its own small file inside it, so `app.js` can take over without asking for anything. The worker keeps the last copy of each file for a day in case GitHub doesn't answer. Without one it sends an empty page with status 503, and the browser tries for itself.
-- **The product page's order:** `productView()` writes it in the one-column order, which is what Cloudflare sends. On wide screens `arrange()` in `docs/app.js` moves the parts, so the keyboard and screen readers follow what's on screen. `open` remembers which lists someone opened, for as long as the tab is open. The page Cloudflare sends has no "Show all" button, so it leaves out the shops past the fifth only where scripts can run (`.tb.still`).
 - **The price history chart** is `docs/chart.js`. It draws without scripts too, and `reader()` adds the reading of one day: a real slider for the keyboard and screen readers, with a layer above it for pointing and touch.
 - **`docs/count.js` is loaded on its own**, because an ad blocker could stop a file with that name. The site works without it.
 - **While a release goes out**, a browser can get some old scripts and some new ones for a few seconds, and then none of them run. `theme.js` notices and loads the page again, three times at most. `app.js` sets `ppStarted` once it's running.
@@ -152,6 +151,25 @@ To switch it off, turn it off in Supabase first.
 - **Files need `/` in front** on Cloudflare, so `build.mjs` adds it. `docs/index.html` can't have it, because the old GitHub Pages address is a folder down and has to load `theme.js` to send people on.
 - **Limits:** Cloudflare's free plan runs the worker 100,000 times a day, with 10 ms of computing for each. Files don't count. Checked on 30 December 2026.
 - **Preview:** `cloudflare/preview.mjs` does the same on one computer and makes its own small files from the live prices. `preview.py` starts it.
+
+### The redesign
+
+Built in January 2027. `design/SPEC.md` says what each page looks like. This is where it lives.
+
+- **Pages are written once.** `docs/views.js` and `docs/home.js` make them, for the browser and for the page Cloudflare sends first. So nothing in either file may use the browser. The page as sent has no buttons, because they'd do nothing until the scripts arrive.
+- **Nothing should move when the scripts take over.** `hold()` keeps the place of a button, `filterSpace()` the filters and `darkShelf()` a list. In `docs/style.css`, `[data-first]` means the page as sent, and `.later` hides the shops the slider and "Show all" are for, but only where scripts can run.
+- **Kinds:** `GROUPS` in `docs/data.js` puts the 15 types into six kinds, and `docs/style.css` has a `type-` class with the colour for each. A type that isn't in `GROUPS` counts as a collection.
+- **Photos** are the shops' own. `photoOf()` in `docs/data.js` chooses which shop's. If a shop's photos have a dark or busy background, or a logo, add its `id` to `DARK` or `BUSY` there. The choice reaches the site with the next price check.
+- **A product no shop has a photo of** gets a drawing from `docs/art.js`. The same file has `setColour()`, for the top of a set's page. A set that isn't in `LOOKS` is plain blue, so add a line for each new one. White words go on that colour, so if it's pale, give it a darker one in `DARKER`.
+- **Home:** `homePage()` makes the top, and `fill()` adds the prices. `build.mjs` writes the top into `index.html`, so it only changes when the site is published. `coverDeal()`, `picks()`, `newestSets()`, `justIn()` and `drops()` in `docs/data.js` choose what's on it. `split.mjs` works out the deal and puts it in the search index, which has no links to shops of its own.
+- **Prices per pack:** `docs/packs.js` has how many packs are in each product, from Pokémon's own pages. Add a new set there once its count is published. `packBuys()` in `docs/data.js` leaves out prices that are more likely a mistake. With no sets in the file, everything about packs goes.
+- **Shelves:** `bay()` and `shelf()` in `docs/views.js`. A shelf fits 2 bays under 450 px, 3 under 820, 4 under 1025, 5 under 1230, and 6 from there. The unlit bays that fill its last row are marked `n2` to `n6`, for the widths they show at. Change the two together.
+- **The product page:** `productView()`, in the same order at every width. `priceLimits()` in `docs/data.js` works out the slider. `open` remembers what someone opened and where they left the slider, for as long as the tab is open. `alike()` chooses "More like this", and `split.mjs` saves it in each product's file.
+- **A set's page:** `setView()`. `showcase()` chooses its photos, and `setFacts()` the rest, which `split.mjs` saves in the set's file. The page copes with a file from before that.
+- **Watchlist:** `watchlist()` in `docs/account-pages.js`. When only an alert has changed, it keeps every bay and changes the words in it, through `sync`. New prices draw the shelf again, then put the keyboard and anything half typed back.
+- **The font** is Archivo from Google Fonts, asked for with its width axis in `docs/index.html`. `--narrow` lists the fonts a device may have that are about as narrow, so lines end in much the same places until it arrives.
+- **Dates and prices** are written by `day()`, `money()` and `plural()` in `docs/ui.js`. The built-in ways are slow enough to matter in Cloudflare's 10 ms.
+- **Going live:** merge. There's nothing to change in the database. Until the next price check the small files are the old kind, and the site copes with those.
 
 ### Visitor counts
 
@@ -177,8 +195,9 @@ To switch it off, turn it off in Supabase first.
 
 ### The shops page
 
-- `shopList()` in `docs/data.js` counts what each shop has, sealed products only. `split.mjs` saves it as `shops.json`, and puts each shop's part in that shop's own file, for the first page Cloudflare sends. The browser works out the same list from the search index.
-- **Reasons** for a shop without prices come from `whyNot()` in `docs/views.js`. It turns what `reason()` in `check.py` saved into plain words. A new kind of error needs a line there, or it gets the last one, "We can't read its product list".
+- `shopList()` in `docs/data.js` counts what each shop has, sealed products only. A product a shop lists twice counts once. `split.mjs` saves it as `shops.json`, and puts each shop's part in that shop's own file, for the first page Cloudflare sends. The browser works out the same list from the search index.
+- `shopsView()` in `docs/views.js` is the page. `sortShops()` has its three orders, `findShops()` its search and `stockStep()` the colour of each square.
+- **Reasons** for a shop without prices come from `whyNot()` in `docs/views.js`. It turns what `reason()` in `check.py` saved into plain words. A new kind of error needs a line in `WHY` there, with words for one shop and a heading for all of them. Without it, it gets "We can't read its product list".
 - **Websites** come from `websites()` in `split.mjs`, which reads `stores.json`. The page a shop is read from can be a long collection address, so only the front page is linked.
 
 ### The release calendar
@@ -186,7 +205,8 @@ To switch it off, turn it off in Supabase first.
 - **Dates:** each entry in `releases.json` is a set, or one product written like a shop's title. `dates()` in `catalog.py` reads the file when a check starts. A mistake in it stops the check, so run `test_check.py` first. A new date shows on the site after the next check.
 - **What belongs to a release:** `covers()` in `catalog.py`. When two fit, `release()` picks the product's own over its set's. `releaseOf()` in `docs/data.js` has the same rule for the site and the emails: change both together. `calendar()` in `check.py` puts the dates in `data.json` with the set or the product keys each one covers, so nothing after that has to match titles.
 - **It's out at midnight in Brisbane.** `coming()` in `check.py` and `isOut()` in `docs/data.js` both use the day there, because GitHub's computers run on UTC, 10 hours behind. Until then, anything a shop sells is a pre-order.
-- **The page:** `releaseList()` in `docs/data.js` works out who has what. `split.mjs` saves it for the first page Cloudflare sends, and the browser makes the same list from the search index. A set's and a product's own files have their release's name and date.
+- **The page:** `releaseList()` in `docs/data.js` works out who has what, and `releaseMonths()` which months to draw. `split.mjs` saves the list for the first page Cloudflare sends, and the browser makes the same one from the search index. A set's and a product's own files have their release's name and date.
+- **Prerelease events:** `prerelease` in `releases.json` is the day a set's start. It only marks the calendar. Pre-orders and emails go by `date`.
 - **Asking for an email** saves a row in `watches` with the kind `release` and the `name` from `releases.json`, which is why a name can't change. If a release leaves the file, its rows stay and say nothing.
 - **The rules** are in `opened()` in `alerts/plan.mjs`. It remembers which kinds of product had pre-orders open, and a kind that wasn't open last time is news. The first look has nothing to compare with, so it goes by when each shop's listing last changed. Half an hour before they asked still counts as new, because the page they asked on can be that old. Each kind is sent at most once every 3 hours, and shops that haven't answered for 6 hours don't count. If they also watch the product, it's one line in one email.
 - **To go live:** apply `20261231060000_releases.sql`, then merge. The site and the alerts before it aren't affected. Without it the button can't save, and says so.
@@ -194,14 +214,15 @@ To switch it off, turn it off in Supabase first.
 ### Share pictures
 
 - **What a picture says** comes from `pictureWords()` in `docs/views.js`. The page's tags, the Share button and the picture all use it, so they agree. It only names the shop with the cheapest price.
-- **Drawing it:** `/picture/NAME.png` goes to `worker.mjs`, and `draw()` in `cloudflare/picture.mjs` makes a PNG. Cloudflare has no fonts and little time for drawing, so `letters.mjs` has every letter and box ready-made, and built-in functions copy and pack them. On the computer this was written on, a new copy of the worker took 10 to 15 ms of computing for its first picture, then about 5 ms for each. Its first product page took 30 ms there, and those run well on the live site.
+- **Drawing it:** `/picture/NAME.png` goes to `worker.mjs`, and `draw()` in `cloudflare/picture.mjs` makes a PNG. Cloudflare has no fonts and little time for drawing, so `letters.mjs` has every letter ready-made, and built-in functions copy and pack them. On the computer this was written on, a new copy of the worker took 8 to 15 ms of computing for its first picture, then 4 to 8 ms for each. Its first product page took 27 ms there, and those run well on the live site.
 - **The limit is 10 ms.** Cloudflare lets a worker go over now and then, not all the time. If pictures fail with error 1102, look at the worker's CPU time in Cloudflare. The paid plan allows more.
-- **To change how it looks,** edit `draw()`. For a size, letter or box, edit `design/letters.html`, open it in a browser, press its button, and replace `cloudflare/letters.mjs` with the file it saves. A test checks that the colours match `docs/style.css`.
+- **To change how it looks,** edit `draw()`. For another size or letter, edit `design/letters.html`, open it in a browser, press its button, and replace `cloudflare/letters.mjs` with the file it saves. A letter that isn't in there is left out of the name. The big letters have only what names on the site use, because each one adds to the time. A test checks that the colours match `docs/style.css`.
+- **No photo or drawing is in it.** Shops' photos can't be copied, so the picture has the colour for the kind of product instead.
 - **The address changes when the words do.** `pictureLink()` adds a short code made from them, because apps keep the picture they got from an address for a long time. Any code gets today's picture. A link posted last week usually keeps last week's, which has its date on it. Cloudflare keeps each one it draws for a day.
 - **If a picture can't be made,** its address leads to `share.png`. The Share window works without one.
 - **`nodejs_compat`** in `wrangler.jsonc` switches on Cloudflare's Node library. Only `picture.mjs` needs it, for `node:zlib`.
 - **The name:** the button's file is `pass-on.js` because blockers of social buttons stop names like `share.js`, and a missing file would stop the whole site from starting.
-- **The letters** are Figtree, the site's own font. Its licence has to stay beside them, in `cloudflare/letters-licence.txt`.
+- **The letters** are Archivo, the site's own font. Its licence has to stay beside them, in `cloudflare/letters-licence.txt`.
 - **To go live:** merge. There's nothing to change in the database.
 
 ### Watching one shop
@@ -300,7 +321,7 @@ After each check, a separate step reads the changes, finds matching watches, and
 ## Before going public
 
 - **Shop permission, the biggest risk.** `check.py` follows each shop's `robots.txt`, but a shop's terms can still say no. The owner keeps a private list of what each shop's terms say and who has given permission. Before launch, settle that list, give the checker a contact address, and remove any shop that objects.
-- **Photos** load from the shops' own servers. Check that's allowed, or use the stand-in shapes.
+- **Photos** load from the shops' own servers. Check that's allowed. If a shop objects, leave its photos out in `photoOf()` in `docs/data.js`.
 - **Email rules.** Australia's spam rules need consent, the sender's name and contact details, and a working unsubscribe honoured within 5 working days.
 - **Privacy policy and terms** are written, and the owner's details come from Cloudflare's build variables. They still need a check by someone qualified.
 - **`main` needs a rule** in GitHub that only lets it change through a pull request. It must not cover `data`, which every price check replaces.

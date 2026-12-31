@@ -58,9 +58,6 @@ export function ago(seconds) {
 export const productLink = g => g.slug ? '/product/' + g.slug : '/product?' + new URLSearchParams({id: g.key}); // the second is for when split.mjs hasn't named it
 export const status = s => h('span', {class: 'st s-' + s}, STOCK[s]);
 
-const SHAPE = {'Elite Trainer Box': 'etb', 'Pokémon Center ETB': 'etb', 'Booster Pack': 'pack', 'Sleeved Pack': 'pack', 'Booster Bundle': 'pack', 'Blister': 'pack', 'Tin': 'tin', 'Mini Tin': 'tin'};
-// the box in the picture that goes with a shared link: its shape, and which of its six colours it has. The same set always has the same colour
-export const look = g => ({shape: SHAPE[g.type] || 'box', colour: [...(g.set || g.name)].reduce((n, c) => n + c.charCodeAt(0), 0) % 6 + 1});
 // A slider. `set` gets each new number. A finger that's only scrolling past moves it first, and that isn't a choice, so then it goes back.
 export function slider(attrs, set) {
   let was;

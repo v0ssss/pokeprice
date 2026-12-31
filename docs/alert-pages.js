@@ -206,7 +206,7 @@ export function alerts() {
 
   const own = account.watches.filter(w => says(w)), dates = site.releases(own.filter(w => w.kind === 'release').map(w => w.term)), cell = (label, ...content) => h('td', {role: 'cell'}, h('span', {class: 'lab mut sm'}, label), ...content);
   const list = !own.length ? h('p', {class: 'mut'}, 'None yet. Open a product and use “Email me when” to ask for something different there.')
-    : h('table', {class: 'wl al', role: 'table', 'aria-label': 'Alerts on single items'}, h('thead', {role: 'rowgroup'}, h('tr', {role: 'row'}, ['Item', 'Email me when', 'Now'].map(t => h('th', {scope: 'col', role: 'columnheader'}, t)), h('th', {scope: 'col', role: 'columnheader', class: 'r'}, 'Alert'))),
+    : h('table', {class: 'wl', role: 'table', 'aria-label': 'Alerts on single items'}, h('thead', {role: 'rowgroup'}, h('tr', {role: 'row'}, ['Item', 'Email me when', 'Now'].map(t => h('th', {scope: 'col', role: 'columnheader'}, t)), h('th', {scope: 'col', role: 'columnheader', class: 'r'}, 'Alert'))),
       h('tbody', {role: 'rowgroup'}, own.map(w => {
         if (w.kind === 'release') return h('tr', {role: 'row'}, h('th', {scope: 'row', role: 'rowheader'}, h('a', {class: 'nm', href: '/releases'}, h('span', {class: 'ttl'}, w.label)), h('span', {class: 'own'}, 'Everything in this release')),
           cell('Email me when', says(w)), cell('Now', going(dates.find(r => r.name === w.term))),

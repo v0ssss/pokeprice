@@ -3,6 +3,8 @@
   /* the same in both themes, always with --ink on top */
   --ink:#101122;--lilac:#b1bbfd;--pale:#e6e9ff;--mid-lilac:#8f9bf0;--violet:#cdb9ff;--mint:#9fe6bb;--pink:#ffb8d6;--green:#6fd695;
   --side:max(16px,3vw,env(safe-area-inset-left),env(safe-area-inset-right));
+  /* Archivo, and until it arrives, a narrow font the device has: Windows, a Mac or an iPhone, Android. Lines then end in much the same places. */
+  --narrow:Archivo,Bahnschrift,"Avenir Next Condensed",sans-serif-condensed,sans-serif;
   color-scheme:dark;--bg:#101122;--block:#1c2047;--hover:#2a3075;--deep:#0b0c19;--rule:#2c3270;--text:#fff;--text-muted:#b4bae0;--accent:#b1bbfd;
   --btn:#fff;--btn-text:#101122;--btn-hover:#e6e9ff;--selected:#b1bbfd;--selected-text:#101122;--text-success:#6fd695;--text-note:#ffb8d6;--check:#ffb27a;--track:#363d80;
   --field:#fff;--underline:none;--footer:#0b0c19;--tag:#fff;--tag-text:#101122;--tag-hole:#101122;--tag-pre:#b1bbfd;--tag-pre-text:#101122;--strip:#fff;--unlit:linear-gradient(#4c54a0,#2b3070);
@@ -20,7 +22,7 @@ h1,h2,h3,p,ul,ol,dl,dd,fieldset{margin:0;padding:0;border:0}
 p{text-wrap:pretty}
 ul,ol{list-style:none}
 /* the narrow, heavy letters. If they look wide, the font's width axis isn't loading */
-h1,h2,.display{font-family:Archivo,"Arial Narrow",sans-serif;font-stretch:72%;font-weight:900;line-height:.98;letter-spacing:-.012em;text-wrap:balance;overflow-wrap:anywhere}
+h1,h2,.display{font-family:var(--narrow);font-stretch:72%;font-weight:900;line-height:.98;letter-spacing:-.012em;text-wrap:balance;overflow-wrap:anywhere}
 h1{font-size:clamp(42px,6vw,78px)}
 h1.mid{font-size:clamp(36px,4.6vw,56px)}
 h2{font-size:clamp(31px,4vw,50px)}
@@ -54,11 +56,10 @@ main:focus,h1:focus,h2:focus,dialog:focus{outline:0;box-shadow:none!important}
 .mut{color:var(--text-muted)}.sm{font-size:14px;line-height:1.45}
 .num,.dn,.up{font-variant-numeric:tabular-nums}
 /* a small $, the dollars, and raised cents */
-.price{display:inline-block;font-family:Archivo,"Arial Narrow",sans-serif;font-stretch:66%;font-weight:900;line-height:.82;letter-spacing:-.03em;white-space:nowrap;font-variant-numeric:lining-nums}
+.price{display:inline-block;font-family:var(--narrow);font-stretch:66%;font-weight:900;line-height:.82;letter-spacing:-.03em;white-space:nowrap;font-variant-numeric:lining-nums}
 .price i{margin-right:.03em;font-style:normal;font-size:.5em;vertical-align:.62em;letter-spacing:0}
 .price sup{margin-left:.07em;font-size:.42em;vertical-align:.86em;letter-spacing:0;line-height:0}
 .pr{font-stretch:66%;font-weight:900;font-size:30px;line-height:1;letter-spacing:-.02em;white-space:nowrap}
-.pr.big{font-size:clamp(64px,9vw,120px)}
 .noprice{font:600 16px/1.3 Archivo,system-ui,sans-serif;letter-spacing:0}
 .dn,.up{font-weight:700;font-size:14px;white-space:nowrap}
 .dn{color:var(--text-success)}.up,.warn{color:var(--check)}
@@ -120,7 +121,7 @@ summary::-webkit-details-marker{display:none}
 .nav a:hover{color:var(--text)}
 .nav a[aria-current]{color:var(--text);box-shadow:inset 0 -4px 0 var(--accent)}
 .nav b{margin-left:6px;padding:0 6px;background:var(--lilac);color:var(--ink);font-size:13px;line-height:20px;font-weight:750}
-.who-out,.hd .in-out{display:flex;gap:8px;flex:none}
+.who-out{display:flex;gap:8px;flex:none}
 .hd .bell{margin-right:-20px}
 .av{width:48px;height:48px;flex:none;display:grid;place-items:center;background:var(--lilac);color:var(--ink);font-weight:850;font-size:18px;text-decoration:none}
 .av:hover{background:var(--pale)}
@@ -146,8 +147,6 @@ summary::-webkit-details-marker{display:none}
 .th{position:relative;flex:none;isolation:isolate;overflow:hidden;width:100%;aspect-ratio:4/3;background:var(--type)}
 .th img{position:absolute;inset:0;width:100%;height:100%;padding:6px;object-fit:contain}
 .th.s{width:64px;aspect-ratio:1}.th.s img{padding:3px}
-.th.m{width:112px;aspect-ratio:1}
-.th.l{aspect-ratio:1.15}.th.l img{padding:16px}
 
 /* shelves: bays with no gaps between them, each lit from the top in the colour of its kind. The lights are the one place with shadows */
 .shelf{container-type:inline-size;background:var(--deep)}
@@ -331,15 +330,9 @@ summary::-webkit-details-marker{display:none}
 
 /* lists on the release calendar and the account pages */
 .nm{display:block;min-height:44px;color:var(--text);text-decoration:none}
-.nm h2,.nm h3,.ttl{font:750 17px/1.25 Archivo,system-ui,sans-serif;letter-spacing:0;overflow-wrap:anywhere}
-.nm:hover h2,.nm:hover h3,.nm:hover .ttl{text-decoration:underline}
-.news{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:48px}
-.news a{display:flex;align-items:center;gap:14px;padding:12px 0;border-top:2px solid var(--rule);color:var(--text);text-decoration:none;height:100%}
-.news a>span{flex:1;min-width:0}
-.news a:hover .ttl{text-decoration:underline}
-.ttl,.sub{display:block}
-.badge{padding:3px 10px;font-size:13px;font-weight:650;background:var(--hover);color:var(--text-success)}
-.badge.soon{color:var(--accent)}
+.nm h3,.ttl{font:750 17px/1.25 Archivo,system-ui,sans-serif;letter-spacing:0;overflow-wrap:anywhere}
+.nm:hover h3,.nm:hover .ttl{text-decoration:underline}
+.ttl{display:block}
 
 /* price tiles: the price, the name, the shop, then the product in the corner */
 .mosaic{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-flow:dense}
@@ -398,7 +391,7 @@ summary::-webkit-details-marker{display:none}
 .now .price{font-size:clamp(116px,16vw,226px);color:var(--accent)}
 .now.long .price{font-size:clamp(92px,12vw,168px)}
 .now.was .price{color:var(--text-muted)}
-.now .noprice{font:900 clamp(44px,6vw,72px)/1 Archivo,"Arial Narrow",sans-serif;font-stretch:72%}
+.now .noprice{font:900 clamp(44px,6vw,72px)/1 var(--narrow);font-stretch:72%}
 .saving{margin-bottom:4px;padding:7px 12px;background:var(--green);color:var(--ink);font-weight:800;line-height:1.4}
 .saving.plain{background:var(--block);color:var(--text)}
 .saving .st{font-size:16px;font-weight:700}
@@ -565,8 +558,7 @@ details[open]>summary .shut,details:not([open])>summary .opened{display:none}
 /* who has pre-orders for a release. A whole block can be pressed, not only the name */
 .shops{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:0 32px}
 .shops li{position:relative;padding:12px 0;border-top:2px solid var(--rule);overflow-wrap:anywhere}
-.shops a,.shops strong{color:var(--text);font-weight:650}
-.shops a{text-decoration-color:var(--accent)}
+.shops a{color:var(--text);font-weight:650;text-decoration-color:var(--accent)}
 .shops a::after{content:"";position:absolute;inset:0}
 .about{padding:16px 20px}
 .about>.col{flex:1 1 240px}
@@ -720,18 +712,15 @@ dialog::backdrop{background:#0b0c19cc}
 .read>div,.read section{display:flex;flex-direction:column;gap:12px}
 .read ul{list-style:disc;padding-left:22px;display:flex;flex-direction:column;gap:8px}
 .read li::marker{color:var(--text-muted)}
-.legal{display:flex;flex-wrap:wrap;gap:0 24px}
-.legal a{display:inline-flex;align-items:center;min-height:44px}
 .why li{display:flex;gap:12px;align-items:flex-start}
 .why svg{color:var(--text-success);margin-top:2px}
 
 /* watchlist, dashboard, settings */
-.empty{align-items:center;text-align:center;padding:64px 24px;gap:20px}
 .wl{width:100%;border-collapse:collapse}
 .wl th,.wl td{padding:12px 10px;border-bottom:2px solid var(--rule);text-align:left;vertical-align:middle}
 .wl thead th{font-size:14px;font-weight:600;color:var(--text-muted);padding-top:0;white-space:nowrap}
 .wl tbody tr:last-child>*{border-bottom:0}
-.wl thead th:first-child{width:28%}
+.wl thead th:first-child{width:42%}
 .wl .r{text-align:right}
 .wl .dn{white-space:normal}
 /* their own shelf. Under each product is the price it's waiting for, over the link that fills the bay */
@@ -792,6 +781,9 @@ dialog::backdrop{background:#0b0c19cc}
 .hit.panel{box-shadow:inset 0 4px 0 var(--text-success)}
 .hit>.row{flex-wrap:nowrap}
 .hit .nm{min-height:0}
+/* two buttons that share the width */
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.two .b{padding-block:8px;line-height:1.3}
 .dash{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:24px;align-items:start}
 .recent li>[aria-hidden]{width:18px;text-align:center;font-size:16px;align-self:flex-start}
 .set{display:grid;grid-template-columns:264px minmax(0,1fr);gap:24px 32px;align-items:start}
@@ -816,15 +808,12 @@ dialog::backdrop{background:#0b0c19cc}
 .tg[aria-checked=true]::before{background:var(--accent);border-color:var(--accent)}
 .tg[aria-checked=true]::after{left:30px;background:var(--bg)}
 @media (prefers-reduced-motion:no-preference){.tg::after{transition:left .15s}}
-.when h2:focus{outline:0}
-.wl.al thead th:first-child{width:42%}
 
 @media (max-width:1040px){
   .hd:has([data-who]:not([hidden])) .srch{display:none} /* no room beside the account links */
   .auth{grid-template-columns:minmax(0,480px)}
   .set{grid-template-columns:184px minmax(0,1fr)}
   .dash{grid-template-columns:minmax(0,1fr)}
-  .th.l{aspect-ratio:1.9}
 }
 @media (max-width:900px){
   .hd>div{gap:0 18px}.nav{gap:16px}.hd .bell{margin-right:-10px}
@@ -848,24 +837,20 @@ dialog::backdrop{background:#0b0c19cc}
   #ask{width:100%}
   #toast{bottom:calc(16px + env(safe-area-inset-bottom))}
   .why{padding:20px 16px}
-  .empty.panel{padding:48px 16px}
   .lines li{flex-wrap:wrap}
   .lines li>.spark{display:none}
-  /* each watched item becomes a card */
+  /* each alert becomes a card */
   .wl,.wl tbody{display:block}
   .wl thead{display:none}
-  .wl tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:16px 0;border-bottom:2px solid var(--rule);position:relative}
+  .wl tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:16px 0;border-bottom:2px solid var(--rule)}
   .wl tr:first-child{padding-top:0}.wl tr:last-child{border-bottom:0;padding-bottom:0}
   .wl tbody th,.wl tbody td,.wl tbody .r{display:block;padding:0;border:0;text-align:left}
-  .wl tbody th,.wl td[colspan]{grid-column:1/-1}
+  .wl tbody th{grid-column:1/-1}
   .wl .lab{display:block}
   .set{grid-template-columns:minmax(0,1fr)}
   .sn{flex-direction:row;overflow-x:auto;margin:0 -16px;padding:0 16px;scrollbar-width:none}
   .panel{padding:18px 16px}
-  .th.m{width:88px}
   .only{display:block}
-  .news{grid-template-columns:minmax(0,1fr)}
-  .pr.big{font-size:52px}
   dialog{width:100%;max-width:none;max-height:88vh;max-height:88dvh;margin:auto 0 0}
 }
 @media (max-width:380px){.strip :is(select,.pick){font-stretch:80%}}
