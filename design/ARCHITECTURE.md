@@ -8,11 +8,12 @@
 - `check.py`: reads shops that are due, compares with the last result, writes `data.json`, `days.json.gz` and `history.json`.
 - `.github/workflows/check.yml`: each run starts the next about 15 minutes later. It calls `prices.yml`, where one job reads the shops with no right to change this repository, and another saves the prices. Each shop is read about every 30 minutes, very large ones about every 90. It runs on `main`.
 - `split.mjs`: turns those files into the small ones the site reads. See "Addresses and small files" below.
+- `price-report.mjs`: makes the weekly price report, for `split.mjs`. See "The weekly price report" below.
 - `releases.json`: when things come out, from Pokémon's own announcements. See "The release calendar" below.
 - `docs/`: the whole site. It reads the small files from the `data` branch through `raw.githubusercontent.com`.
-- `docs/data.json`, `docs/history.json`, `docs/days.json.gz` and `docs/names.json` exist only while a check runs. Don't commit them: everything in `docs/` is published.
+- `docs/data.json`, `docs/history.json`, `docs/days.json.gz`, `docs/names.json` and `docs/price-reports.json` exist only while a check runs. Don't commit them: everything in `docs/` is published.
 
-Pushing changes to `check.py`, `catalog.py`, `split.mjs`, `corrections.json` or `stores.json` on `main` starts a check.
+Pushing changes to `check.py`, `catalog.py`, `split.mjs`, `price-report.mjs`, `corrections.json` or `stores.json` on `main` starts a check.
 
 ## Real data, 28 December 2026
 
@@ -139,14 +140,14 @@ To switch it off, turn it off in Supabase first.
 
 ### Addresses and small files
 
-- **Pages:** `/`, `/browse?…`, `/product/NAME`, `/set/NAME`, `/type/NAME`, `/shop/ID`, `/shops`, `/releases` and the account pages. `/picture/NAME.png` is a product's share picture. `browseLink()` and `pageFilters()` in `docs/data.js` turn filters into addresses and back. One set, type or shop with nothing else chosen has a page of its own; anything more is a `/browse` address.
+- **Pages:** `/`, `/browse?…`, `/product/NAME`, `/set/NAME`, `/type/NAME`, `/shop/ID`, `/shops`, `/releases`, `/price-report` and the account pages. `/picture/NAME.png` is a product's share picture. `browseLink()` and `pageFilters()` in `docs/data.js` turn filters into addresses and back. One set, type or shop with nothing else chosen has a page of its own; anything more is a `/browse` address.
 - **Names:** `split.mjs` names a product from its words and language, and adds a number if another product has that name. `names.json` on the `data` branch is the record. **Never delete it.** A name is never given to a different product. When better matching gives a product a new key, the old key points to wherever most of its listings went. Its old address then redirects, and watches and older emails follow it too.
-- **Files on the `data` branch:** `product/NAME.json` (one product, or `{"to": NAME}` for an old address), `search.json.gz` (every product, without listing titles or links), `set/`, `type/` and `shop/` (the first 48 products), `shops.json` (every shop and how much it has), `releases.json` (the release calendar), `browse.json`, `sitemap.xml` and `names.json`. `data.json`, `data.json.gz`, `history.json` and `days.json.gz` stay for the next check, the alert emails, and as the site's fallback.
+- **Files on the `data` branch:** `product/NAME.json` (one product, or `{"to": NAME}` for an old address), `search.json.gz` (every product, without listing titles or links), `set/`, `type/` and `shop/` (the first 48 products), `shops.json` (every shop and how much it has), `releases.json` (the release calendar), `price-report.json` and `price-report/DATE.json`, `browse.json`, `sitemap.xml`, `names.json` and `price-reports.json`, the record of weekly price reports. `data.json`, `data.json.gz`, `history.json` and `days.json.gz` stay for the next check, the alert emails, and as the site's fallback.
 - **The first page** comes from `cloudflare/worker.mjs` and `pages.mjs`, for every address that isn't a file. They run the site's own `docs/views.js` through `html.mjs`, which escapes everything, so the browser and Cloudflare can't show different things. A product page carries its own small file inside it, so `app.js` can take over without asking for anything. The worker keeps the last copy of each file for a day in case GitHub doesn't answer. Without one it sends an empty page with status 503, and the browser tries for itself.
 - **The price history chart** is `docs/chart.js`. It draws without scripts too, and `reader()` adds the reading of one day: a real slider for the keyboard and screen readers, with a layer above it for pointing and touch.
 - **`docs/count.js` is loaded on its own**, because an ad blocker could stop a file with that name. The site works without it.
 - **While a release goes out**, a browser can get some old scripts and some new ones for a few seconds, and then none of them run. `theme.js` notices and loads the page again, three times at most. `app.js` sets `ppStarted` once it's running.
-- **Search engines** are asked to list products sold by 5 or more shops, sets, types, `/shops` and `/releases`. Everything else has `noindex`. The number is `MANY`, in both `split.mjs` and `pages.mjs`.
+- **Search engines** are asked to list products sold by 5 or more shops, sets, types, `/shops`, `/releases` and every weekly price report. Everything else has `noindex`. The number is `MANY`, in both `split.mjs` and `pages.mjs`.
 - **Older links** still work, and `route()` in `docs/app.js` translates them: `#/page?…`, `#q=…` from before that, and the logins Supabase's standard emails add. Codes from emails stay after a `#`, because browsers never send that part to a server. Supabase still only needs `https://pokeprice.org/` as its allowed address.
 - **Files need `/` in front** on Cloudflare, so `build.mjs` adds it. `docs/index.html` can't have it, because the old GitHub Pages address is a folder down and has to load `theme.js` to send people on.
 - **Limits:** Cloudflare's free plan runs the worker 100,000 times a day, with 10 ms of computing for each. Files don't count. Checked on 30 December 2026.
@@ -156,7 +157,7 @@ To switch it off, turn it off in Supabase first.
 
 Built in January 2027. `design/SPEC.md` says what each page looks like. This is where it lives.
 
-- **Pages are written once.** `docs/views.js` and `docs/home.js` make them, for the browser and for the page Cloudflare sends first. So nothing in either file may use the browser. The page as sent has no buttons, because they'd do nothing until the scripts arrive.
+- **Pages are written once.** `docs/views.js`, `docs/home.js` and `docs/price-report.js` make them, for the browser and for the page Cloudflare sends first. So nothing in those files may use the browser. The page as sent has no buttons, because they'd do nothing until the scripts arrive.
 - **Nothing should move when the scripts take over.** `hold()` keeps the place of a button, `filterSpace()` the filters and `darkShelf()` a list. In `docs/style.css`, `[data-first]` means the page as sent, and `.later` hides the shops the slider and "Show all" are for, but only where scripts can run.
 - **Kinds:** `GROUPS` in `docs/data.js` puts the 15 types into six kinds, and `docs/style.css` has a `type-` class with the colour for each. A type that isn't in `GROUPS` counts as a collection.
 - **Photos** are the shops' own. `photoOf()` in `docs/data.js` chooses which shop's. If a shop's photos have a dark or busy background, or a logo, add its `id` to `DARK` or `BUSY` there. The choice reaches the site with the next price check.
@@ -210,6 +211,22 @@ Built in January 2027. `design/SPEC.md` says what each page looks like. This is 
 - **Asking for an email** saves a row in `watches` with the kind `release` and the `name` from `releases.json`, which is why a name can't change. If a release leaves the file, its rows stay and say nothing.
 - **The rules** are in `opened()` in `alerts/plan.mjs`. It remembers which kinds of product had pre-orders open, and a kind that wasn't open last time is news. The first look has nothing to compare with, so it goes by when each shop's listing last changed. Half an hour before they asked still counts as new, because the page they asked on can be that old. Each kind is sent at most once every 3 hours, and shops that haven't answered for 6 hours don't count. If they also watch the product, it's one line in one email.
 - **To go live:** apply `20261231060000_releases.sql`, then merge. The site and the alerts before it aren't affected. Without it the button can't save, and says so.
+
+### The weekly price report
+
+- **Making it:** `weekly()` in `price-report.mjs` runs at every check. The first one from 7 am on a Sunday in Sydney makes that Sunday's report, once a full week is on record. `makeReport()` puts each product's cheapest price next to its row in `days.json.gz` for seven days before. If no check runs that Sunday, there's no report for it.
+- **The rules** are in `docs/data.js`. `trusted()` says whether a product counts, `weekMoves()` compares them with a week before, and `bigMoves()` picks the ones worth listing. Home's "Biggest price drops this week" uses all three.
+- **The record** is `price-reports.json` on the `data` branch, with every report as it was that morning. It can't be made again, so **never delete it**.
+- **What the page reads** is made from the record at every check, with each product's name, photo and address of today, and `now` if its price has changed. A dearer product never has a shop's name in it, and neither does a shop that has come off the site.
+- **Wrong matches:** a row comes out for good once its listing belongs to another product, or `corrections.json` leaves it out. The record has 12 of each list and pages show 8, so there are more to take its place. The counts at the top stay as they were.
+- **Trouble with it can't stop the prices.** `split.mjs` prints the error, keeps the record as it was, and carries on.
+- **The page** is `weeklyView()` in `docs/price-report.js`. Its file is in the page as sent, like a product's. The code says `weekly`, because `report` is what a visitor sends about a wrong match.
+- **Who gets the email:** `alert_settings.report`, off at first. `report_at` is when they last switched it, which is the record of them asking. For someone who ticked the box when they signed up, and hasn't changed a setting since, the tick is with their login, beside the date they joined.
+- **When it goes:** `weeklyDue()` in `alerts/plan.mjs`, from 7 am to noon on the Sunday. A summary due that morning waits for the report until 9 am, and then both go in one email of the kind `report`. `seen.report` is the last one a person was sent.
+- **The limit:** `REPORTS` in `alerts/send.mjs` is how many people a day get it in an email of its own. It's 60, because Resend's free plan takes 100 a day, and alerts and logins need some. The rest get it on Monday and Tuesday, so past 180 people some would miss out. Upgrade Resend before that, then raise it.
+- **Unsubscribing:** the links in it end in `only=report`, and `unsubscribe()` in the database then stops the report and a weekly summary, but no price alerts. Without that ending it stops everything.
+- **Visitor counts** add every report to `/price-report`.
+- **To go live:** apply `20270101000000_price_report.sql`, then merge. The site and the alerts before it aren't affected, and the new site can't load watchlists without it.
 
 ### Share pictures
 

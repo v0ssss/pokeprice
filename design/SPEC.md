@@ -69,6 +69,7 @@ All of them are at the top of `docs/style.css`.
 | A page for each set | Everyone | Growth 1 |
 | Shops we check, and a page for each shop | Everyone | Growth 3a |
 | Release calendar | Everyone | Growth 3c |
+| Weekly price report | Everyone | Growth 3e |
 | Log in, Create account, Reset password | Logged out | 2 |
 | Dashboard, Watchlist, Settings | Logged in | 2 |
 | Alerts and emails | Logged in | 3 |
@@ -76,7 +77,7 @@ All of them are at the top of `docs/style.css`.
 
 **Header:** logo, Browse, Releases, Shops and Watchlist, a search box, then Log in and Create account. Logged in, a Dashboard link, the bell and the account's letter replace those two, and Watchlist has a count. Home and Browse have their own search, so the header's is hidden there. On phones the four links are a second row, Create account is on Home and in the footer, and the search is on Home and Browse.
 
-**Footer:** the theme switch, links to Browse, the release calendar and the shops, the three newest sets, the account pages, the privacy policy and the terms. Then "Prices don't include postage. Confirm the price and stock on the shop's own page before you pay.", and a line saying the site isn't affiliated with The Pokémon Company or any shop.
+**Footer:** the theme switch, links to Browse, the weekly price report, the release calendar and the shops, the three newest sets, the account pages, the privacy policy and the terms. Then "Prices don't include postage. Confirm the price and stock on the shop's own page before you pay.", and a line saying the site isn't affiliated with The Pokémon Company or any shop.
 
 "Skip to content" comes first on every page.
 
@@ -125,7 +126,7 @@ A type's page and a shop's page are this page with one filter chosen. A set has 
 - **The deal** is the biggest percentage under the typical price, for something in stock at 10 or more shops. Over 40% is more likely a wrong match, so it doesn't count. Neither does a listing with a note, such as pre-owned, or one we couldn't check last time. With no deal it's the product at the most shops, and nothing is said about a saving.
 - **Eight tiles:** the newest set's booster box, twice as big, then the kinds of product most shops have in stock, each from a different set.
 - **What does your money get?** A slider from $20 to $600, starting at $300. For each kind of product, the English set that gives the most packs for that much, with a block for every pack. If it isn't enough for any, it says what they start at. A price counts when three or more shops have the product, and it isn't over 40% under the middle one.
-- **Biggest price drops this week:** needs a week of history. Hide it until at least four products qualify.
+- **Biggest price drops this week:** the top four, by the same rules as the weekly price report, which it links to. It needs a week of history. Hide it until at least four products qualify.
 - **Just in stock:** the last six from `since`, newest first, in stock only.
 - **Newest sets:** the six newest with something in stock or on pre-order. Each opens its set.
 - **Coming out soon:** the next four releases, each with the days left, its date and how many shops have pre-orders. Hide it when there are none.
@@ -203,6 +204,24 @@ The top is in the page as sent, before any prices arrive, and it can be used str
 - What someone asked for is on their watchlist under "Pre-order emails", and with their alerts on single items. Either place can remove it.
 - The button needs accounts and alert emails to be on. Without them, the page has everything else.
 
+## Weekly price report
+
+- `/price-report` has the newest one. Each also has an address of its own, such as `/price-report/2027-01-10`, by the Sunday it came out.
+- A new one comes out every Sunday, at the first check from 7 am Sydney time. It puts each product's cheapest price in stock next to its cheapest a week before.
+- **What counts:** sealed products that 5 or more shops have in stock. Cases don't. Neither does a price over 40% under the typical one, a listing with a note, such as pre-owned, or one we couldn't check last time. Those would win every week.
+- **Top:** how many products got cheaper and dearer, by 1% or more, out of how many, and when the prices are from, with "postage not included". Beside it are up to eight of the biggest drops as tiles, each with a photo of the real product, its price, how far it fell and the shop. On phones the tiles come after the words.
+- **Dearer this week:** up to eight, with how many shops have each one in stock. Never name a shop here. It says a price can also go up because the cheapest shop sold out.
+- Both lists need a change of 5% and $2 or more.
+- **What should you pay?** A table each for English booster boxes, Japanese booster boxes, Elite Trainer Boxes, booster bundles and booster packs, with the five products that most shops have. Each row has the cheapest price, the typical one, and how far the typical one moved in the week.
+- **How we work it out** gives both dates and what counts. It says these are prices, not advice. Never say what to buy, or what something will be worth.
+- **The prices never change after that morning.** In the two lists, a product that costs something else by now says so underneath: "Now $219.00", "Not in stock now" or "No shop lists it now".
+- An older report has a button to the newest one. Every report links to the ones before it.
+- **Before the first one,** the page says what it will have and the day it comes out, with four popular products as the tiles.
+- **Email me this on Sundays** is a button at the top and again at the foot. Someone who isn't logged in does that first, and it's switched on when they arrive. Then the button says "We'll email you on Sundays", and pressing it again switches it off. It needs accounts and alert emails to be on.
+- The same choice is a switch in Alerts and emails, off at first, and in the tick box on Create account.
+- **The email** has five drops, three rises, how many products moved and a button to the whole report. It goes out from 7 am on the Sunday. If they get a summary of their watchlist that morning, both come in one email, with the summary first.
+- **Unsubscribing** from that email stops the report and the weekly summary. Price alerts carry on, and the page says so, with a button that stops everything.
+
 ## Watchlist (phase 2)
 
 - **A shelf of their own,** with one bay for each product, however many ways it's watched. The price is the cheapest anywhere for someone watching every shop, or else at the shops they watch. It says who has it, how many shops do, and the change since last week if there is one.
@@ -251,7 +270,7 @@ Opens only when a logged-out visitor taps Watch or Watch this search. Shows the 
 ## Log in, Create account, Reset (phase 2)
 
 - Log in: an emailed link comes first. "Use a password instead" swaps to email, password, show password, stay logged in and forgot password, and keeps the address already typed. Errors never reveal which half was wrong. Google is left for later.
-- Create account: display name, email, optional weekly summary, unticked at first. No password: it can be added in Settings, at least 12 characters.
+- Create account: display name, email, and a tick box for the weekly price report with a summary of their watchlist, unticked at first. No password: it can be added in Settings, at least 12 characters.
 - The link opens "Log in to PokePrice", with "Stay logged in on this device" and a Log in button. If the first page is still open in the same browser, it moves on by itself.
 - The waiting item shows above the form when there is one.
 - Reset: ask, check your email, choose a new password. Same message whether or not the account exists.
@@ -270,7 +289,7 @@ Opens only when a logged-out visitor taps Watch or Watch this search. Shows the 
 - Security: email (a new address must be confirmed), password, logging out other devices.
 - Your data: download watchlist as CSV, delete account.
 - Setting a password and deleting the account both check who's asking, with an emailed link or the current password. The link comes first for someone who logged in with one, and the password for someone who used that. Straight after opening a link, neither is asked for.
-- Alerts and emails: one main switch, then price drops, price increases, target reached, percentage changes (with amount), back in stock, pre-orders open. Summary off, daily or weekly. How often. Alerts on single items. Send a test email.
+- Alerts and emails: one main switch, then price drops, price increases, target reached, percentage changes (with amount), back in stock, pre-orders open. Summary off, daily or weekly. How often. The weekly price report. Alerts on single items. Send a test email.
 
 ## Emails (phase 3)
 

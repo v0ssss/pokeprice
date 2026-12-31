@@ -5,6 +5,7 @@ import {html, esc} from './html.mjs'; // must come first: the site's display cod
 import {h, money, plural, productLink} from '../docs/ui.js';
 import {fromFile, typeOf, slug, newFilters, groupOf, GROUPS, PLURAL} from '../docs/data.js';
 import {productView, productHead, listHead, pictureWords, pictureLink, pictureAlt, bay, shelf, darkShelf, kinds, filterSpace, compareWords, preNote, shopsView, shopPanel, SHOPS, setView, releasesView, RELEASES} from '../docs/views.js';
+import {weeklyView, weeklyHead} from '../docs/price-report.js';
 
 const SITE = 'https://pokeprice.org', MANY = 5; // the same as in split.mjs: search engines are asked to list a product once this many shops sell it
 // the pages docs/app.js draws by itself. Search engines are asked to leave out the ones about someone's account
@@ -40,6 +41,8 @@ money(1); plural(1, 'shop'); checked(0)();
 
 const build = (shell, about, parts, data = '') => swap(swap(shell, 'head', head(about)), 'main', `<main class="w" id="main" tabindex="-1" data-first="${esc(about.path)}">${html(parts)}</main>${data}`);
 const loading = () => h('div', null, darkShelf());
+// app.js reads the same file from the page, so it doesn't have to ask for it again. Text in a script like this never runs.
+const kept = text => `<script type="application/json" id="first">${text.replace(/</g, '\\u003c')}</script>`;
 // The top of Browse, laid out like the finished page. The buttons for each kind are links here, to the page about its main type.
 const top = (title, f, faces, ...more) => [h('h1', {tabindex: -1}, title), ...more, kinds(faces, (k, ...inside) => h('a', {class: [k && 'type-' + k, k === (f.type ? groupOf(f.type) : '') && 'on'].filter(Boolean).join(' '), href: k ? '/type/' + slug(PLURAL[GROUPS[k].types[0]]) : '/browse'}, inside)), filterSpace(f), h('h2', {class: 'hide'}, 'Products')];
 const missing = (heading, text) => [h('div', {class: 'col'}, h('h1', {class: 'mid', tabindex: -1}, heading), h('p', {class: 'mut'}, text), h('div', null, h('a', {class: 'b', href: '/browse'}, 'Browse all products')))];
@@ -56,9 +59,7 @@ export async function answer(path, search, {shell, read}) {
     const g = JSON.parse(text);
     if (g.to) return {to: '/product/' + g.to};
     const words = pictureWords(fromFile(g), g.checked);
-    // app.js reads the same file from the page, so it doesn't have to ask for it again. Text in a script like this never runs.
-    return {status: 200, page: build(shell, {...productHead(g), path: productLink(g), index: g.total >= MANY, picture: {src: pictureLink(g, words), alt: pictureAlt(words)}}, productView(g, {hist: g.history, at: g.checked, checked: checked(g.checked), still: true}),
-      `<script type="application/json" id="first">${text.replace(/</g, '\\u003c')}</script>`)};
+    return {status: 200, page: build(shell, {...productHead(g), path: productLink(g), index: g.total >= MANY, picture: {src: pictureLink(g, words), alt: pictureAlt(words)}}, productView(g, {hist: g.history, at: g.checked, checked: checked(g.checked), still: true}), kept(text))};
   }
 
   if (['set', 'type', 'shop'].includes(first) && name) {
@@ -80,6 +81,12 @@ export async function answer(path, search, {shell, read}) {
   if (first === 'releases' && !name) { // the same goes for this one
     const text = await read('releases.json'), {checked: at, releases} = text ? JSON.parse(text) : {};
     return {status: 200, page: build(shell, {...RELEASES, path: '/releases', index: true}, releases ? releasesView(releases, {checked: checked(at)}) : [loading()])};
+  }
+
+  if (first === 'price-report') { // the newest one, or the one from a Sunday
+    const text = !name || /^\d{4}-\d\d-\d\d$/.test(name) ? await read(name ? `price-report/${name}.json` : 'price-report.json') : null, d = JSON.parse(text || '{}');
+    if (name && !text) return nothing('We can’t find that report', 'There wasn’t one that day, or the link is incomplete.');
+    return {status: 200, page: build(shell, {...weeklyHead(d, name), path, index: Boolean(d.date)}, weeklyView(d, {still: true}), text ? kept(text) : '')};
   }
 
   if (first === 'browse' && !name) {

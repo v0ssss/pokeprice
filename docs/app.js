@@ -4,6 +4,7 @@ import {h, put, cross, mark, letter, tick, lens, money, plural, ago, productLink
 import {homePage} from './home.js';
 import {productView, productHead, listHead, bay as lit, shelf, darkShelf, kinds, field, compareWords, parts, shopRows, preNote, secondHand, saveRow, named, shopsView, shopWall, shopPanel, SHOPS,
   setView, releasesView, comingPanel, RELEASES} from './views.js';
+import {weeklyView, weeklyHead} from './price-report.js';
 import {reportButton} from './wrong-match.js';
 import {shareButton} from './pass-on.js';
 import * as config from './config.js';
@@ -22,6 +23,7 @@ document.body.append(asking, toastBox);
 const PAGE = 48;
 let data = null, groups = new Map(), past = {}, failed = false, loadedAt = 0; // every product, once a page needs them
 const files = new Map(), moves = new Map(); // products read from their own files, by address, and the products that old keys lead to now
+const weeks = new Map(); // weekly price reports, by date, with the newest one under ''
 let view = '', f = newFilters(), landed = null, shown = PAGE, finding, typing, updateBrowse;
 
 // ---------- small parts ----------
@@ -123,12 +125,26 @@ async function unwatch(row) {
     {label: 'Undo', run: () => account.add(release ? {...row, created_at: null} : row).catch(e => toast(account.explain(e)))});
   if (['watchlist', 'alerts'].includes(view)) toastBox.querySelector('button')?.focus({preventScroll: true}); // the button they pressed has gone
 }
+// The weekly price report by email. Someone without an account logs in first, and then arrive() switches it on.
+async function weeklyEmail(on) {
+  try { await account.saveSettings({report: on}); } catch (e) { return toast(account.explain(e)); }
+  document.querySelectorAll('.w8').forEach(e => e.sync?.());
+  if (on && !account.settings.email_on) return toast('Saved, but your emails are all off, so this one won’t be sent.', {label: 'Turn them on', run: () => go('/alerts')});
+  toast(on ? 'We’ll email you the price report on Sundays.' : 'You won’t get the price report by email.', {label: 'Undo', run: () => weeklyEmail(!on)});
+}
+function weeklyButton(cls, words) {
+  const is = () => Boolean(account.user && account.settings?.email_on && account.settings.report);
+  const b = h('button', {class: cls + ' w8 mail', type: 'button', onclick: () => account.user ? weeklyEmail(!is()) : watchPrompt({kind: 'report', term: 'weekly', label: 'Weekly price report', links: []})});
+  b.sync = () => { b.setAttribute('aria-pressed', is()); put(b, is() ? tick() : letter(), is() ? 'We’ll email you on Sundays' : words); };
+  b.sync();
+  return b;
+}
 function watchPrompt(item, g) {
   if (g && !item.links.length) linksFor(g).then(links => { item.links = links; }); // here long before anyone finishes logging in
   const wait = () => account.waiting.set({...item, path: item.shop_id ? productLink(g) : here()});
-  const release = item.kind === 'release';
-  ask(release ? 'Log in to get this email' : item.alert ? 'Log in to save this alert' : 'Log in to watch this',
-    h('div', {class: 'row item-wait'}, g && picture(g, 's'), h('div', {class: 'grow'}, h('strong', null, item.kind === 'search' ? `Search: ${item.label}` : item.label), h('p', {class: 'mut sm'}, [item.shop_id && `At ${item.shop}. `, item.alert || release ? `Email me when: ${item.more ? 'more ' : ''}${alerts.says(item).toLowerCase()}` : 'Ready to add to your watchlist']))),
+  const release = item.kind === 'release', weekly = item.kind === 'report';
+  ask(release || weekly ? 'Log in to get this email' : item.alert ? 'Log in to save this alert' : 'Log in to watch this',
+    h('div', {class: 'row item-wait'}, g && picture(g, 's'), h('div', {class: 'grow'}, h('strong', null, item.kind === 'search' ? `Search: ${item.label}` : item.label), h('p', {class: 'mut sm'}, [item.shop_id && `At ${item.shop}. `, weekly ? 'By email, every Sunday morning' : item.alert || release ? `Email me when: ${item.more ? 'more ' : ''}${alerts.says(item).toLowerCase()}` : 'Ready to add to your watchlist']))),
     h('p', {class: 'mut'}, 'A free account keeps your watchlist on every device and emails you about price drops and restocks.'),
     h('div', {class: 'col'}, h('a', {class: 'b full', href: '/register', onclick: wait}, 'Create free account'), h('a', {class: 'b q full', href: '/login', onclick: wait}, 'I have an account, log in'),
       h('button', {class: 'b q full bare', type: 'button', onclick: () => asking.close()}, 'Not now, keep browsing')));
@@ -375,9 +391,17 @@ function releasesPage() {
   put(main, releasesView(releaseList(data, groups), {checked, button: tellMe}));
 }
 
-// ---------- pages and addresses: /, /browse?q=etb, /product/NAME, /set/NAME, /type/NAME, /shop/ID, /shops, /releases and the account pages ----------
+// the newest weekly price report, or the one with this date. Until the first one, or a check has made its file, the page says when it comes out
+function weeklyPage({name}) {
+  const {d} = weeks.get(name);
+  if (name && !d) return missing('We can’t find that report', 'There wasn’t one that day, or the link is incomplete.');
+  document.title = weeklyHead(d || {}, name).title;
+  put(main, weeklyView(d || {}, {button: account.on && config.ALERTS === 'on' && weeklyButton, corner: g => account.on && watchButton(asItem(g), g)}));
+}
+
+// ---------- pages and addresses: /, /browse?q=etb, /product/NAME, /set/NAME, /type/NAME, /shop/ID, /shops, /releases, /price-report and the account pages ----------
 // Cloudflare sends the first page with its words already in it (cloudflare/pages.mjs). From then on, pages are drawn here.
-const PRICES = {home, product, set: setPage, shops: shopsPage, releases: releasesPage, browse({kind, name, params}) {
+const PRICES = {home, product, set: setPage, shops: shopsPage, releases: releasesPage, 'price-report': weeklyPage, browse({kind, name, params}) {
   landed = null;
   f = kind ? pageFilters(kind, name, data) : readFilters(params);
   if (!f) { f = newFilters(); return missing(); }
@@ -407,6 +431,7 @@ function route() {
   const [first = 'home', name = '', ...more] = pathname.split('/').filter(Boolean), params = new URLSearchParams(HIDDEN.includes(first) ? hash.slice(1) : search);
   if (first === 'product' && !more.length && (name || params.get('id'))) return {page: 'product', name, id: params.get('id'), params};
   if (first === 'set' && name && !more.length) return {page: 'set', name, params};
+  if (first === 'price-report' && /^(\d{4}-\d\d-\d\d)?$/.test(name) && !more.length) return {page: first, name, params};
   if (['type', 'shop'].includes(first) && name && !more.length) return {page: 'browse', kind: first, name, params};
   return {page: !name && first !== 'product' && Object.hasOwn(ALL, first) ? first : 'missing', params};
 }
@@ -426,6 +451,10 @@ function ready({page, name, id}, moved) {
     const kept = files.get(name); // null: there's no such product
     if (kept === null || kept && Date.now() - kept.at < 10 * 60e3) return true;
     file(name).then(again, e => { if (e.message === '404') files.set(name, null); else if (kept) kept.at = Date.now(); else failed = true; again(); });
+  } else if (page === 'price-report') { // it only needs its own small file
+    const kept = weeks.get(name);
+    if (kept && Date.now() - kept.at < 10 * 60e3) return true;
+    read(name ? `price-report/${name}.json` : 'price-report.json').catch(e => { if (e.message === '404') return null; if (kept) return kept.d; throw e; }).then(d => { weeks.set(name, {d, at: Date.now()}); }, () => { failed = true; }).then(again);
   } else if (!PRICES[page] && !LISTS[page] || data) return true;
   else load().then(again);
   return false;
@@ -461,7 +490,7 @@ function show(moved) {
   if (needsLogin) pages.login({asked: page}); else ALL[page](r);
   drawn = true;
   canonical();
-  if (!lost) { const path = needsLogin ? '/login' : location.pathname; count.then(c => c?.page(path)); }
+  if (!lost) { const path = needsLogin ? '/login' : page === 'price-report' ? '/price-report' : location.pathname; count.then(c => c?.page(path)); } // every week's report is counted as one page
   mend();
   if (LISTS[page] && account.state === 'ready') account.refresh(); // it may have changed in another tab
   if (moved && !busy()) { // they may have started typing on Home while the prices were coming
@@ -515,6 +544,7 @@ async function arrive() {
   account.waiting.clear();
   go(w ? w.path.startsWith('#/') ? modern(w.path) : w.path : from || '/dashboard', true);
   if (!w) return;
+  if (w.kind === 'report') return weeklyEmail(true);
   try {
     const row = await account.add({...w, links: (w.links || []).filter(u => typeof u === 'string').slice(0, 5)});
     if (w.kind === 'release') return willTell(w, row);
@@ -601,7 +631,7 @@ const load = () => loading ??= (async () => {
 })().finally(() => { loading = null; });
 // new prices while someone is reading: refresh the page they're on without moving them. Never while they're filling in a form.
 function redraw() {
-  if (!drawn || Object.hasOwn(FORMS, view) || Object.hasOwn(READ, view) || view === 'settings') return;
+  if (!drawn || Object.hasOwn(FORMS, view) || Object.hasOwn(READ, view) || ['settings', 'price-report'].includes(view)) return;
   if (updateBrowse) updateBrowse(); else { const y = scrollY; show(); scrollTo(0, y); }
 }
 async function renew() {
@@ -630,6 +660,9 @@ pages.use(shared);
 alerts.use(shared);
 account.start();
 header();
-const sent = $('first'); // the product in the page Cloudflare sent, so it needn't be asked for again
-if (sent) { try { keep(JSON.parse(sent.textContent)); } catch { /* it's asked for instead */ } sent.remove(); }
+const sent = $('first'); // the product or the price report in the page Cloudflare sent, so it needn't be asked for again
+if (sent) {
+  try { const d = JSON.parse(sent.textContent), {page, name} = route(); if (page === 'price-report') weeks.set(name, {d, at: Date.now()}); else keep(d); } catch { /* it's asked for instead */ }
+  sent.remove();
+}
 show();

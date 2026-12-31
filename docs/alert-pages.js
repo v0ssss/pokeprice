@@ -188,7 +188,7 @@ export function alerts() {
   };
   const row = (name, label, about, extra) => h('div', {class: 'sw'}, h('div', null, h('h3', null, label), h('p', {class: 'mut sm'}, about), extra), flip(name, label));
 
-  const paused = h('p', {class: 'warn sm', role: 'status'}), pause = on => { paused.textContent = on ? '' : 'All alerts and summaries are off. Nothing below is sent until you turn this back on.'; paused.hidden = on; };
+  const paused = h('p', {class: 'warn sm', role: 'status'}), pause = on => { paused.textContent = on ? '' : 'All alerts, summaries and price reports are off. Nothing below is sent until you turn this back on.'; paused.hidden = on; };
   pause(s.email_on);
   const amount = h('input', {class: 'in num', name: 'percent', inputmode: 'decimal', autocomplete: 'off', 'aria-label': 'Percentage', value: Number(s.percent), onchange: async () => {
     const n = Math.round(number(amount.value) * 10) / 10, back = () => { amount.value = Number(account.settings.percent); };
@@ -231,6 +231,8 @@ export function alerts() {
     h('div', {class: 'g2'},
       h('section', {class: 'panel col'}, h('h2', {class: 'sub2'}, 'Watchlist summary'), h('div', null, h('div', {class: 'seg', role: 'group', 'aria-label': 'Summary emails'}, sums)), about),
       h('section', {class: 'panel col'}, h('h2', {class: 'sub2'}, 'How often'), h('label', {class: 'fld'}, 'Price and percentage alerts', often), h('p', {class: 'mut sm'}, 'Target price and stock emails always go straight away.'))),
+    h('section', {class: 'panel'}, h('div', {class: 'sw'}, h('div', null, h('h2', {class: 'sub2'}, 'Weekly price report'), h('p', {class: 'mut gap'}, 'What got cheaper and dearer at Australian shops, by email every Sunday from 7 am Sydney time. If you get a summary of your watchlist that morning too, they come in one email.'),
+      h('a', {class: 'see', href: '/price-report'}, 'See the newest one')), flip('report', 'Weekly price report by email'))),
     h('section', {class: 'panel'}, h('h2', {class: 'below'}, 'Alerts on single items'), list),
     sending && h('div', {class: 'col g8'}, h('div', null, test), said))));
 }
@@ -255,16 +257,19 @@ export async function unsubscribe(params) {
   const head = h('h1', {class: 'mid', tabindex: -1}, 'One moment…'), box = h('div', {class: 'col g20', role: 'status'});
   put(site.main, h('div', {class: 'auth one'}, h('div', {class: 'col g20'}, head, box)));
   const code = params.get('token') || '', whole = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(code);
+  let only = params.get('only') === 'report' ? 'report' : ''; // from the Sunday email, which can stop on its own
   const go = async () => {
     let worked;
-    try { worked = whole && await account.unsubscribe(code); } catch (e) {
+    try { worked = whole && await account.unsubscribe(code, only); } catch (e) {
       head.textContent = 'That didn’t work';
       put(box, h('p', {class: 'mut'}, account.explain(e)), h('div', null, h('button', {class: 'b', type: 'button', onclick: go}, 'Try again')));
       return;
     }
     head.textContent = worked ? 'You’re unsubscribed' : 'This link doesn’t work';
-    put(box, worked ? h('p', null, 'We won’t email you any more alerts or summaries. Your watchlist is still saved.') : h('p', {class: 'mut'}, 'It may be incomplete, or the account may be gone. You can turn emails off after logging in.'),
-      h('p', null, worked && 'Changed your mind? ', h('a', {class: worked ? null : 'see', href: '/alerts'}, worked ? 'Turn them back on' : 'Open Alerts and emails')));
+    put(box, !worked ? h('p', {class: 'mut'}, 'It may be incomplete, or the account may be gone. You can turn emails off after logging in.')
+        : only ? h('p', null, 'We won’t send you the Sunday email any more. We still email you about the prices you watch.') : h('p', null, 'We won’t send you any more emails about prices. Your watchlist is still saved.'),
+      worked && only && h('div', null, h('button', {class: 'b q', type: 'button', onclick: () => { only = ''; head.focus({preventScroll: true}); go(); }}, 'Stop all of them')),
+      h('p', null, worked && 'Changed your mind? ', h('a', {class: worked ? null : 'see', href: '/alerts'}, !worked ? 'Open Alerts and emails' : only ? 'Turn it back on' : 'Turn them back on')));
     if (worked && account.user) account.refresh();
   };
   await go();

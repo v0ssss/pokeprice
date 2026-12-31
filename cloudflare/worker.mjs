@@ -52,12 +52,12 @@ async function sentHere(request, url, most) {
 }
 
 // The press of an email app's own Unsubscribe button comes here without opening a page. Opened in a browser, the address is the site's
-// unsubscribe page, with the code after the # so it isn't sent again.
+// unsubscribe page, with the code after the # so it isn't sent again. The one in the weekly price report only stops that email.
 async function unsubscribe(request, url) {
-  const token = url.searchParams.get('token') || '';
-  if (request.method !== 'POST') return send(302, null, {Location: `${url.origin}/unsubscribe#${new URLSearchParams({token})}`});
+  const token = url.searchParams.get('token') || '', only = url.searchParams.get('only') === 'report';
+  if (request.method !== 'POST') return send(302, null, {Location: `${url.origin}/unsubscribe#${new URLSearchParams({token, ...(only ? {only: 'report'} : {})})}`});
   if (!CODE.test(token)) return send(400);
-  return send((await call('unsubscribe', {p_token: token})).ok ? 200 : 502);
+  return send((await call('unsubscribe', {p_token: token, ...(only ? {p_only: 'report'} : {})})).ok ? 200 : 502);
 }
 
 // docs/count.js sends one of these for each page opened and each link to a shop followed. This passes on the page or the shop, and whether it's a

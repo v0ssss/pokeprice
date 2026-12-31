@@ -15,19 +15,20 @@ The same booster box can be sold by dozens of shops, each with its own price, st
 - **Search.** Finds products by name, set, type or a shop's own wording. "etb" finds Elite Trainer Boxes. If nothing that matches is in stock, it shows what's on pre-order and says so.
 - **Filters.** Language (English, Japanese, Chinese, Korean), availability, product type, set, shop and highest price. They all work on phones, and the page address keeps them, so a search can be shared as a link.
 - **Sorting.** Most shops, just restocked, cheapest or dearest.
-- **Homepage.** Today's best deal, popular products, what's just come into stock, the newest sets and the next releases. The deal is the product furthest under its typical price. Popular means the most shops have it.
+- **Homepage.** Today's best deal, popular products, the week's biggest price drops, what's just come into stock, the newest sets and the next releases. The deal is the product furthest under its typical price. Popular means the most shops have it.
 - **Product pages.** The cheapest price, every shop, price history and more products like it. Slide to the most you'd pay, and the list shows the shops at that price or less. Twelve show at first, with a button for the rest, and sold-out shops are folded away behind a count.
 - **Set pages.** Photos from the set, when it came out or comes out, how many shops have it, and everything in it.
 - **Share a product.** The Share button on a product's page copies its link or opens your phone's share window. Most chats and groups show the link with a picture that has the name, the cheapest price and who has it, the date and our address. You can save the picture too. It needs no account.
 - **Report a wrong match.** Tap the flag beside a shop's listing to tell us it's a different product, amount or language, or that its price or stock is wrong. It needs no account, and nothing is kept about who sent it.
 - **Typical price.** The middle price across the shops with a product in stock, beside the cheapest, so you can see how good the cheapest is. Each shop's price says how far under or over it is. It shows when 5 or more shops have it in stock.
 - **Price history.** A chart of the cheapest and typical price each day, over 30 days, 90 days, 1 year or all of it, with gaps for days when nothing was in stock. Point, touch or use the arrow keys to read a day, or show it as a table. It appears once 14 days are saved. Tracking began on 28 December 2026, and about two years are kept.
+- **Weekly price report.** Every Sunday morning, at [pokeprice.org/price-report](https://pokeprice.org/price-report): how many products got cheaper and dearer that week, the biggest price drops, what went up, and what booster boxes, Elite Trainer Boxes, booster bundles and packs cost. It only covers products that 5 or more shops have in stock. Each report keeps its prices from that morning, at an address of its own. With an account, you can have it emailed to you. The first one comes out on 10 January 2027.
 - **Release calendar.** When new sets and boxes come out in Australia, on a calendar and in a list, with the days left and which shops have pre-orders. The dates come from Pokémon's own announcements. With an account, one tap gets you an email when a release's pre-orders open.
 - **An address for every page.** Each product, set, product type and shop has its own, such as `/product/delta-reign-booster-box-english` or `/set/delta-reign`. They show prices without JavaScript, and older links still open the same page.
 - **Shops we check.** One page has every shop, how much it has in stock and on pre-order, and why some have no prices right now. You can search it and sort it. Each shop's own page also says when it was last checked.
 - **Accounts.** Optional, and only needed to keep a watchlist. You log in with a link we email you, or with a password if you set one. Searching and comparing never need one.
 - **Watching.** Watch a product at every shop, or tap the bookmark beside one shop to follow only that one. Your watchlist is a shelf of your own. It has each product once, with its best price now and a box for the price you're waiting for.
-- **Email alerts.** For price drops, target prices, restocks and pre-orders on what you watch, with a daily or weekly summary if you want one. A target price only counts stock, unless you tick "Count pre-orders too". If something matches several of your watches, it's one line in one email, with every reason.
+- **Email alerts.** For price drops, target prices, restocks and pre-orders on what you watch, with a daily or weekly summary if you want one. A Sunday summary and the weekly price report come in one email. A target price only counts stock, unless you tick "Count pre-orders too". If something matches several of your watches, it's one line in one email, with every reason.
 - **Counts, not tracking.** The site keeps daily totals of pages opened, visits and clicks to each shop. It uses no cookies and keeps nothing about who made them.
 - **Second-hand links.** The same search on eBay and Facebook Marketplace.
 - **Light and dark themes.** Auto is light from 7 am to 7 pm. The switch is at the foot of every page.
@@ -50,7 +51,7 @@ flowchart LR
 1. GitHub Actions runs a check about every 15 minutes. Most shops are read about every 30 minutes, and very large ones about every 90. The checker follows each shop's `robots.txt`, reads it again once a day, and leaves out any shop that asks not to be read.
 2. `catalog.py` works out each listing's set, product type and language from its title. `corrections.json` puts right the ones it gets wrong, and `releases.json` says when things come out.
 3. `check.py` adds the day to each product's record: the cheapest price and its shop, the typical price, and how many shops have stock.
-4. `split.mjs` gives each product an address that lasts and makes the small files the website reads: one for each product, a light index for searching, the list of shops and the release calendar. If better matching changes a product, its old address leads to the new one.
+4. `split.mjs` gives each product an address that lasts and makes the small files the website reads: one for each product, a light index for searching, the list of shops and the release calendar. On Sunday mornings `price-report.mjs` adds the weekly price report. If better matching changes a product, its old address leads to the new one.
 5. All of it is saved to the `data` branch.
 6. Cloudflare sends each page with its prices already in it, and draws the picture that goes with a shared link. From then on the browser reads the small files itself.
 
@@ -71,6 +72,7 @@ Built with Python, plain HTML, CSS and JavaScript, GitHub Actions and Cloudflare
 | `check.py` | Reads the shops, saves the prices and keeps the record of every day |
 | `catalog.py` | Works out set, type and language, and matches products |
 | `split.mjs` | Splits the prices into small files, and keeps the record of product addresses |
+| `price-report.mjs` | Makes the weekly price report, and keeps every one |
 | `corrections.json` | Wrong matches, preferred names and split products, put right by hand |
 | `releases.json` | When sets and products come out, each with the page on Pokémon's site that says so |
 | `test_check.py` | Tests the matching and price rules, and that the checker follows each shop's rules and copes with shops that misbehave, without contacting any |
@@ -80,6 +82,7 @@ Built with Python, plain HTML, CSS and JavaScript, GitHub Actions and Cloudflare
 | `docs/app.js` | Browse, Compare, and moving between pages |
 | `docs/home.js` | The homepage |
 | `docs/views.js` | Product and set pages, shelves and tiles of products, the release calendar and the list of shops, for the browser and Cloudflare alike |
+| `docs/price-report.js` | The weekly price report's page |
 | `docs/data.js` | Matching, search, filters, addresses, price history, and which photo a product has |
 | `docs/art.js` | Each set's colour, and drawings for products no shop has a photo of |
 | `docs/packs.js` | How many packs are in each product. The site doesn't use it until the numbers have been checked |
@@ -90,7 +93,7 @@ Built with Python, plain HTML, CSS and JavaScript, GitHub Actions and Cloudflare
 | `docs/pass-on.js` | The Share button on a product's page, and its window |
 | `docs/count.js` | Sends each page view and shop click to be added to the day's totals |
 | `docs/guard.js`, `docs/legal.js` | The bot check on account forms, and the privacy policy and terms |
-| `alerts/` | Decides who to email, writes the emails and sends them, and passes reports on to the owner |
+| `alerts/` | Decides who to email, writes the emails and sends them, and passes reports of wrong matches on to the owner |
 | `docs/config.js` | Settings for accounts. It stays empty here, and Cloudflare fills it in when it publishes the site |
 | `docs/vendor/supabase.js` | [Supabase's](https://github.com/supabase/supabase-js) login library, only loaded when someone uses an account |
 | `supabase/` | The database for accounts, visitor counts and reports of wrong matches: its tables, access rules, tests and email wording |
@@ -120,9 +123,9 @@ Then open <http://localhost:8000>. On Windows, type `python` instead of `python3
 python3 preview.py
 ```
 
-It prints the address to open. Emails aren't really sent: read them at `/_mail` on the same address. That page also has buttons that pretend prices or stock changed, to see the alert emails.
+It prints the address to open. Emails aren't really sent: read them at `/_mail` on the same address. That page also has buttons that pretend prices or stock changed, or that it's Sunday morning, to see the alert emails and the weekly price report.
 
-**Run the tests.** The first checks how the price checker treats shops, titles and prices, and needs `pip install -r requirements.txt`. The second checks the rules for alert emails, the product addresses, the pages and pictures Cloudflare sends and the visitor counts. The third checks the database's access rules, and needs the preview's database running.
+**Run the tests.** The first checks how the price checker treats shops, titles and prices, and needs `pip install -r requirements.txt`. The second checks the rules for alert emails and the weekly price report, the product addresses, the pages and pictures Cloudflare sends and the visitor counts. The third checks the database's access rules, and needs the preview's database running.
 
 ```bash
 python3 test_check.py
@@ -228,6 +231,23 @@ Edit `corrections.json`, then run `python3 test_check.py`, which finds most slip
 To see how a product is written, open `https://raw.githubusercontent.com/v0ssss/pokeprice/data/product/NAME.json`, where `NAME` is the end of its page's address, and copy its `key`. Corrections apply to every shop at the next check.
 
 **Reports from visitors** come in one email a day at most, from 7 am Sydney time, to the address in the secret `ALERTS_CONTACT`. It needs alert emails to be on. For each listing it has the shop's page, what the shop calls it, how it's matched now and what people said. Anyone can send a report, so open the shop's page and check before you correct anything.
+
+</details>
+
+<details>
+<summary><b>The weekly price report</b></summary>
+
+It makes itself at the first check from 7 am on a Sunday, Sydney time.
+
+- **Never delete `price-reports.json`** from the `data` branch. It holds every report, and they can't be made again. The same goes for `days.json.gz` and `names.json`.
+- **A wrong match** comes out of every report once its listing is put right in `corrections.json`. The counts at the top of the report stay as they were.
+- **The email** goes to people who asked for it, and says so at the end. 60 people a day can get it in an email of its own, because Resend's free plan sends 100 a day, and alerts and logins need some of those. The rest get it on Monday and Tuesday. People who get it with their summary don't count towards the 60.
+- **Before 180 people ask for it,** upgrade Resend, then raise `REPORTS` in `alerts/send.mjs`. Past that, some would miss out. To see how many have asked, run this in Supabase's SQL Editor:
+
+```sql
+select count(*) from auth.users u left join public.alert_settings s on s.user_id = u.id
+where u.email_confirmed_at is not null and coalesce(s.report and s.email_on, u.raw_user_meta_data ->> 'report' = 'true');
+```
 
 </details>
 

@@ -8,7 +8,7 @@ on:
   # also check straight away when the shops or code change
   push:
     branches: [main]
-    paths: [stores.json, corrections.json, check.py, catalog.py, split.mjs, requirements.txt, .github/workflows/prices.yml]
+    paths: [stores.json, corrections.json, check.py, catalog.py, split.mjs, price-report.mjs, requirements.txt, .github/workflows/prices.yml]
 permissions: {}  # each job asks for only what it needs
 jobs:
   # waits until 15 minutes after this run began, then starts the next one
@@ -60,6 +60,7 @@ jobs:
           git show FETCH_HEAD:data.json > "$RUNNER_TEMP/data.json"
           git show FETCH_HEAD:history.json > "$RUNNER_TEMP/history.json"
           git show FETCH_HEAD:names.json > "$RUNNER_TEMP/names.json" || rm "$RUNNER_TEMP/names.json"  # where each product's page is
+          git show FETCH_HEAD:price-report.json > "$RUNNER_TEMP/price-report.json" || rm "$RUNNER_TEMP/price-report.json"  # the newest weekly price report
       - run: node alerts/send.mjs "$RUNNER_TEMP"
         env:
           SUPABASE_URL: "${{ secrets.SUPABASE_URL }}"

@@ -4,6 +4,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};
 const plain = s => String(s ?? '').replace(/[\x00-\x1f\x7f]+/g, ' ').trim();
 export const money = n => '$' + Number(n).toLocaleString('en-AU', {minimumFractionDigits: 2, maximumFractionDigits: 2});
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const named = i => i.name + (i.lang && i.lang !== 'English' && !i.name.includes(i.lang) ? ` (${i.lang})` : '');
 const zone = {timeZone: 'Australia/Sydney'};
 const time = s => new Date(s * 1000).toLocaleTimeString('en-AU', {...zone, hour: 'numeric', minute: '2-digit'}).replace(/\s/g, ' ') + ', ' + new Date(s * 1000).toLocaleDateString('en-AU', {...zone, day: 'numeric', month: 'long'}) + ' (Sydney time)';
 const INK = '#14162d', MUT = '#555a80', ACC = '#4351c0', GOOD = '#12703b', UP = '#a34708', LINE = '#d3d7ef';
@@ -65,13 +66,13 @@ function photo(i, size) {
   try { u = new URL(i.image); } catch { return ''; }
   if (u.protocol !== 'https:') return '';
   if (u.pathname.includes('/cdn/shop/') || u.hostname === 'cdn.shopify.com') u.searchParams.set('width', String(size * 2));
-  return `<td width="${size + 16}" valign="middle"><img src="${esc(u.href)}" width="${size}" alt="" style="display:block;width:${size}px;height:auto;max-height:${size * 1.4}px;border-radius:10px"></td>`;
+  return `<img src="${esc(u.href)}" width="${size}" alt="" style="display:block;width:${size}px;height:auto;max-height:${size * 1.4}px;border-radius:10px">`;
 }
 const row = cells => `<tr>${cells.map(([html, style = '']) => `<td valign="middle" style="padding:12px 0;border-top:1px solid ${LINE};${style}">${html}</td>`).join('')}</tr>`;
 const table = rows => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 20px">${rows.join('')}</table>`;
 const RIGHT = 'text-align:right;font-weight:bold;white-space:nowrap;padding-left:12px;';
 
-function page(heading, body, {site, contact, runBy, unsubscribe, why}) {
+function page(heading, body, {site, contact, runBy, unsubscribe, asked = 'You get this because of what you watch on PokePrice.', why}) {
   return `<!doctype html>
 <html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="light"><title>${esc(heading)}</title></head>
 <body style="margin:0;padding:0;background:#eef0fb">
@@ -82,20 +83,21 @@ ${p(link(site, 'PokePrice', 'font-size:20px;font-weight:bold;text-decoration:non
 ${body}
 </td></tr></table>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;font:13px/1.6 Figtree,Arial,sans-serif;color:${MUT}"><tr><td align="center" style="padding:20px 12px 0">
-${why ? esc(why) : `You get this because of what you watch on PokePrice. ${link(site + 'alerts', 'Change alerts')} or ${link(unsubscribe, 'unsubscribe')}. Prices don’t include postage.`}${contact ? `<br>Sent by PokePrice${runBy ? `, run by ${esc(runBy)}` : ''}. Questions? ${link('mailto:' + contact, esc(contact))}` : ''}
+${why ? esc(why) : `${asked} ${link(site + 'alerts', 'Change alerts')} or ${link(unsubscribe, 'unsubscribe')}. Prices don’t include postage.`}${contact ? `<br>Sent by PokePrice${runBy ? `, run by ${esc(runBy)}` : ''}. Questions? ${link('mailto:' + contact, esc(contact))}` : ''}
 </td></tr></table>
 </td></tr></table>
 </body></html>`;
 }
 
 // ---------- the emails ----------
+const address = (i, site) => site + (i.slug ? `product/${i.slug}` : `product?${new URLSearchParams({id: i.key})}`);
 function news({items}, site) {
-  const at = i => i.slug ? `${site}product/${i.slug}` : `${site}product?${new URLSearchParams({id: i.key})}`, [heading, subject] = NEWS[items[0].why](items[0]);
+  const at = i => address(i, site), [heading, subject] = NEWS[items[0].why](items[0]);
   const off = items.filter(i => i.why === 'target');
   if (items.length === 1) {
     const [i] = items, m = move(i.price, i.was), test = i.why === 'now', more = reasons(i) + again(i);
     const body = (test ? p('This is a test. An alert looks like this, with one of the products you watch:') : '')
-      + `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 20px"><tr>${photo(i, 110)}<td valign="middle"><strong>${esc(i.name)}</strong>`
+      + `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 20px"><tr>${photo(i, 110) && `<td width="126" valign="middle">${photo(i, 110)}</td>`}<td valign="middle"><strong>${esc(i.name)}</strong>`
       + (i.why === 'sold' ? '' : `<div style="font-size:34px;font-weight:bold;line-height:1.2">${money(i.price)}</div>`)
       + (m ? `<div style="color:${m.colour};font-weight:bold;font-size:15px">${m.text}, was ${money(i.was)}</div>` : '') + '</td></tr></table>'
       + p(esc(sentence(i))) + (more ? p(esc(more)) : '') + button(at(i), i.shops > 1 ? `See all ${i.shops} shops` : 'See it on PokePrice')
@@ -132,13 +134,27 @@ function digest({period, at, items}, site) {
     text: [cost, ...shown.map(i => { const m = move(i.price, i.was); return [`${i.name}${i.store ? ` at ${i.store}` : ''}: ${i.price ? money(i.price) : STATUS[i.status]}${m ? ` (${m.text})` : ''}`, ...each(i)].join('. '); }), ...(left ? [`And ${left} more.`] : []), site + 'watchlist']};
 }
 
+// The weekly price report. Someone's summary comes first when they get one that morning. The shops with the drops are named, and the rises have none.
+function weekly({date, at, of, down, up, drops, rises, summary}, site) {
+  const own = summary && digest(summary, site), whole = `${site}price-report/${date}`, week = new Date(date).toLocaleDateString('en-AU', {timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long'}).replace(',', '');
+  const count = `In the week to ${week}, ${plural(down, 'product')} got cheaper at Australian shops and ${up} got dearer, out of ${of} that five shops or more have in stock.`;
+  const from = `In-stock prices from ${time(at)}, postage not included.`, about = r => (r.store ? `At ${r.store}, was` : 'Was') + ` ${money(r.was)}`;
+  const parts = [['Biggest price drops', drops], ['Dearer this week', rises]].filter(([, list]) => list.length), h2 = (words, size) => `<h2 style="margin:28px 0 12px;font-size:${size}px;line-height:1.25">${words}</h2>`;
+  const rows = list => list.map(r => { const m = move(r.price, r.was); return row([...(r.store ? [[photo(r, 56), 'width:72px;']] : []), [`${link(address(r, site), esc(named(r)), `color:${INK};font-weight:bold`)}<div style="font-size:14px;color:${MUT}">${esc(about(r))}</div>`], [`${money(r.price)}<div style="font-size:14px;color:${m.colour}">${m.text}</div>`, RIGHT]]); });
+  return {heading: own ? own.heading : 'Weekly price report', subject: own ? `${own.subject}, plus the price report` : `Pokémon TCG prices this week: ${down} cheaper, ${up} dearer`,
+    body: (own ? own.body + h2('Weekly price report', 24) : '') + p(count) + parts.map(([words, list]) => h2(words, 19) + table(rows(list))).join('') + button(whole, 'See the whole report') + p(esc(from), `font-size:14px;color:${MUT};`),
+    text: [...(own ? [...own.text, 'Weekly price report'] : []), count, ...parts.flatMap(([words, list]) => [words, ...list.map(r => `${named(r)}: ${money(r.price)} (${move(r.price, r.was).text}). ${about(r)}`)]), `See the whole report: ${whole}`, from],
+    asked: 'You get this on Sundays because you asked for our price report.'};
+}
+
 export function render({kind, detail}, {site, contact, runBy, token}) {
-  const unsubscribe = `${site}unsubscribe#token=${token}`; // after the #, so opening the link doesn't send the code anywhere
-  const e = kind === 'summary' ? digest(detail, site) : detail.items?.length ? news(detail, site)
+  // After the #, so opening the link doesn't send the code anywhere. The one in the price report only stops that email.
+  const code = token + (kind === 'report' ? '&only=report' : ''), unsubscribe = `${site}unsubscribe#token=${code}`;
+  const e = kind === 'report' ? weekly(detail, site) : kind === 'summary' ? digest(detail, site) : detail.items?.length ? news(detail, site)
     : {heading: 'Your alerts are working', subject: 'Test: your PokePrice alerts are working', body: p('This is a test. Watch a product and we’ll email you about its price and stock.') + button(site + 'browse', 'Browse products'), text: ['This is a test. Watch a product and we’ll email you about its price and stock.', site + 'browse']};
-  return {subject: plain(e.subject).slice(0, 200), html: page(e.heading, e.body, {site, contact, runBy, unsubscribe}),
+  return {subject: plain(e.subject).slice(0, 200), html: page(e.heading, e.body, {site, contact, runBy, unsubscribe, asked: e.asked}),
     text: [e.heading, ...e.text, `Change alerts: ${site}alerts`, `Unsubscribe: ${unsubscribe}`, 'Prices don’t include postage.', ...(contact ? [`Sent by PokePrice${runBy ? `, run by ${runBy}` : ''}. Questions? ${contact}`] : [])].map(plain).join('\n\n'),
-    headers: {'List-Unsubscribe': `<${site}unsubscribe?token=${token}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click'}};
+    headers: {'List-Unsubscribe': `<${site}unsubscribe?token=${code}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click'}};
 }
 
 // ---------- for the owner: the listings visitors say are wrong ----------
@@ -150,7 +166,7 @@ export function reported(listings, gone, {site, contact, runBy}) {
   const shown = listings.slice(0, 50).map(i => {
     const times = {};
     for (const {why, note} of i.says) { const line = SAID[why] + quote(note); times[line] = (times[line] || 0) + 1; }
-    return {...i, name: i.name + (i.lang && i.lang !== 'English' && !i.name.includes(i.lang) ? ` (${i.lang})` : ''), at: site + (i.slug ? `product/${i.slug}` : `product?${new URLSearchParams({id: i.key})}`),
+    return {...i, name: named(i), at: address(i, site),
       now: `${i.price < Infinity ? money(i.price) : 'No price'}, ${STATUS[i.status].toLowerCase()}`, says: Object.entries(times).map(([line, n]) => line + (n > 1 ? ` (${n} times)` : ''))};
   });
   const rows = shown.map(i => row([[`${link(i.at, esc(i.name), `color:${INK};font-weight:bold`)}<div style="font-size:14px;color:${MUT}">${esc(i.store)} calls it ${link(i.url, `“${esc(i.title)}”`)}. ${esc(i.now)}</div>${i.says.map(s => `<div>${esc(s)}</div>`).join('')}`]]));
