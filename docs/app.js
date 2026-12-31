@@ -1,8 +1,9 @@
 import {STOCK, LANGS, TYPES, GROUPS, groupOf, faces, alike, group, fromIndex, fromFile, shops, search, results, newFilters, noFilters, readFilters, writeFilters, maxPrice,
-  pageFilters, browseLink, firstLook, inStock, weekChange, dayOf, shopList, releaseList, releaseOf, isOut} from './data.js';
-import {h, put, icon, cross, mark, letter, tick, lens, money, plural, day, ago, productLink, status, photo, picture, shopLink} from './ui.js';
+  pageFilters, browseLink, firstLook, inStock, shopList, releaseList, releaseOf, isOut, coverDeal} from './data.js';
+import {h, put, cross, mark, letter, tick, lens, money, plural, ago, productLink, photo, picture, shopLink} from './ui.js';
+import {homePage} from './home.js';
 import {productView, productHead, listHead, bay as lit, shelf, darkShelf, kinds, field, SORTS, compareWords, parts, shopRows, preNote, secondHand, named, shopsView, shopPanel, SHOPS,
-  releasesView, comingPanel, releaseLink, countdown, RELEASES} from './views.js';
+  releasesView, comingPanel, RELEASES} from './views.js';
 import {reportButton} from './wrong-match.js';
 import {shareButton} from './pass-on.js';
 import * as config from './config.js';
@@ -22,8 +23,6 @@ const PAGE = 48;
 let data = null, groups = new Map(), past = {}, failed = false, loadedAt = 0; // every product, once a page needs them
 const files = new Map(), moves = new Map(); // products read from their own files, by address, and the products that old keys lead to now
 let view = '', f = newFilters(), landed = null, shown = PAGE, typing, updateBrowse;
-const SLIDE_SECONDS = 5; // how long each popular product shows on the homepage
-let rotating, slide = 0, paused = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // ---------- small parts ----------
 // `at` is for a product read from its own file. Without it, the time follows the search index.
@@ -198,108 +197,19 @@ async function mend() {
 const bay = (g, best, more) => lit(g, best, {...more, corner: account.on && watchButton(asItem(g), g), button: h('button', {class: 'b q', type: 'button', 'aria-haspopup': 'dialog', onclick: () => compare(g)}, compareWords(g))});
 
 // ---------- home ----------
-// One popular product at a time. It waits while someone is pointing at it, using the keyboard in it or comparing.
-function showcase(list, at) {
-  const step = by => { slide = (slide + by + list.length) % list.length; draw(); };
-  const slides = list.map(g => {
-    const soon = !at(g, 'in');
-    const rows = g.items.filter((i, n) => i.price < Infinity && g.items.findIndex(o => o.store === i.store) === n).slice(0, 3), top = Math.max(...rows.map(i => i.price));
-    return h('div', {class: 'slide col', role: 'group', 'aria-roledescription': 'slide', 'aria-label': g.name},
-      h('div', {class: 'row'}, picture(g, 'm'), h('div', {class: 'who'},
-        h('span', {class: 'badge' + (soon ? ' soon' : '')}, soon ? `Upcoming, pre-order at ${plural(at(g, 'preorder'), 'shop')}` : `In stock at ${plural(at(g, 'in'), 'shop')}`),
-        h('a', {class: 'nm', href: productLink(g)}, h('h3', null, g.name), h('span', {class: 'mut sm'}, g.lang + ', ', checked())))),
-      h('ul', {class: 'bars'}, rows.map(i => {
-        const bar = h('div', {class: 'bar'});
-        bar.style.width = Math.max(4, i.price / top * 85) + '%';
-        return h('li', null, h('div', {class: 'row'}, h('b', null, i.store), status(i.status), h('strong', {class: 'num'}, money(i.price))), bar);
-      })),
-      h('button', {class: 'b full end', type: 'button', 'aria-haspopup': 'dialog', onclick: () => compare(g)}, `Compare all ${g.total} shops`, h('span', {class: 'hide'}, ` for ${g.name}`)));
-  });
-  const stack = h('div', {class: 'stack'}, slides), place = h('span', {class: 'mut sm num'});
-  const control = (label, path, fn) => h('button', {class: 'b q ic', type: 'button', 'aria-label': label, onclick: fn}, icon({d: path}));
-  const hold = control('Pause', '', () => { paused = !paused; draw(); });
-  const box = h('section', {class: 'panel col show', 'aria-roledescription': 'carousel', 'aria-label': 'Current Popular Products'},
-    h('h2', {class: 'sub2'}, 'Current Popular Products'), stack,
-    h('div', {class: 'row sp'}, place, h('div', {class: 'row g8'}, control('Previous product', 'M15 5l-7 7 7 7', () => step(-1)), hold, control('Next product', 'M9 5l7 7-7 7', () => step(1)))));
-  const mouse = matchMedia('(hover: hover)').matches;
-  const waiting = () => paused || document.hidden || dialog.open || mouse && box.matches(':hover') || box.querySelector(':focus-visible');
-  function draw() {
-    slide %= list.length;
-    slides.forEach((e, n) => e.classList.toggle('on', n === slide));
-    place.textContent = `${slide + 1} of ${list.length}`;
-    hold.setAttribute('aria-label', paused ? 'Play' : 'Pause');
-    hold.replaceChildren(icon({d: paused ? 'M8 5l11 7-11 7z' : 'M9 5v14M15 5v14'}));
-    stack.setAttribute('aria-live', paused ? 'polite' : 'off'); // read out changes only when the visitor makes them
-    clearInterval(rotating);
-    rotating = setInterval(() => { if (!waiting()) step(1); }, SLIDE_SECONDS * 1000);
-  }
-  draw();
-  return box;
-}
-
+// Its top shows and can be used before the prices are here. From then on the same page is filled in again when there are new ones.
+let front;
 function home() {
-  const q = h('input', {class: 'in', type: 'search', 'aria-label': 'Search products', placeholder: 'Try “elite trainer box”', autocomplete: 'off', enterkeyhint: 'search'});
-  const find = e => { e.preventDefault(); go(browseLink({...newFilters(), q: q.value})); };
-  const shortcut = (label, type) => h('a', {class: 'chip', href: browseLink({...newFilters(), type})}, label);
-  const all = [...groups.values()].filter(g => g.kind === 'sealed');
-  const at = (g, status) => shops(g.items.filter(i => i.status === status));
-
-  // Popular means the most shops have it. Upcoming means it's on pre-order and nobody has it in stock yet.
-  const variety = (list, most, clash) => list.reduce((kept, g) => kept.length < most && !clash(kept, g) ? [...kept, g] : kept, []);
-  const ready = all.filter(g => g.image && g.total > 2);
-  const rank = status => (a, b) => at(b, status) - at(a, status) || b.total - a.total;
-  const upcoming = all.filter(g => g.image && at(g, 'preorder') && !at(g, 'in')).sort(rank('preorder'));
-  const next = variety(upcoming.filter(g => g.total > 2), 3, (kept, g) => kept.some(k => k.type === g.type));
-  const now = variety(ready.filter(g => at(g, 'in') > 2).sort(rank('in')), 7 - next.length, (kept, g) => kept.some(k => (k.set || k.key) === (g.set || g.key)) || kept.filter(k => k.type === g.type).length > 1);
-  const popular = now.flatMap((g, n) => [next[n], g]).filter(Boolean);
-  const more = upcoming.filter(g => !popular.includes(g)).slice(0, 4);
-
-  const sets = (data.sets || []).map(set => {
-    const inSet = all.filter(g => g.set === set), status = inSet.some(g => at(g, 'in')) ? 'in' : 'preorder';
-    const n = inSet.filter(g => at(g, status)).length, face = inSet.filter(g => g.image).sort((a, b) => (b.type === 'Booster Box') - (a.type === 'Booster Box') || b.total - a.total)[0];
-    return n && face && {set, status, n, face};
-  }).filter(Boolean).slice(0, 6);
-
-  const soon = releaseList(data, groups, r => !isOut(r)).slice(0, 4);
-
-  // needs a week of history, and at least four real drops
-  const drops = all.map(g => ({g, c: weekChange(g, past[g.key] || [])})).filter(d => d.c && d.c.percent < 0).sort((a, b) => a.c.percent - b.c.percent).slice(0, 4);
-
-  const week = Date.now() / 1000 - 7 * 86400;
-  const fresh = all.map(g => ({g, i: g.items.filter(i => i.status === 'in' && i.changed > week && !i.late).sort((a, b) => b.changed - a.changed)[0]}))
-    .filter(x => x.i).sort((a, b) => b.i.changed - a.i.changed || b.g.total - a.g.total).slice(0, 6);
-
-  put(main,
-    h('div', {class: 'hero'},
-      h('div', {class: 'col g24'},
-        h('h1', {tabindex: -1}, 'Compare Pokémon TCG prices across Australian shops'),
-        h('p', {class: 'lead mut'}, 'See who has it in stock and what it costs today.'),
-        account.user && h('p', {class: 'only'}, h('a', {class: 'see', href: '/dashboard'}, 'Open your dashboard')),
-        oldNotice(),
-        h('form', {class: 'find', role: 'search', onsubmit: find}, h('div', {class: 'srch'}, lens(), q), h('button', {class: 'b', type: 'submit'}, 'Search')),
-        h('div', {class: 'row g8'}, shortcut('Booster boxes', 'Booster Box'), shortcut('Elite Trainer Boxes', 'Elite Trainer Box'), shortcut('Tins', 'Tin'), shortcut('Booster bundles', 'Booster Bundle'))),
-      popular.length > 0 && showcase(popular, at)),
-    sets.length > 2 && h('section', {class: 'col g20'}, h('h2', null, 'Newest sets'),
-      h('div', {class: 'sets'}, sets.map(({set, status, n, face}) => h('a', {href: browseLink({...newFilters(), set, stock: [status]})}, picture(face),
-        h('span', null, h('span', {class: 'ttl'}, set), h('span', {class: 'sub mut sm'}, `${plural(n, 'product')} ${status === 'in' ? 'in stock' : 'on pre-order'}`)))))),
-    soon.length > 0 && h('section', {class: 'panel col'}, h('div', {class: 'row sp'}, h('h2', null, 'Coming out soon'), h('a', {class: 'see', href: '/releases'}, 'Release calendar')),
-      h('ul', {class: 'news'}, soon.map(r => h('li', null, h('a', {href: releaseLink(r) || '/releases'}, picture(r.first || r, 's'),
-        h('span', null, h('span', {class: 'ttl'}, named(r)), h('span', {class: 'sub mut sm'}, h('time', {datetime: r.date}, day(dayOf(r.date))), r.pre ? `, pre-orders at ${plural(r.pre, 'shop')}` : ', no pre-orders yet')),
-        h('strong', {class: 'num'}, countdown(r))))))),
-    more.length === 4 && h('section', {class: 'col g20'},
-      h('div', {class: 'row sp'}, h('h2', null, 'More pre-orders'), h('a', {class: 'see', href: '/browse?stock=preorder'}, 'See all pre-orders')),
-      shelf(more.map(g => bay(g, g.items.find(i => i.status === 'preorder'))))),
-    drops.length === 4 && h('section', {class: 'col g20'}, h('h2', null, 'Biggest price drops this week'),
-      shelf(drops.map(({g, c}) => bay(g, inStock(g), {extra: h('span', {class: 'dn'}, `▼ ${-c.percent}%, was ${money(c.was)}`)})))),
-    fresh.length > 2 && h('section', {class: 'panel col'}, h('h2', null, 'Just in stock'),
-      h('ul', {class: 'news'}, fresh.map(({g, i}) => h('li', null, h('a', {href: productLink(g)}, picture(g, 's'),
-        h('span', null, h('span', {class: 'ttl'}, g.name), h('span', {class: 'sub mut sm'}, `${g.lang === 'English' ? '' : g.lang + ', '}${i.store}, ${ago(i.changed)}`)),
-        h('strong', {class: 'num'}, money(i.price))))))),
-    account.on && !account.user && h('section', {class: 'panel row sp pitch'},
-      h('div', {class: 'col g8'}, h('h2', null, 'Keep an eye on the ones you want'), h('p', {class: 'mut'}, 'A free account saves your watchlist and emails you when a price drops or something is back in stock.')),
-      h('div', {class: 'row'}, h('a', {class: 'b', href: '/register'}, 'Create free account'), h('a', {class: 'b q', href: '/login'}, 'Log in'))),
-  );
+  if (front?.box.parentNode !== main) {
+    const q = h('input', {class: 'in', type: 'search', 'aria-label': 'Search products', placeholder: 'Try “elite trainer box”', autocomplete: 'off', enterkeyhint: 'search'});
+    front = homePage(h('form', {class: 'find', role: 'search', onsubmit: e => { e.preventDefault(); go(browseLink({...newFilters(), q: q.value})); }}, q, h('button', {class: 'b ink', type: 'submit'}, 'Search')));
+    put(main, front.box);
+  }
   document.title = 'PokePrice: compare Pokémon TCG prices in Australia';
+  if (!data) return;
+  // split.mjs chooses the deal, because the shop's link and its title aren't in the search index. Price files from before that have no link for it
+  const chosen = groups.get(data.deal?.key), own = !chosen && coverDeal(groups), deal = chosen ? {...data.deal, g: chosen} : own && {...own, url: own.g.items[0].url};
+  front.fill({data, groups, past, deal}, {corner: g => account.on && watchButton(asItem(g), g), checked, pitch: account.on && !account.user, dashboard: account.user, notice: oldNotice()});
 }
 
 // ---------- browse ----------
@@ -496,7 +406,6 @@ let drawn = false, slow, lost; // is the page they asked for on the screen? Or w
 function show(moved) {
   clearTimeout(typing);
   clearTimeout(slow);
-  clearInterval(rotating);
   if (dialog.open) dialog.close();
   if (asking.open) asking.close();
   const r = route(), {page} = r, state = history.state || {};
@@ -526,7 +435,7 @@ function show(moved) {
   if (!lost) { const path = needsLogin ? '/login' : location.pathname; count.then(c => c?.page(path)); }
   mend();
   if (LISTS[page] && account.state === 'ready') account.refresh(); // it may have changed in another tab
-  if (moved) {
+  if (moved && !busy()) { // they may have started typing on Home while the prices were coming
     // back to a list: return to the same product. Anywhere else: start at the top.
     const link = state.link && [...main.querySelectorAll('a')].find(a => a.getAttribute('href') === state.link);
     (link || main.querySelector('h1') || main).focus({preventScroll: true});
@@ -538,6 +447,7 @@ function show(moved) {
   if (part) { part.scrollIntoView(); part.querySelector('h2')?.focus({preventScroll: true}); }
 }
 function waiting() {
+  if (!failed && view === 'home') return home(); // its top doesn't need the prices
   if (!failed && main.dataset.first === location.pathname) return; // the page Cloudflare sent is already worth reading
   main.replaceChildren(failed ? h('div', {class: 'col'}, h('h1', {class: 'mid', tabindex: -1}, 'Prices didn’t load'), h('p', {class: 'mut', role: 'alert'}, 'Check your connection, then try again.'),
     h('div', null, h('button', {class: 'b', type: 'button', onclick: () => { failed = false; show(); }}, 'Try again'))) : h('div', null, darkShelf()));

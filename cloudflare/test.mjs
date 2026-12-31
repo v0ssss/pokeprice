@@ -3,7 +3,7 @@ import test from 'node:test';
 import {deepEqual, equal, match, doesNotMatch, ok} from 'node:assert/strict';
 import {crc32, gunzipSync, inflateSync} from 'node:zlib';
 import {addresses, split, websites} from '../split.mjs';
-import {group, fromIndex, fromFile, search, results, firstLook, newFilters, browseLink, pageFilters, readFilters, slug, PLURAL, TYPES, GROUPS, ACCESSORIES, groupOf, faces, alike, typeOf, typical, limitRange, shopsWithin, priceLimits, listingNotes, today, stretches, shopList, releaseList, releaseOf, WRONG} from '../docs/data.js';
+import {group, fromIndex, fromFile, search, results, firstLook, newFilters, browseLink, pageFilters, readFilters, slug, PLURAL, TYPES, GROUPS, ACCESSORIES, groupOf, faces, alike, coverDeal, picks, newestSets, justIn, drops, typeOf, typical, limitRange, shopsWithin, priceLimits, listingNotes, today, stretches, shopList, releaseList, releaseOf, WRONG} from '../docs/data.js';
 
 const NOW = Math.floor(Date.now() / 1000);
 let n = 0;
@@ -170,7 +170,7 @@ test('every type and set has an address that leads back to it', () => {
 Object.assign(process.env, {SUPABASE_URL: 'https://abcdefgh.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test'}); // made up. Nothing here goes further than a stand-in for fetch()
 await import('./build.mjs');
 const {default: worker} = await import('./worker.mjs');
-const {readFileSync} = await import('node:fs'), {pictureWords, pictureLink, productView, shelf, darkShelf} = await import('../docs/views.js'), {h, splitPrice, price, photo} = await import('../docs/ui.js'), {drawing, pattern} = await import('../docs/art.js'), {html} = await import('./html.mjs'), {draw} = await import('./picture.mjs'), {FONTS, PAIRS, OWN, COLOURS} = structuredClone(await import('./letters.mjs').then(m => ({...m})));
+const {readFileSync} = await import('node:fs'), {pictureWords, pictureLink, productView, shelf, darkShelf} = await import('../docs/views.js'), {h, splitPrice, price, photo} = await import('../docs/ui.js'), {homePage} = await import('../docs/home.js'), {drawing, pattern} = await import('../docs/art.js'), {html} = await import('./html.mjs'), {draw} = await import('./picture.mjs'), {FONTS, PAIRS, OWN, COLOURS} = structuredClone(await import('./letters.mjs').then(m => ({...m})));
 const shell = readFileSync(new URL('../.site/index.html', import.meta.url), 'utf8'), real = globalThis.fetch;
 const NASTY = '<img src=x onerror=alert(1)></script><script>alert(2)</script>"\'&';
 const five = ['A', 'B', 'C', 'D', 'E'].map((s, n) => listing({store: 'Shop ' + s, price: 300 + n, title: s === 'B' ? NASTY : undefined, ...(s === 'E' ? {status: 'sold', price: null} : {})}));
@@ -541,6 +541,108 @@ test('more like this: two from its set, then the same kind of product, all in st
   equal(page.match(/<article class="tile /g).length, 4);
   match(page, /<article class="tile type-collection"><h3><a href="\/product\/delta-reign-tin-english">Delta Reign Tin<\/a><\/h3>.*?<p>In stock at Shop A, best of 4<\/p>/);
   doesNotMatch(old, /More like this|undefined/, 'price files from before there were any');
+});
+
+// ---------- home ----------
+const sold = (type, set, prices, more) => prices.map((price, k) => listing({store: 'Shop ' + (k + 1), type, set, key: `English|${type}|${set}`, name: `${set} ${type}`, title: `${set} ${type}`, price, image: `https://x.example/${slug(`${set} ${type}`)}.jpg`, ...more}));
+const same = (n, price = 100) => Array(n).fill(price), named = list => list.map(g => g.name);
+test('the deal on Home is the furthest under typical at ten shops or more, and never one that looks like a mistake', () => {
+  const deal = (...lists) => { const d = coverDeal(group(world(lists.flat()))); return d && [d.g.name, d.under]; }, box = (set, low, more, first) => { const l = sold('Booster Box', set, [low, ...same(10)], more); Object.assign(l[0], first); return l; };
+  deepEqual(deal(box('A', 80), box('B', 70), box('C', 90)), ['B Booster Box', 30]);
+  deepEqual(deal(box('A', 80), box('B', 59)), ['A Booster Box', 20], 'over 40% under is more likely a wrong match');
+  deepEqual([deal(box('A', 60)), deal(box('A', 95)), deal(box('A', 95.5))], [['A Booster Box', 40], ['A Booster Box', 5], ['A Booster Box', 0]]);
+  deepEqual(deal(sold('Tin', 'A', [70, ...same(8)]), box('B', 90)), ['B Booster Box', 10], 'nine shops are too few');
+  for (const [first, why] of [[{title: 'A Booster Box (pre-owned)'}, 'pre-owned'], [{title: 'A Booster Box, pick up only'}, 'pick up only'], [{store: 'Shop C'}, 'its shop didn’t answer last time']]) deepEqual(deal(box('A', 70, {}, first), box('B', 90)), ['B Booster Box', 10], why);
+  deepEqual(deal(box('A', 70, {image: ''}), box('B', 90)), ['B Booster Box', 10], 'no photo');
+  deepEqual(deal(box('A', 70, {kind: 'accessory'}), box('B', 90)), ['B Booster Box', 10], 'not sealed');
+  deepEqual(deal(box('A', 70, {image: ''}, {store: 'Heaps Good Cards', image: 'https://x.example/dark.jpg'}), box('B', 90)), ['B Booster Box', 10], 'only a dark photo');
+  deepEqual(deal(sold('Tin', 'A', same(3)), sold('Tin', 'B', same(12)), sold('Tin', 'C', same(14), {status: 'preorder'}), sold('Tin', 'D', same(15), {status: 'sold'})), ['B Tin', 0], 'on a day without one, it’s what most shops have in stock');
+  equal(deal(sold('Tin', 'A', same(3), {status: 'sold'})), null);
+  equal(deal([]), null);
+});
+test('the deal comes with its link to the shop, because the search index has no others', () => {
+  const items = [...sold('Tin', 'Delta Reign', same(4)), ...sold('Booster Box', 'Delta Reign', [80, ...same(10)])], index = more => JSON.parse(gunzipSync(run(items.map(i => ({...i, ...more}))).get('search.json.gz')));
+  deepEqual(index().deal, {key: 'English|Booster Box|Delta Reign', under: 20, url: items[4].url});
+  equal(coverDeal(fromIndex(index())).g.key, index().deal.key);
+  equal('deal' in index({status: 'sold'}), false);
+});
+test('Home’s tiles: the newest set’s booster box, then what most shops have of each kind, each from a set of its own', () => {
+  const things = [sold('Booster Box', 'New One', same(2), {status: 'preorder'}), sold('Tin', 'New One', same(9), {status: 'preorder'}), sold('Booster Box', 'A', same(20)), sold('Elite Trainer Box', 'A', same(19)), sold('Case / multi-buy', 'B', same(18)), sold('Elite Trainer Box', 'C', same(12)), sold('Booster Box', 'D', same(11)), sold('Booster Box', 'E', same(10)),
+    sold('Booster Pack', 'F', same(5)), sold('Blister', 'G', same(4)), sold('Tin', 'H', same(3)), sold('Booster Bundle', 'I', same(2)), sold('Booster Pack', 'J', same(8), {image: ''}), sold('Booster Pack', 'K', same(8), {image: ''}), listing({store: 'Heaps Good Cards', type: 'Booster Pack', set: 'K', key: 'English|Booster Pack|K', name: 'K Booster Pack'}), sold(ACCESSORIES, 'L', same(20), {kind: 'accessory'}), sold('Elite Trainer Box', 'M', same(6))].flat(), groups = group(world(things));
+  deepEqual(named(picks(groups, ['Nobody Has It', 'New One', 'A'])), ['New One Booster Box', 'A Booster Box', 'C Elite Trainer Box', 'F Booster Pack', 'G Blister', 'H Tin', 'D Booster Box', 'M Elite Trainer Box'], 'never a case, an accessory, two shops, or one without a clean photo');
+  deepEqual(named(picks(groups, ['New One'], 3)), ['New One Booster Box', 'A Booster Box', 'C Elite Trainer Box']);
+  deepEqual(named(picks(groups)).slice(0, 2), ['A Booster Box', 'C Elite Trainer Box'], 'with no list of sets');
+  deepEqual(named(picks(group(world(sold('Tin', 'New One', same(4)))), ['New One'])), ['New One Tin'], 'the newest set without a booster box');
+  deepEqual(picks(new Map()), []);
+});
+test('Home’s newest sets are ones someone can buy or pre-order, with how many shops have them', () => {
+  const things = [sold('Tin', 'Next', same(4), {status: 'preorder'}), sold('Booster Box', 'Next', same(2), {status: 'preorder'}), sold('Tin', 'Now', same(3)), sold('Tin', 'Now', same(6), {status: 'preorder', key: 'x', name: 'Later Tin'}), sold('Tin', 'Gone', same(5), {status: 'sold'}), sold('Tin', 'Old', same(1))].flat(), dates = [release('Next', 3), release('Old', -90)];
+  const sets = newestSets({sets: ['Nothing', 'Next', 'Gone', 'Now', 'Old'], releases: dates}, group(world(things)));
+  deepEqual(sets.map(s => [s.set, s.shops, s.pre, s.face.name, s.release?.date]), [['Next', 4, true, 'Next Booster Box', on(3)], ['Now', 3, false, 'Later Tin', undefined], ['Old', 1, false, 'Old Tin', on(-90)]]);
+  equal(newestSets({sets: ['Next', 'Now', 'Old']}, group(world(things)), 2).length, 2);
+  deepEqual(newestSets({}, new Map()), []);
+});
+test('what just came into stock: the last week, newest first, and nothing from a shop that didn’t answer', () => {
+  const first = {since: 1}, came = (name, ago, more) => [listing({key: name, name, ...first, store: more?.store || 'Shop A', status: 'sold'}), listing({key: name, name, since: NOW - ago, ...more})];
+  const list = justIn(group(world([came('Tin', 9e4), came('Box', 60), came('Pack', 8 * 86400), came('Deck', 30, {status: 'sold'}), came('Late', 20, {store: 'Shop C'}), came('Soon', 10, {status: 'preorder'}), came('Binder', 5, {kind: 'accessory'})].flat())));
+  deepEqual(list.map(({g, i}) => [g.name, i.changed]), [['Box', NOW - 60], ['Tin', NOW - 9e4]]);
+  equal(justIn(group(world([listing({since: 0}), listing({since: NOW - 5})]))).length, 0, 'the first time a shop is read, everything looks new');
+});
+test('the week’s biggest price drops need a week of prices and four real drops', () => {
+  const groups = group(world(['A', 'B', 'C', 'D', 'E'].flatMap((s, k) => sold('Tin', s, [100 - k * 10])))), was = (keys, days = -9) => Object.fromEntries(keys.map(s => [`English|Tin|${s}`, [[on(days), 100]]]));
+  deepEqual(drops(groups, was(['A', 'B', 'C', 'D', 'E'])).map(d => [d.g.name, d.change.percent]), [['E Tin', -40], ['D Tin', -30], ['C Tin', -20], ['B Tin', -10]]);
+  deepEqual([drops(groups, was(['A', 'B', 'C', 'D'])), drops(groups, was(['A', 'B', 'C', 'D', 'E'], -6)), drops(groups, {})], [[], [], []], 'three drops, six days, and nothing yet');
+});
+const HOME = [sold('Booster Box', 'Flowing Fists', same(4, 299), {status: 'preorder'}), sold('Booster Box', 'Delta Reign', [1240.5, ...same(11, 1550)]), sold('Elite Trainer Box', 'A', same(11)), sold('Booster Pack', 'B', same(10, 7.95)), sold('Booster Bundle', 'C', same(9)), sold('Blister', 'D', same(8)), sold('Tin', 'E', same(7)), sold('Booster Box', 'F', same(6), {lang: 'Japanese'}), listing({store: 'Binder Shop', type: ACCESSORIES, kind: 'accessory', key: 'binder', name: 'Binder'})].flat();
+function front(items, {past = {}, sets, ...tools} = {}, releases = []) { // from the search index, as the browser does it
+  const made = {...world(items), releases}, data = JSON.parse(gunzipSync(split({data: {...made, sets: sets || made.sets}}).get('search.json.gz'))), groups = fromIndex(data), page = homePage();
+  page.fill({data, groups, past, deal: data.deal && {...data.deal, g: groups.get(data.deal.key)}}, {corner: () => null, checked: () => 'Prices checked just now', ...tools});
+  return html([page.box]);
+}
+const plain = s => s.replace(/<span class="hide">[^<]*<\/span>/g, '').replace(/<[^>]*>/g, '|').replace(/\|+/g, '|');
+test('Home arrives with its heading, its line and its links, and nothing that needs a script', () => {
+  const main = /<main[^]*<\/main>/.exec(shell)[0];
+  match(main, /^<main class="w" id="main" tabindex="-1" data-first="\/"><div class="wide home">/);
+  match(main, /<h1 tabindex="-1">Who’s got it cheapest today\?<\/h1><p>Compare Pokémon TCG prices across <span><\/span>Australian shops\.<\/p>/);
+  deepEqual([...main.matchAll(/<a href="([^"]+)">/g)].map(m => m[1]), ['/browse', '/type/booster-boxes', '/type/elite-trainer-boxes', '/type/tins', '/type/booster-bundles']);
+  match(main, /<noscript><p>Searching needs JavaScript\./);
+  equal(main.match(/<div class="tile /g).length, 8, 'the shape of the tiles');
+  for (const wait of ['class="mosaic js" aria-hidden="true"', 'class="js" role="status"', 'class="find hold" aria-hidden="true"']) ok(main.includes(wait), `${wait} is only for people with JavaScript`);
+  doesNotMatch(main, /<(button|input|img)| on\w+=|style=|undefined|\[object/);
+  match(shell, /<title>PokePrice: compare Pokémon TCG prices in Australia<\/title>/);
+});
+test('Home with prices: the deal and its Buy link, then the tiles, the newest sets and what’s coming', () => {
+  const page = front(HOME, {pitch: true, sets: ['Flowing Fists', 'Delta Reign', 'A']}, [release('Flowing Fists', 37), release('Later', 60), BOX, release('Delta Reign', -9)]), words = plain(page), cover = page.split('class="mosaic"')[0];
+  match(plain(cover), /Compare Pokémon TCG prices across \|12 \|Australian shops\./);
+  match(cover, /<h2><a href="\/product\/delta-reign-booster-box-english">Delta Reign Booster Box<\/a><\/h2><p class="cover-price long">/);
+  match(plain(cover), /\|In stock at Shop 1\. That’s \$309\.50 under the typical price\.\|/);
+  ok(cover.includes(`href="${HOME[4].url}"`) && /<a [^>]*href="https:\/\/shop\.example\/\d+"[^>]*data-shop=""/.test(cover) && /rel="[^"]*noopener/.test(cover), 'the button goes to the cheapest listing, and is counted');
+  const tiles = [...page.split('Popular products')[1].split('</section>')[0].matchAll(/<article class="([^"]*)">.*?<h3><a[^>]*>([^<]*)/g)].map(m => [m[1], m[2]]);
+  deepEqual(tiles, [['tile type-box tile-xl deep', 'Flowing Fists Booster Box'], ['tile type-box long', 'Delta Reign Booster Box'], ['tile type-etb', 'A Elite Trainer Box'], ['tile type-pack', 'B Booster Pack'], ['tile type-bundle', 'C Booster Bundle'], ['tile type-collection tile-wide', 'E Tin'], ['tile type-blister', 'D Blister'], ['tile type-box', 'F Booster Box (Japanese)']]);
+  match(words, new RegExp(`\\|Comes out ${new Date((today() + 37) * 864e5).toLocaleDateString('en-AU', {day: 'numeric', month: 'long', timeZone: 'UTC'})}\\|`));
+  const [sets, soon] = [page.split('Newest sets')[1].split('</section>')[0], page.split('Coming out soon')[1].split('</section>')[0]];
+  doesNotMatch(sets, /\[object|undefined/);
+  match(soon, /<div class="mosaic of-3"><article class="tile deep tone-1">.*?Valentine’s Box/);
+  match(plain(soon), /\|1\| day\|/);
+  match(plain(soon), /\|37\| days\|.*pre-orders\| at 4 shops\|.*\|60\| days\|[^]*, no \|pre-orders\| yet\|/);
+  match(page, /href="\/register">Create free account<\/a>/);
+  doesNotMatch(page, /undefined|NaN|\[object|Loading prices|Biggest price drops/);
+});
+test('Home’s parts stay away until they have something real to show', () => {
+  doesNotMatch(front(HOME), /Get an email when it drops|Your dashboard|Just in stock|Coming out soon|Biggest price drops/);
+  match(front(HOME, {dashboard: true}), /<li class="only"><a href="\/dashboard">Your dashboard<\/a><\/li>/);
+  const none = front([]); doesNotMatch(none, /cover-words|class="tile|Newest sets/); match(none, /Who’s got it cheapest today/);
+  const quiet = front(sold('Tin', 'Delta Reign', same(12))); match(plain(quiet), /\|In stock at Shop 1\. The cheapest of 12 shops with it in stock\.\|/); doesNotMatch(quiet, /under the typical/);
+  match(plain(front(sold('Tin', 'Delta Reign', [97, ...same(11)]))), /The cheapest of 12 shops/, '3% under isn’t a deal');
+  doesNotMatch(front(HOME, {}, [release('Flowing Fists', 0)]), /Comes out/, 'it’s out');
+  const few = front([...sold('Tin', 'A', same(4)), ...sold('Tin', 'B', same(3))]); equal(few.match(/<article class="tile type-collection">/g).length, 2, 'under eight, they’re all the same size');
+  equal(front([...sold('Tin', 'Flowing Fists', same(3)), ...sold('Tin', 'Delta Reign', same(2))]).includes('Newest sets'), false, 'two sets aren’t a list');
+  const week = front(HOME, {past: Object.fromEntries(['Elite Trainer Box|A', 'Booster Pack|B', 'Booster Bundle|C', 'Blister|D'].map(k => ['English|' + k, [[on(-9), 125]]]))}); match(plain(week.split('Biggest price drops this week')[1]), /\|▼ 94%\|, was \$125\.00\|/); equal(week.split('Biggest price drops this week')[1].split('</section>')[0].match(/<article/g).length, 4);
+});
+test('one of Home’s newest sets: when it comes out, or how many shops have it and since when', () => {
+  const page = front([...sold('Tin', 'One', same(3), {status: 'preorder'}), ...sold('Tin', 'Two', same(2), {status: 'preorder'}), ...sold('Tin', 'Three', same(1)), ...sold('Tin', 'Four', same(4))], {sets: ['One', 'Two', 'Three', 'Four']}, [release('One', 5), release('Two', 1), release('Three', -200)]);
+  const rows = [...page.split('Newest sets')[1].split('</section>')[0].matchAll(/<li><a href="\/set\/(\w+)">.*?<\/li>/g)].map(m => [m[1], m[0].replace(/<img[^>]*>/, '').replace(/<[^>]*>/g, '|').replace(/\|+/g, '|')]);
+  deepEqual(rows, [['one', '|One|in 5 days|3 shops| with pre-orders|'], ['two', '|Two|tomorrow|2 shops| with pre-orders|'], ['three', `|Three|1 shop| with it in stock|${new Date((today() - 200) * 864e5).toLocaleDateString('en-AU', {month: 'short', year: 'numeric', timeZone: 'UTC'})}|`], ['four', '|Four|4 shops| with it in stock|']]);
 });
 test('the three newest sets are at the foot of every page', () => {
   const links = [.../Newest sets<\/h2><ul>(.*?)<\/ul>/.exec(shell)[1].matchAll(/<li><a href="\/set\/([^"]+)">([^<]+)<\/a><\/li>/g)], known = readFileSync(new URL('../catalog.py', import.meta.url), 'utf8').split('SETS = {')[1];

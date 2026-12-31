@@ -13,7 +13,7 @@ import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {dirname} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {gunzipSync, gzipSync} from 'node:zlib';
-import {STOCK, LANGS, TYPES, PLURAL, group, faces, alike, newFilters, usualSlug, plainWords, browseLink, firstLook, shopList, releaseOf, releaseList} from './docs/data.js';
+import {STOCK, LANGS, TYPES, PLURAL, group, faces, alike, coverDeal, newFilters, usualSlug, plainWords, browseLink, firstLook, shopList, releaseOf, releaseList} from './docs/data.js';
 
 export const SITE = 'https://pokeprice.org', MANY = 5; // search engines are asked to list a product once this many shops sell it
 const FIRST = 48; // as many as the site shows before "Show more"
@@ -71,7 +71,8 @@ export function split({data, past = {}, days = {}, before = [], old = {}, sites 
     history: past[g.key] || [], ...(days[g.key] ? {days: named(days[g.key])} : {}), ...(was[g.key] ? {was: was[g.key]} : {}),
     like: more(g).map(({key, slug, name, type, set, lang, image, dark, total, items: [{store, shop, status, price}]}) => ({key, slug, name, type, set, lang, image, dark, total, items: [{store, shop, status, price}]}))});
 
-  const index = {checked: data.checked, sets, releases: data.releases, stores: health, types, setNames, moved: Object.fromEntries(Object.entries(was).flatMap(([to, keys]) => keys.map(k => [k, to]))),
+  const deal = coverDeal(groups); // for the top of Home. The index has no links to shops, so this one goes with it
+  const index = {checked: data.checked, ...(deal ? {deal: {key: deal.g.key, under: deal.under, url: deal.g.items[0].url}} : {}), sets, releases: data.releases, stores: health, types, setNames, moved: Object.fromEntries(Object.entries(was).flatMap(([to, keys]) => keys.map(k => [k, to]))),
     products: [...groups.values()].map(g => [g.slug === usualSlug(g) ? 0 : g.slug, g.key === [g.lang, g.type, g.set].join('|') ? 0 : g.key, g.name, types.indexOf(g.type), setNames.indexOf(g.set || ''), LANGS.indexOf(g.lang), g.image || '', extras(g),
       g.items.flatMap(i => [stores.indexOf(i.store), status.indexOf(i.status), i.price < Infinity ? i.price : null, i.changed]), ...(g.dark ? [1] : [])])};
   files.set('search.json.gz', gzipSync(JSON.stringify(index), {level: 9}));

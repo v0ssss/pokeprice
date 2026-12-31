@@ -41,7 +41,7 @@ export const shops = items => new Set(items.map(i => i.store)).size;
 // A product's photo is a shop's own. These shops have a dark or a busy background, or put their logo in each one, so another shop's photo comes first.
 // `dark` is for when there's no other: the photo then fills its place, because it can't sit on a colour.
 const DARK = ['heaps-good-cards', 'pokeplatinum', 'tcgroup-au', 'the-card-spot', 'ace-collectibles'];
-const BUSY = ['savvy-trainer', 'stellar-vault', 'blue-flag-collectables', 'boomerang-collectables', 'collectible-madness', 'tabletop-warfare', 'the-wandering-collector', 'trainer-town'];
+const BUSY = ['savvy-trainer', 'stellar-vault', 'blue-flag-collectables', 'boomerang-collectables', 'collectible-madness', 'gd-games', 'light-of-cards', 'spellroo-gaming', 'tabletop-warfare', 'the-wandering-collector', 'trainer-town', 'urban-empire-collectables'];
 function photoOf(items) {
   const all = items.filter(i => i.image), not = ids => all.find(i => !ids.includes(i.shop)), best = not([...DARK, ...BUSY]) || not(DARK) || all[0];
   return {image: best?.image, dark: DARK.includes(best?.shop) || undefined};
@@ -279,6 +279,52 @@ export function alike(groups) {
     const own = g.set && by[`set ${g.set} ${g.lang}`] || [], from = list => (list || []).slice(0, 30).filter(x => x.key !== g.key);
     return [...new Set([...from(own).slice(0, 2), ...from(by[`type ${g.type} ${g.lang}`]).filter(x => !g.set || x.set !== g.set), ...from(own), ...from(by['type ' + g.type]), ...from(all)])].slice(0, most);
   };
+}
+
+// ---------- home ----------
+// a product to put forward has a shop's photo with a clean background
+const clean = g => Boolean(g.kind === 'sealed' && g.image && !g.dark), many = (g, status) => shops(g.items.filter(i => i.status === status));
+// Today's deal, for the top of Home: the lowest price that's furthest under the typical one, in percent, as `under`. The product has to be in stock at
+// ten shops or more. Over 40% under is more likely a wrong match, so it doesn't count, and neither does a listing with a note, such as pre-owned, or one
+// we couldn't check last time. On a day with no deal it's the product at the most shops, and `under` is 0.
+export function coverDeal(groups) {
+  const fine = [...groups.values()].filter(g => { const [best] = g.items; return clean(g) && best.status === 'in' && !best.late && !listingNotes(best.title || '').length; });
+  const off = g => { const usual = typical(g), less = usual?.shops >= 10 ? 1 - g.items[0].price / usual.price : 0; return less >= .05 && less <= .4 ? less : 0; };
+  const [first] = fine.map(g => ({g, less: off(g)})).sort((a, b) => b.less - a.less || b.g.total - a.g.total);
+  return first ? {g: first.g, under: Math.round(first.less * 100)} : null;
+}
+// The products on Home's tiles. First the newest set's booster box, or if it has none, what most shops have from that set. Then the one of each kind that
+// most shops have in stock, and after that a second of the kinds more shops have. Each is from a set of its own.
+export function picks(groups, sets = [], most = 8) {
+  const all = [...groups.values()].filter(g => clean(g) && g.type !== CASES && ['in', 'preorder'].includes(g.items[0].status)), first = [], rest = [];
+  for (const set of sets) if (all.some(g => g.set === set)) { first.push(standsFor(all.filter(g => g.set === set))); break; }
+  const popular = all.filter(g => many(g, 'in') > 2).sort((a, b) => many(b, 'in') - many(a, 'in') || b.total - a.total);
+  for (const twice of [0, 1]) for (const g of popular) {
+    if (first.length + rest.length < most && ![...first, ...rest].some(k => (k.set || k.key) === (g.set || g.key)) && rest.filter(k => groupOf(k.type) === groupOf(g.type)).length <= twice) rest.push(g);
+  }
+  return [...first, ...rest];
+}
+const standsFor = list => list.sort((a, b) => clean(b) - clean(a) || (b.type === 'Booster Box') - (a.type === 'Booster Box') || b.total - a.total)[0];
+// The newest sets that someone can buy or pre-order from. `face` is the product that stands for one, and `shops` how many have it in stock, or on pre-order
+// when `pre` says so.
+export function newestSets({sets = [], releases = []}, groups, most = 6) {
+  const list = [], by = {};
+  for (const g of groups.values()) if (g.kind === 'sealed' && g.set) (by[g.set] ??= []).push(g);
+  for (const set of sets) {
+    const all = by[set] || [], at = status => new Set(all.flatMap(g => g.items.filter(i => i.status === status).map(i => i.store))).size, now = at('in'), n = now || at('preorder');
+    if (n && list.length < most) list.push({set, shops: n, pre: !now, face: standsFor(all), release: releases.find(r => r.set === set)});
+  }
+  return list;
+}
+// What came into stock in the last week, newest first, with the listing that did. A shop may have had it before, or only just added it.
+export function justIn(groups, most = 6, now = Date.now() / 1000) {
+  return [...groups.values()].filter(g => g.kind === 'sealed').map(g => ({g, i: g.items.filter(i => i.status === 'in' && i.changed > now - 7 * 86400 && !i.late).sort((a, b) => b.changed - a.changed)[0]}))
+    .filter(x => x.i).sort((a, b) => b.i.changed - a.i.changed || b.g.total - a.g.total).slice(0, most);
+}
+// The four biggest falls in the last week. That takes a week of prices and four real falls.
+export function drops(groups, past) {
+  const all = [...groups.values()].filter(g => g.kind === 'sealed').map(g => ({g, change: weekChange(g, past[g.key] || [])})).filter(d => d.change?.percent < 0);
+  return all.length < 4 ? [] : all.sort((a, b) => a.change.percent - b.change.percent).slice(0, 4);
 }
 
 export const span = past => past.length ? today() - dayOf(past[0][0]) : 0;

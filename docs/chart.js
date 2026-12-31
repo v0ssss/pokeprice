@@ -89,7 +89,7 @@ function reader(rows, from, end, across, down, drawing) {
   const point = e => { const box = e.currentTarget.getBoundingClientRect(); show(Math.min(end, Math.max(from, from + Math.floor((e.clientX - box.left) / box.width * (end - from + 1))))); };
   // a mouse shows the day it's over. A finger leaves it showing until they touch somewhere else
   const away = e => { if (!tip.isConnected || !cover.contains(e.target)) { rest(); e.currentTarget.removeEventListener('pointerdown', away); } };
-  const cover = h('div', {class: 'cover', onpointermove: point, onpointerdown: e => { point(e); e.currentTarget.ownerDocument.addEventListener('pointerdown', away); }, onpointerleave: e => { if (e.pointerType === 'mouse' && !slider.matches(':focus')) rest(); }});
+  const cover = h('div', {class: 'glass', onpointermove: point, onpointerdown: e => { point(e); e.currentTarget.ownerDocument.addEventListener('pointerdown', away); }, onpointerleave: e => { if (e.pointerType === 'mouse' && !slider.matches(':focus')) rest(); }});
   rest();
   return [slider, drawing, hair, dots.typical, dots.price, cover, tip];
 }

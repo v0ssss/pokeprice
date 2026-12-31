@@ -85,7 +85,7 @@ export function shopPanel(s, {checked, when}) {
 // ---------- the release calendar. Each `r` comes from releaseList() in data.js, or is only its name and date ----------
 const WEEK = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const and = list => list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0];
-export const dateOf = (r, weekday) => h('time', {datetime: r.date}, `${weekday ? WEEK[(dayOf(r.date) + 4) % 7] + ' ' : ''}${day(dayOf(r.date), true)}`); // day 0 was a Thursday
+export const dateOf = (r, weekday, short) => h('time', {datetime: r.date}, `${weekday ? WEEK[(dayOf(r.date) + 4) % 7] + ' ' : ''}${day(dayOf(r.date), !short)}`); // day 0 was a Thursday. A short one has no year
 export function countdown(r) { const n = dayOf(r.date) - today(); return n > 1 ? `In ${n} days` : n === 1 ? 'Tomorrow' : 'Today'; }
 // its own page: the set's, or the product's
 export const releaseLink = r => r.page || (r.first ? r.set ? browseLink({...newFilters(), set: r.set}) : productLink(r.first) : null);
@@ -168,10 +168,11 @@ export const shopRows = (g, {s, items}, tools = {}) => [h('h3', {class: 'part'},
 
 // ---------- price tiles ----------
 // One product on a block in the colour of its kind, with its price first. `corner` is the watch button. As in a bay, the name is first in here.
-export function tile(g, best, {corner} = {}) {
+// `cls` is for a bigger one, and `extra` goes under the shop.
+export function tile(g, best, {corner, cls = '', extra} = {}) {
   const at = {in: 'In stock at', listed: 'Check stock with', preorder: 'Pre-order at', sold: 'Last price at'}[best.status];
-  return h('article', {class: `tile type-${groupOf(g.type)}`}, h('h3', null, h('a', {href: productLink(g)}, named(g))), price(best.price), h('p', null, `${at} ${best.store}${g.total > 1 ? `, best of ${g.total}` : ''}`),
-    h('div', {class: 'tile-pic'}, photo(g)), corner);
+  return h('article', {class: ['tile type-' + groupOf(g.type), cls, best.price >= 1000 && best.price < Infinity && 'long'].filter(Boolean).join(' ')}, h('h3', null, h('a', {href: productLink(g)}, named(g))), price(best.price), h('p', null, `${at} ${best.store}${g.total > 1 ? `, best of ${g.total}` : ''}`), extra,
+    h('div', {class: 'tile-pic'}, photo(g, cls.includes('tile-xl') ? 'l' : '')), corner);
 }
 
 // ---------- the product page ----------
@@ -206,7 +207,7 @@ export function productView(g, {hist = [], at = Date.now() / 1000, checked, noti
     h('div', {class: 'band more-facts'}, historyPanel(g, g.days || hist, today(at * 1000), {open, still}),
       h('section', null, h('h2', null, 'Second-hand'), h('p', {class: 'mut'}, 'Compare second-hand listings for this item.'),
         h('div', {class: 'row'}, elsewhere(['pokemon', g.lang !== LANGS[0] && !g.name.includes(g.lang) && g.lang, g.name].filter(Boolean).join(' '), 'b q')))),
-    like?.length > 0 && h('section', {class: 'like'}, h('div', {class: 'band section-head'}, h('h2', null, 'More like this'), set && h('a', {class: 'see', href: set}, 'See the set')),
+    like?.length > 0 && h('section', {class: 'edge like'}, h('div', {class: 'band section-head'}, h('h2', null, 'More like this'), set && h('a', {class: 'see', href: set}, 'See the set')),
       h('div', {class: 'mosaic'}, like.map(x => tile(x, x.items[0], {corner: corner && corner(x)})))))];
 }
 // how the cheapest compares with what most shops charge
