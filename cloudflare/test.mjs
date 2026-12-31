@@ -1,9 +1,9 @@
 // Tests for the small files, the addresses and the pages Cloudflare sends: node --test cloudflare/test.mjs
-import test from 'node:test';
+import test, {mock} from 'node:test';
 import {deepEqual, equal, match, doesNotMatch, ok} from 'node:assert/strict';
 import {crc32, gunzipSync, inflateSync} from 'node:zlib';
 import {addresses, split, websites} from '../split.mjs';
-import {group, fromIndex, fromFile, search, results, firstLook, newFilters, browseLink, pageFilters, readFilters, slug, PLURAL, TYPES, GROUPS, ACCESSORIES, groupOf, faces, alike, coverDeal, picks, packBuys, newestSets, justIn, drops, sorts, writeFilters, typeOf, typical, limitRange, shopsWithin, priceLimits, listingNotes, today, stretches, shopList, releaseList, releaseOf, WRONG} from '../docs/data.js';
+import {group, fromIndex, fromFile, search, results, firstLook, newFilters, browseLink, pageFilters, readFilters, slug, PLURAL, TYPES, GROUPS, ACCESSORIES, groupOf, faces, alike, coverDeal, picks, packBuys, newestSets, justIn, drops, sorts, writeFilters, typeOf, typical, limitRange, shopsWithin, priceLimits, listingNotes, today, stretches, shopList, releaseList, releaseOf, releaseMonths, dayOf, WRONG} from '../docs/data.js';
 
 import {COUNTS, packsInside, perPack, bestBuy} from '../docs/packs.js';
 
@@ -172,7 +172,7 @@ test('every type and set has an address that leads back to it', () => {
 Object.assign(process.env, {SUPABASE_URL: 'https://abcdefgh.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test'}); // made up. Nothing here goes further than a stand-in for fetch()
 await import('./build.mjs');
 const {default: worker} = await import('./worker.mjs');
-const {readFileSync} = await import('node:fs'), {pictureWords, pictureLink, productView, bay, tile, shelf, darkShelf} = await import('../docs/views.js'), {h, splitPrice, price, photo} = await import('../docs/ui.js'), {homePage, budgetRows, buyRow} = await import('../docs/home.js'), {drawing, pattern} = await import('../docs/art.js'), {html} = await import('./html.mjs'), {draw} = await import('./picture.mjs'), {FONTS, PAIRS, OWN, COLOURS} = structuredClone(await import('./letters.mjs').then(m => ({...m})));
+const {readFileSync} = await import('node:fs'), {pictureWords, pictureLink, productView, bay, tile, shelf, darkShelf, releasesView} = await import('../docs/views.js'), {h, splitPrice, price, photo} = await import('../docs/ui.js'), {homePage, budgetRows, buyRow} = await import('../docs/home.js'), {drawing, pattern, setColour} = await import('../docs/art.js'), {html} = await import('./html.mjs'), {draw} = await import('./picture.mjs'), {FONTS, PAIRS, OWN, COLOURS} = structuredClone(await import('./letters.mjs').then(m => ({...m})));
 const shell = readFileSync(new URL('../.site/index.html', import.meta.url), 'utf8'), real = globalThis.fetch;
 const NASTY = '<img src=x onerror=alert(1)></script><script>alert(2)</script>"\'&';
 const five = ['A', 'B', 'C', 'D', 'E'].map((s, n) => listing({store: 'Shop ' + s, price: 300 + n, title: s === 'B' ? NASTY : undefined, ...(s === 'E' ? {status: 'sold', price: null} : {})}));
@@ -293,23 +293,77 @@ test('the shops page lists every shop, and says in plain words why some have no 
   } finally { files.set('shops.json', was); files.delete('shop/late.json'); files.delete('shop/quiet.json'); }
 });
 test('the release calendar can be read before any script runs', async () => {
-  const was = files.get('releases.json'), show = async (items, dates, change = x => x) => { files.set('releases.json', change(dated(items, dates).get('releases.json'))); return open('/releases'); }, plain = p => p.main.replace(/<span class="hide">[^<]*<\/span>/g, '').replace(/<[^>]*>/g, '|').replace(/\|+/g, '|');
+  const was = files.get('releases.json'), show = async (items, dates, change = x => x) => { files.set('releases.json', change(dated(items, dates).get('releases.json'))); return open('/releases'); };
+  const plain = p => p.main.replace(/<span class="hide">[^<]*<\/span>/g, '').replace(/<[^>]*>/g, '|').replace(/\|\s*(?=\|)/g, '').replace(/\| | \|/g, '|');
   try {
     const p = await show(COMING), text = plain(p), written = n => new Date((today() + n) * 864e5).toLocaleDateString('en-AU', {day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC'}), week = n => new Date((today() + n) * 864e5).toLocaleDateString('en-AU', {weekday: 'long', timeZone: 'UTC'});
+    const row = (name, n, left) => `|${name}|${written(n).replace(' ', '|')}|${week(n)}, ${left}|`;
     deepEqual([p.status, hidden(p), asked.length, p.body.match(/<h1/g).length], [200, false, 1, 1]);
     match(p.head, /<title>Pokémon TCG release dates in Australia \| PokePrice<\/title>[^]*<link rel="canonical" href="https:\/\/pokeprice\.org\/releases">/);
-    for (const words of [`Valentine’s Box|${week(1)} ${written(1)}|Tomorrow|Pre-orders are open at 1 shop.|Valentine’s Box|At Shop A|$75.00|`, `Flowing Fists|${week(37)} ${written(37)}|In 37 days|Pre-orders are open at 2 shops.|Flowing Fists Booster Box|At Shop B and Shop A|from $285.00|Flowing Fists Tin|At Shop B|$30.00|`,
-      '|Hide| the 2 shops with pre-orders|Shop A|1 product|Shop B|2 products|', '|No pre-orders right now for Elite Trainer Boxes.|Some shops start earlier.|See all 2 on pre-order|Date from |Pokémon’s Australian site|', '|Pokémon’s US site|', `Later Set|${week(60)} ${written(60)}|In 60 days|No shop we check lists it yet.|`, `|Out now|Delta Reign|${written(-3)}|, in stock at 1 shop|`]) ok(text.includes(words), words);
-    for (const link of ['/set/flowing-fists', '/product/valentines-box-english', '/browse?set=Flowing+Fists&#38;lang=English&#38;stock=preorder', '/browse?set=Flowing+Fists&#38;store=Shop+B&#38;lang=English&#38;stock=preorder', AU]) ok(p.main.includes(`href="${link}"`), link);
-    doesNotMatch(p.main, /<button|<details[^>]* open|Email me/); // hearing about it needs a script and an account
-    match(plain(await show([heart({status: 'sold'})])), /No pre-orders are open right now\. 1 shop lists it\./);
-    match(plain(await show(COMING, DATES, text => text.replaceAll(on(37), on(0)))), /\|Out now\|Flowing Fists\|[^|]*\|, on pre-order at 2 shops/); // it came out since the last check
-    match(plain(await show(COMING, [])), /No new dates right now/);
+    for (const words of [`${row('Valentine’s Box', 1, 'tomorrow')}Pre-orders at Shop A|$|75|Watch|Date from|Pokémon’s US site|`, `${row('Flowing Fists', 37, 'in 37 days')}Pre-orders at Shop A and Shop B|Booster Box|2 shops|from|$285.00|Tin|Shop B|$30.00|Shop A|1 product|Shop B|2 products|`,
+      '|No pre-orders right now for Elite Trainer Boxes.|Some shops start earlier.|See all 2 on pre-order|Email me when more open|Date from|Pokémon’s Australian site|', `${row('Later Set', 60, 'in 60 days')}No shop we check lists it yet.|Email me when pre-orders open|Date from|`, `|Out now|The number is how many shops have it in stock.|Delta Reign|${written(-3)}|1|`]) ok(text.includes(words), words + '\n' + text);
+    for (const link of ['/set/flowing-fists', '/product/flowing-fists-tin-english', '/product/valentines-box-english', '/browse?set=Flowing+Fists&#38;lang=English&#38;stock=preorder', '/browse?set=Flowing+Fists&#38;store=Shop+B&#38;lang=English&#38;stock=preorder', AU]) ok(p.main.includes(`href="${link}"`), link);
+    // hearing about it needs a script and an account, so the page only keeps the button's place. Nothing is folded away for two shops
+    doesNotMatch(p.main, /<button|<details/);
+    equal(p.main.match(/<span class="b q hold" aria-hidden="true">/g).length, 3);
+    match(p.main, /<span class="hide">Flowing Fists<\/span> Booster Box/); // in full when it's read out
+    for (const [type, name] of [['collection', 'valentines-box-english'], ['box', '../set/flowing-fists']]) ok(p.main.includes(`<a class="release-pic type-${type}" href="${new URL('/product/' + name, 'https://x.y').pathname}" tabindex="-1" aria-hidden="true"><img`), type);
+    equal(p.main.match(/release-pic/g).length, 2, 'no picture without a product');
+    const four = plain(await show(['A', 'B', 'C', 'D'].map((s, n) => fists('Booster Box', 'Shop ' + s, 299 + n))));
+    ok(four.includes('|Pre-orders at 4 shops|Booster Box|4 shops|from|$299.00|Show|Hide|the 4 shops with pre-orders|Shop A|1 product|'), four);
+    doesNotMatch((await open('/releases')).main, /<details[^>]* open/);
+    match(plain(await show([heart(), heart({store: 'Shop B', price: 70})])), /\|Pre-orders at (Shop A and Shop B|Shop B and Shop A)\|from\|\$\|70\|/);
+    match(plain(await show([heart({status: 'sold'})])), /\|No pre-orders are open right now\. 1 shop lists it\.\|Email me when pre-orders open\|/);
+    match(plain(await show(COMING, DATES, text => text.replaceAll(on(37), on(0)))), /\|Out now\|[^|]*\|Flowing Fists\|[^|]*\|, on pre-order at 2 shops\|0\|/); // it came out since the last check
+    const none = await show(COMING, DATES.slice(-1));
+    match(plain(none), /No new dates right now/);
+    doesNotMatch(none.main, /month-grid|release-row/);
     doesNotMatch((await show([fists('Booster Box', NASTY, 5)])).main, /<img src=x|<script/);
     files.delete('releases.json');
     match((await open('/releases')).main, /Loading prices/); // until the first check with the new split.mjs, the browser makes the list
     equal((await open('/releases/x')).status, 404);
   } finally { files.set('releases.json', was); }
+});
+test('the months start on a Monday, and show what comes out and when prerelease events start', async () => {
+  const at = n => new Date((today() + n) * 864e5), month = n => on(n).slice(0, 7), list = [release('Out', -2), release('One', 10, {prerelease: on(-1)}), release('Also', 10), release('Two', 50, {prerelease: on(47)}), release('Three', 100), release('Four', 150)];
+  const months = releaseMonths(list);
+  deepEqual(months.map(m => new Date(m.first * 864e5).toISOString().slice(0, 10)), [10, 50, 100].map(n => month(n) + '-01'), 'three at most, and none without a release');
+  for (const m of months) {
+    const first = new Date(m.first * 864e5), year = first.getUTCFullYear(), n = first.getUTCMonth();
+    deepEqual([m.skip, m.days.length], [['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].indexOf(first.toLocaleDateString('en-AU', {weekday: 'short', timeZone: 'UTC'}).slice(0, 3)), new Date(Date.UTC(year, n + 1, 0)).getUTCDate()], first.toISOString());
+    for (const [i, d] of m.days.entries()) deepEqual([d.day, d.out.map(r => r.name), d.early.map(r => r.name)], [m.first + i, list.filter(r => dayOf(r.date) === d.day).map(r => r.name), list.filter(r => r.prerelease && dayOf(r.prerelease) === d.day).map(r => r.name)]);
+  }
+  deepEqual([releaseMonths(list.slice(0, 1)), releaseMonths([])], [[], []], 'nothing to come');
+  for (const [year, days] of [[2096, 29], [2097, 28]]) equal(releaseMonths([{name: 'x', date: year + '-02-10'}])[0].days.length, days, 'February ' + year);
+  const seen = html(releasesView(releaseList({releases: list}, new Map()), {checked: () => 'Prices checked'})), says = n => `${at(n).getUTCDate()}<span class="hide"> ${at(n).toLocaleDateString('en-AU', {month: 'long', timeZone: 'UTC'})}, `;
+  ok(seen.includes(`<div class="comes"><span>${says(10)}Also and One</span></span></div>`) || seen.includes(`<div class="comes"><span>${says(10)}One and Also</span></span></div>`), 'two on one day, and nobody lists them yet');
+  ok(seen.includes(`<div class="early">${says(47)}Two prerelease events start</span></div>`));
+  match(seen, new RegExp(`The dark square on ${at(47).toLocaleDateString('en-AU', {day: 'numeric', month: 'long', timeZone: 'UTC'})} is when Two prerelease events start\\.`));
+  equal(seen.includes('One prerelease events started'), month(-1) === month(10), 'once they have begun');
+  equal(seen.match(/<div aria-hidden="true">\d+<\/div>/g).length + seen.match(/class="(comes|early)"/g).length, months.reduce((n, m) => n + m.days.length, 0), 'the empty days aren’t read out');
+  doesNotMatch(seen, /style=|<button/);
+  // a link only when one thing comes out that day and there's a page for it
+  const day10 = items => html(releasesView(json(dated(items, [release('Flowing Fists', 10), {...BOX, date: on(10)}]), 'releases.json').releases, {checked: () => ''}));
+  match(day10([fists('Booster Box', 'Shop A', 299), heart()]), /<div class="comes"><img[^>]*><img[^>]*><span>/);
+  match(html(releasesView(json(dated([heart()], [BOX]), 'releases.json').releases, {checked: () => ''})), /<a class="comes" href="\/product\/valentines-box-english"><img[^>]*><span>\d+<span class="hide"> [A-Z][a-z]+, Valentine’s Box<\/span><\/span><\/a>/);
+});
+test('part-way through a month, what has already come out stays marked', () => {
+  const list = [['Early Bird', '2027-01-15'], ['Later Set', '2027-01-29'], ['Flowing Fists', '2027-02-06', '2027-01-18']].map(([name, date, prerelease]) => ({...release(name, 0), date, prerelease}));
+  const seen = now => { mock.timers.enable({apis: ['Date'], now: Date.parse(now)}); try { return html(releasesView(releaseList({releases: list}, new Map()), {checked: () => ''})); } finally { mock.timers.reset(); } };
+  const before = seen('2027-01-10T02:00Z'), after = seen('2027-01-20T02:00Z'), last = seen('2027-01-31T02:00Z');
+  for (const page of [before, after]) for (const day of ['15<span class="hide"> January, Early Bird', '29<span class="hide"> January, Later Set', '6<span class="hide"> February, Flowing Fists']) ok(page.includes(`<div class="comes"><span>${day}</span></span></div>`), day);
+  match(before, /<div class="early">18<span class="hide"> January, Flowing Fists prerelease events start<\/span><\/div>.*The dark square on 18 January is when Flowing Fists prerelease events start\./);
+  match(after, /<div class="early">18<span class="hide"> January, Flowing Fists prerelease events started<\/span><\/div>.*The dark square on 18 January is when Flowing Fists prerelease events started\./);
+  deepEqual([before, after, last].map(page => page.match(/<h2>[A-Z][a-z]+ 2027<\/h2>/g).join()), ['<h2>January 2027</h2>,<h2>February 2027</h2>', '<h2>January 2027</h2>,<h2>February 2027</h2>', '<h2>February 2027</h2>'], 'a month goes when nothing more comes out in it');
+  doesNotMatch(last, /class="early"|class="dark-day"/);
+  deepEqual([before, after, last].map(page => page.match(/release-row/g).length), [3, 2, 1]);
+  match(before, /<time datetime="2027-01-15"><span class="display">15<\/span> January 2027<\/time><p>Friday, in 5 days<\/p>/);
+});
+test('white words can be read on every set’s colour', () => {
+  const light = c => { const [r, g, b] = [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255).map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b; };
+  const names = JSON.parse(readFileSync(new URL('../releases.json', import.meta.url), 'utf8')).map(r => r.name), colours = [...names, 'Surging Sparks', 'Some Other Set', undefined].map(setColour);
+  for (const [i, c] of colours.entries()) ok(1.05 / (light(c) + .05) >= 4.5, `${names[i]} ${c}`);
+  ok(new Set(colours).size > 12);
 });
 test('a set and a product that are still to come say when', async () => {
   const made = dated(COMING), at = {'set/soon.json': 'set/flowing-fists.json', 'set/out.json': 'set/delta-reign.json', 'product/soon.json': 'product/flowing-fists-tin-english.json', 'product/own.json': 'product/valentines-box-english.json', 'product/out.json': 'product/delta-reign-booster-box-english.json'};

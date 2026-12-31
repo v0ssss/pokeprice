@@ -201,6 +201,7 @@ Add a new set to `SETS` in `catalog.py`, with the words shops use for it. Its da
 | `name` | The set, spelled as in `catalog.py`. Or one product, written the way a shop would, such as `Valentine's Box`. That covers its designs and cases too, and its date beats its set's |
 | `date` | The day it comes out: year, month, day |
 | `from` | The page on Pokémon's own site that says so. The calendar links to it until the release is out |
+| `prerelease` | Only for a set with prerelease events: the day they start. The calendar marks it with a dark square |
 | `note` | Only if it needs one: a sentence to show with it |
 
 Then run `python3 test_check.py`, which finds most slips. Only use dates Pokémon has announced, never a leak or a shop's guess.

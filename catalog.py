@@ -285,7 +285,9 @@ def dates(entries):
     """The entries in releases.json, each with its language, and its `set` or its `type` and `words`. A mistake stops here, so a test finds it."""
     found = []
     for r in entries:
-        date.fromisoformat(r["date"])
+        day = date.fromisoformat(r["date"])
+        if "prerelease" in r and date.fromisoformat(r["prerelease"]) >= day:
+            raise ValueError(f"releases.json: {r['name']} has its prerelease events after it comes out")
         if r["name"] in SETS or r["name"] in SERIES:
             about = {"set": r["name"]}
         else:

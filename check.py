@@ -482,7 +482,7 @@ def believable(items):
 def calendar(items):
     """The dates in releases.json, each with the set or the products it covers, so the website and the alerts don't have to match any titles."""
     listed = [i for i in items if i.get("key")]
-    return [r if "set" in r else {**{k: r[k] for k in ("name", "date", "from", "note", "lang") if k in r}, "keys": sorted({i["key"] for i in listed if covers(r, i)})} for r in RELEASES]
+    return [r if "set" in r else {**{k: r[k] for k in ("name", "date", "from", "prerelease", "note", "lang") if k in r}, "keys": sorted({i["key"] for i in listed if covers(r, i)})} for r in RELEASES]
 
 
 def main():

@@ -165,7 +165,7 @@ class NotOutYet(unittest.TestCase):
 
     def setUp(self):
         entry = lambda name, day, **more: {"name": name, "date": day, "from": "https://press.pokemon.com/x", **more}
-        self.dates = catalog.dates([entry("Flowing Fists", "2027-02-06", note="Early at some shops."), entry("Valentine's Box", "2027-01-15"), entry("Pitch Black", "2026-07-17"), entry("151 Mini Tin", "2027-01-15")])
+        self.dates = catalog.dates([entry("Flowing Fists", "2027-02-06", prerelease="2027-01-23", note="Early at some shops."), entry("Valentine's Box", "2027-01-15"), entry("Pitch Black", "2026-07-17"), entry("151 Mini Tin", "2027-01-15")])
         for module in (catalog, check):
             patch = mock.patch.object(module, "RELEASES", self.dates)
             patch.start()
@@ -209,7 +209,7 @@ class NotOutYet(unittest.TestCase):
     def test_what_the_website_gets(self):
         items = [{**catalog.classify(t), "title": t} for t in ("Valentine's Day Box", "Valentine's Box Case", "Pokemon 151 Mini Tin", "Pokemon 151 Booster Bundle", "Pitch Black Booster Box", "Mystery Pokemon Things Box")]
         fists, valentines, pitch, tin = check.calendar(items)
-        self.assertEqual(fists, {"name": "Flowing Fists", "date": "2027-02-06", "from": "https://press.pokemon.com/x", "note": "Early at some shops.", "lang": "English", "set": "Flowing Fists"})
+        self.assertEqual(fists, {"name": "Flowing Fists", "date": "2027-02-06", "from": "https://press.pokemon.com/x", "prerelease": "2027-01-23", "note": "Early at some shops.", "lang": "English", "set": "Flowing Fists"})
         self.assertEqual(valentines, {"name": "Valentine's Box", "date": "2027-01-15", "from": "https://press.pokemon.com/x", "lang": "English", "keys": ["English|Case / multi-buy|case valentines", "English|Collection Box|valentines"]})
         self.assertEqual((pitch["set"], tin["keys"]), ("Pitch Black", ["English|Mini Tin|151 mini tin"]))
 
@@ -217,6 +217,9 @@ class NotOutYet(unittest.TestCase):
         for name, day in (("Booster Box", "2027-01-15"), ("One Piece Booster Box", "2027-01-15"), ("Flowing Fists", "6 February"), ("Flowing Fists", "2027-02-30")):
             with self.assertRaises(ValueError, msg=name):
                 catalog.dates([{"name": name, "date": day}])
+        for early in ("2027-02-06", "2027-02-07", "23 January"):
+            with self.assertRaises(ValueError, msg=early):
+                catalog.dates([{"name": "Flowing Fists", "date": "2027-02-06", "prerelease": early}])
 
 
 class Dates(unittest.TestCase):
@@ -228,8 +231,9 @@ class Dates(unittest.TestCase):
         self.assertEqual([r["date"] for r in entries], sorted((r["date"] for r in entries), reverse=True), "newest first")
         for r in entries:
             self.assertLessEqual({"name", "date", "from"}, set(r), r)
-            self.assertLessEqual(set(r), {"name", "date", "from", "note"}, r)
-            self.assertRegex(r["date"], r"^\d{4}-\d\d-\d\d$")
+            self.assertLessEqual(set(r), {"name", "date", "from", "note", "prerelease"}, r)
+            for day in (r["date"], r.get("prerelease", r["date"])):
+                self.assertRegex(day, r"^\d{4}-\d\d-\d\d$")
             self.assertRegex(r["from"], r"^https://(press|www)\.pokemon\.com/\S+$", "dates come from Pok\u00e9mon's own pages")
             self.assertTrue("note" not in r or r["note"].endswith("."), r)
 

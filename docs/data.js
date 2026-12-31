@@ -174,6 +174,17 @@ export function releaseList({releases, sets = []}, groups, wanted) {
   }).sort((a, b) => isOut(a) - isOut(b) || (isOut(a) ? b.date.localeCompare(a.date) : a.date.localeCompare(b.date)));
 }
 
+// The months to draw over the list: up to three that have something still to come. `skip` is how many days of the first week belong to the month before,
+// because weeks start on a Monday. Each day has what comes out on it, and what has prerelease events starting on it.
+export function releaseMonths(list, most = 3) {
+  const months = [...new Set(list.filter(r => !isOut(r)).map(r => r.date.slice(0, 7)))].sort().slice(0, most);
+  return months.map(month => {
+    const first = dayOf(month + '-01'), next = new Date(first * 864e5);
+    next.setUTCMonth(next.getUTCMonth() + 1);
+    return {first, skip: (first + 3) % 7, days: Array.from({length: next / 864e5 - first}, (_, n) => ({day: first + n, out: list.filter(r => dayOf(r.date) === first + n), early: list.filter(r => r.prerelease && dayOf(r.prerelease) === first + n)}))};
+  });
+}
+
 // ---------- filters ----------
 export const DEFAULT_STOCK = ['in', 'listed'];
 export const noFilters = () => ({stock: [], lang: [], group: '', type: '', set: '', store: '', max: ''});

@@ -1,8 +1,9 @@
 // Parts of a page that are the same in the browser and in the page Cloudflare sends first. cloudflare/html.mjs runs them there,
 // so nothing in here may look at the browser: no window, no location, no waiting. Shop titles only ever go in as text.
-import {STOCK, PLURAL, LANGS, GROUPS, groupOf, shops, slug, today, dayOf, isOut, weekChange, goodPrice, typical, listingNotes, priceLimits, shopsWithin, newFilters, sorts, browseLink} from './data.js';
+import {STOCK, PLURAL, LANGS, GROUPS, groupOf, shops, slug, today, dayOf, isOut, weekChange, goodPrice, typical, listingNotes, priceLimits, shopsWithin, newFilters, sorts, browseLink, releaseMonths} from './data.js';
 import {packsInside, perPack} from './packs.js';
-import {h, put, svg, shape, slider, money, price, plural, day, productLink, status, photo, face, picture, look, shopLink, flag, cross, mark, send} from './ui.js';
+import {h, put, svg, shape, slider, money, price, plural, day, productLink, status, photo, face, picture, look, shopLink, flag, cross, mark, send, letter} from './ui.js';
+import {setColour} from './art.js';
 import {historyPanel} from './chart.js';
 
 // ---------- what a page is called, in the tab, in search results and in shared links ----------
@@ -95,27 +96,52 @@ const onOrder = (r, store = '') => browseLink({...newFilters(), set: r.set, lang
 export const RELEASES = {title: 'Pokémon TCG release dates in Australia | PokePrice', description: 'When new Pokémon TCG sets and boxes come out in Australia, and which shops have pre-orders open now.'};
 // `button` makes the way to hear about pre-orders. Only the browser has it.
 export function releasesView(list, {checked, button}) {
-  const soon = list.filter(r => !isOut(r)), out = list.filter(r => isOut(r));
-  const has = r => r.in ? `in stock at ${plural(r.in, 'shop')}` : r.listed ? `listed at ${plural(r.listed, 'shop')}` : r.pre ? `on pre-order at ${plural(r.pre, 'shop')}` : r.total ? 'sold out' : 'not at any shop we check';
-  return [h('div', {class: 'col g8'}, h('h1', {class: 'mid', tabindex: -1}, 'Release calendar'), h('p', {class: 'mut'}, 'When new Pokémon TCG sets and boxes come out, and which Australian shops have pre-orders.'), h('p', {class: 'mut sm'}, checked('Prices '))),
-    h('div', {class: 'col g24'}, soon.length ? soon.map(r => comingOut(r, button)) : h('p', {class: 'panel mut'}, 'No new dates right now. They go here when Pokémon announces them.')),
-    out.length > 0 && h('section', {class: 'col g20'}, h('h2', null, 'Out now'), h('ul', {class: 'shops'}, out.map(r => h('li', null, releaseLink(r) ? h('a', {href: releaseLink(r)}, named(r)) : h('strong', null, named(r)), h('p', {class: 'mut sm'}, dateOf(r), `, ${has(r)}`))))),
+  const soon = list.filter(r => !isOut(r)), out = list.filter(r => isOut(r)), months = releaseMonths(list);
+  return [h('div', {class: 'wide'}, h('section', {class: 'calendar band'},
+      h('div', {class: 'section-head'}, h('h1', {tabindex: -1}, 'Release calendar'), h('div', null, h('p', null, 'When new Pokémon TCG sets and boxes come out, and which Australian shops have pre-orders.'), h('p', {class: 'sm'}, checked('Prices ')))),
+      soon.length ? h('div', {class: 'months'}, months.map(monthView)) : h('p', null, 'No new dates right now. They go here when Pokémon announces them.'),
+      months.flatMap(m => m.days).filter(isEarly).map(d => h('p', {class: 'dark-day'}, `The dark square on ${day(d.day)} is when ${and(d.early.map(named))} prerelease events ${d.day < today() ? 'started' : 'start'}.`)))),
+    soon.length > 0 && h('div', null, soon.map(r => comingOut(r, button))),
+    out.length > 0 && h('section', null, h('div', {class: 'section-head'}, h('h2', null, 'Out now'), h('p', {class: 'mut'}, 'The number is how many shops have it in stock.')), h('ul', {class: 'out-now'}, out.map(outNow))),
     h('p', {class: 'mut'}, 'The dates are Pokémon’s, and they can change. Some shops get their stock a little later.')];
 }
-function comingOut(r, button) {
-  const link = releaseLink(r), more = button && button(r);
-  return h('section', {class: 'panel col g20'},
-    h('div', {class: 'row sp'}, h('div', {class: 'col g8'}, h('h2', null, link ? h('a', {class: 'plain', href: link}, named(r)) : named(r)), h('p', null, dateOf(r, true))), h('span', {class: 'badge soon'}, countdown(r))),
-    h('p', {class: r.pre ? null : 'mut'}, r.pre ? `Pre-orders are open at ${plural(r.pre, 'shop')}.` : r.total ? `No pre-orders are open right now. ${plural(r.total, 'shop')} ${r.total === 1 ? 'lists' : 'list'} it.` : 'No shop we check lists it yet.'),
-    r.open.length > 0 && h('ul', {class: 'news'}, r.open.map(o => h('li', null, h('a', {href: productLink(o)}, picture(o, 's'),
-      h('span', null, h('span', {class: 'ttl'}, o.name), h('span', {class: 'sub mut sm'}, `At ${o.at.length > 3 ? plural(o.at.length, 'shop') : and(o.at)}`)), h('strong', {class: 'num'}, `${o.at.length > 1 ? 'from ' : ''}${money(o.price)}`))))),
-    r.set && r.shops.length > 0 && h('details', null, h('summary', null, h('span', null, h('span', {class: 'shut'}, 'Show'), h('span', {class: 'opened'}, 'Hide'), ` the ${plural(r.shops.length, 'shop')} with pre-orders`)),
-      h('ul', {class: 'shops'}, r.shops.map(([name, n]) => h('li', null, h('a', {href: onOrder(r, name)}, name, h('span', {class: 'hide'}, `, ${r.name} pre-orders`)), h('p', {class: 'mut sm'}, plural(n, 'product')))))),
-    r.pre > 0 && r.closed.length > 0 && h('p', {class: 'mut'}, `No pre-orders right now for ${and(r.closed.map(t => PLURAL[t]))}.`),
-    r.note && h('p', {class: 'mut'}, r.note),
-    h('div', {class: 'row sp'}, h('div', {class: 'row'}, r.set && r.opens > 0 && h('a', {class: 'b q', href: onOrder(r)}, r.opens > 1 ? `See all ${r.opens} on pre-order` : 'See it on pre-order', h('span', {class: 'hide'}, ` for ${r.name}`)), more),
-      h('p', {class: 'mut sm'}, 'Date from ', h('a', {class: 'see', href: r.from, target: '_blank', rel: 'noopener'}, r.from.includes('/en-AU/') ? 'Pokémon’s Australian site' : 'Pokémon’s US site', h('span', {class: 'hide'}, ` for ${r.name} (opens in a new tab)`)))));
+const isEarly = d => d.early.length > 0 && !d.out.length;
+// One month. The days with nothing on them aren't read out.
+const monthView = ({first, skip, days}) => h('section', null, h('h2', null, new Date(first * 864e5).toLocaleDateString('en-AU', {month: 'long', year: 'numeric', timeZone: 'UTC'})),
+  h('div', {class: 'month-grid'}, WEEK.map((_, n) => h('b', {'aria-hidden': 'true'}, WEEK[(n + 1) % 7].slice(0, 3))), Array.from({length: skip}, () => h('i')), days.map(dayView)));
+// A day something comes out has a photo of it, and leads to its own page. With two on one day there's a photo of each, and their links are in the list.
+function dayView(d) {
+  const [date, month] = day(d.day).split(' '), says = words => h('span', {class: 'hide'}, ` ${month}, ${words}`), [r, another] = d.out, link = r && !another && releaseLink(r);
+  return r ? h(link ? 'a' : 'div', {class: 'comes', href: link}, d.out.filter(r => r.first).slice(0, 2).map(r => photo(r.first, 's')), h('span', null, date, says(and(d.out.map(named)))))
+    : isEarly(d) ? h('div', {class: 'early'}, date, says(`${and(d.early.map(named))} prerelease events ${d.day < today() ? 'started' : 'start'}`)) : h('div', {'aria-hidden': 'true'}, date);
 }
+// A set that's out, after a square with how many shops have it. The square has the set's own colour, or the same dark blue as the rest without one.
+function outNow(r) {
+  const link = releaseLink(r), not = r.in ? '' : r.listed ? `, listed at ${plural(r.listed, 'shop')}` : r.pre ? `, on pre-order at ${plural(r.pre, 'shop')}` : r.total ? ', sold out' : ', not at any shop we check';
+  return h('li', null, h(link ? 'a' : 'div', {href: link}, h('span', null, h('strong', null, named(r)), h('small', null, dateOf(r), not)),
+    h('span', {class: 'display'}, svg({'aria-hidden': 'true'}, shape('rect', {width: '100%', height: '100%', fill: setColour(r.name)})), h('b', null, r.in), h('span', {class: 'hide'}, ` ${r.in === 1 ? 'shop has' : 'shops have'} it in stock`))));
+}
+// One release that's still to come. Its name is first in here, because that's the order to hear it in, and the big number goes beside it.
+// The page Cloudflare sends keeps the button's place.
+function comingOut(r, button) {
+  const link = releaseLink(r), [only] = !r.set && r.open.length === 1 ? r.open : [], at = only ? only.at : r.shops.map(([name]) => name);
+  const more = button ? button(r) : !r.set && r.pre > 0 ? hold('b q', mark(), 'Watch') : hold('b q', letter(), `Email me when ${r.pre ? 'more' : 'pre-orders'} open`);
+  const about = r.pre ? `Pre-orders at ${at.length > 3 ? plural(r.pre, 'shop') : and(at)}` : r.total ? `No pre-orders are open right now. ${plural(r.total, 'shop')} ${r.total === 1 ? 'lists' : 'list'} it.` : 'No shop we check lists it yet.';
+  const [date, month, year] = day(dayOf(r.date), true).split(' '), left = countdown(r).toLowerCase();
+  return h('article', {class: 'release-row'}, h('h2', null, link ? h('a', {href: link}, named(r)) : named(r)),
+    h('div', {class: 'release-day'}, h('time', {datetime: r.date}, h('span', {class: 'display'}, date), ` ${month} ${year}`), h('p', null, `${WEEK[(dayOf(r.date) + 4) % 7]}, ${left}`)),
+    h('div', {class: 'release-body'}, h('p', {class: 'mut'}, about),
+      only && h('p', {class: 'from'}, only.at.length > 1 && 'from ', price(only.price)),
+      !only && r.open.length > 0 && h('ul', {class: 'open-list'}, r.open.map(o => h('li', null, h('a', {href: productLink(o)}, r.set && o.name.startsWith(r.set + ' ') ? h('span', null, h('span', {class: 'hide'}, r.set), o.name.slice(r.set.length)) : h('span', null, o.name),
+        h('span', {class: 'mut sm'}, o.at.length > 1 ? plural(o.at.length, 'shop') : o.at[0]), h('strong', {class: 'num'}, o.at.length > 1 && h('small', null, 'from '), money(o.price)))))),
+      r.set && r.shops.length > 3 && h('details', null, h('summary', null, h('span', null, h('span', {class: 'shut'}, 'Show'), h('span', {class: 'opened'}, 'Hide'), ` the ${plural(r.shops.length, 'shop')} with pre-orders`)), shopsWith(r)),
+      r.set && r.shops.length > 0 && r.shops.length < 4 && shopsWith(r),
+      r.pre > 0 && r.closed.length > 0 && h('p', {class: 'mut'}, `No pre-orders right now for ${and(r.closed.map(t => PLURAL[t]))}.`), r.note && h('p', {class: 'mut'}, r.note),
+      h('div', {class: 'row'}, r.set && r.opens > 0 && h('a', {class: 'b q', href: onOrder(r)}, r.opens > 1 ? `See all ${r.opens} on pre-order` : 'See it on pre-order', h('span', {class: 'hide'}, ` for ${r.name}`)), more),
+      h('p', {class: 'mut sm'}, 'Date from ', h('a', {class: 'see', href: r.from, target: '_blank', rel: 'noopener'}, r.from.includes('/en-AU/') ? 'Pokémon’s Australian site' : 'Pokémon’s US site', h('span', {class: 'hide'}, ` for ${r.name} (opens in a new tab)`)))),
+    r.first && h('a', {class: `release-pic type-${groupOf(r.first.type)}`, href: link, tabindex: -1, 'aria-hidden': 'true'}, photo(r.first)));
+}
+const shopsWith = r => h('ul', {class: 'shops'}, r.shops.map(([name, n]) => h('li', null, h('a', {href: onOrder(r, name)}, name, h('span', {class: 'hide'}, `, ${r.name} pre-orders`)), h('p', {class: 'mut sm'}, plural(n, 'product')))));
 // above the products on the page of a set that's still to come out
 export const comingPanel = (r, button) => h('div', {class: 'panel row sp about'}, h('div', {class: 'col g8'}, h('p', null, h('strong', null, 'Comes out on ', dateOf(r, true))), h('p', {class: 'mut sm'}, countdown(r) + '. ', h('a', {class: 'see', href: '/releases'}, 'See the release calendar'))), button);
 

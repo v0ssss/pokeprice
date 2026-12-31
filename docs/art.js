@@ -16,6 +16,9 @@ const LOOKS = {
   'Valentine’s Box': ['hearts', '#b02a5b', '#ff7fa6', '#ffd0dc', '#ffffff'], 'Pokémon Day 2027 Collection': ['confetti', '#1c5fc4', '#ffd23d', '#ff6a5c', '#ffffff'],
   'Mega Rayquaza ex Premium Tournament Collection': ['swoosh', '#0c3b2e', '#19a05f', '#f2c230', '#e2ffe9'],
 };
+// what goes behind white words about a set: its own colour, or a darker one where that's too pale to read them on
+const DARKER = {'White Flare': '#8a5a3c', 'Prismatic Evolutions': '#7c60cc', '30th Celebration': '#9b6b10'};
+export const setColour = name => DARKER[known(name)] || lookOf(name)[1];
 const known = name => { const as = String(name || '').replace(/'/g, '’'); return Object.hasOwn(LOOKS, as) ? as : ''; }, lookOf = name => LOOKS[known(name)] || PLAIN;
 
 // ---------- patterns, on a square of 100 ----------
