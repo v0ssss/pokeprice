@@ -161,14 +161,77 @@ class Prices(unittest.TestCase):
 
 
 class NotOutYet(unittest.TestCase):
-    """What a shop can sell before its set is out is a pre-order, whatever the shop calls it."""
+    """What a shop can sell before it comes out is a pre-order, whatever the shop calls it. The dates are made up."""
 
-    def test_flowing_fists_comes_out_on_6_february(self):  # https://www.pokemon.com/us/news/the-pokemon-tcg-mega-evolution-flowing-fists-expansion-arrives-february-6-2027
-        box = lambda can: check.listing({"name": "Toy Shop"}, "https://toys.au/p/1", "Flowing Fists Booster Box", 200.0, can, "", "")["status"]
-        for last_minute, want in ((True, "preorder"), (False, "in")):  # midnight in Brisbane is 2 pm the day before in UTC
-            now = datetime(2027, 2, 5, 13 if last_minute else 14, 59 if last_minute else 0, tzinfo=timezone.utc).timestamp()
-            with mock.patch.object(check.time, "time", return_value=now):
-                self.assertEqual((box(True), box(False), check.coming("Flowing Fists"), check.coming("Pitch Black"), check.coming(None)), (want, "sold", last_minute, False, False))
+    def setUp(self):
+        entry = lambda name, day, **more: {"name": name, "date": day, "from": "https://press.pokemon.com/x", **more}
+        self.dates = catalog.dates([entry("Flowing Fists", "2027-02-06", note="Early at some shops."), entry("Valentine's Box", "2027-01-15"), entry("Pitch Black", "2026-07-17"), entry("151 Mini Tin", "2027-01-15")])
+        for module in (catalog, check):
+            patch = mock.patch.object(module, "RELEASES", self.dates)
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def status(self, title, *day, can=True, tags=""):
+        with mock.patch.object(check.time, "time", return_value=datetime(*day, tzinfo=timezone.utc).timestamp()):
+            return check.listing({"name": "Toy Shop"}, "https://toys.au/p/1", title, 200.0, can, tags, "")["status"]
+
+    def test_a_set_comes_out_at_midnight_in_brisbane(self):  # 2 pm the day before in UTC
+        before, after = (2027, 2, 5, 13, 59), (2027, 2, 5, 14, 0)
+        for title in ("Flowing Fists Booster Box", "Flowing Fists Tin", "Flowing Fists Card Sleeves"):
+            self.assertEqual((self.status(title, *before), self.status(title, *after)), ("preorder", "in"), title)
+        self.assertEqual(self.status("Flowing Fists Booster Box", *before, can=False), "sold")
+        self.assertEqual(self.status("PRE-ORDER Flowing Fists Booster Box", *after), "preorder")  # the shop still says so
+        self.assertEqual(self.status("Pitch Black Booster Box", *before, tags="preorder"), "in")  # old tags are ignored once it's out
+        self.assertEqual(self.status("Flowing Fists Booster Box Japanese", *before), "in")  # the date is for the English one
+
+    def test_one_product_has_a_date_too(self):
+        before, after = (2027, 1, 14, 13, 59), (2027, 1, 14, 14, 0)
+        for title in ("Pok\u00e9mon TCG: Valentine\u2019s Day Box", "Pokemon TCG Valentines Box", "Valentine\u2019s Day Box Case (Unopened)", "Pokemon Valentine's Box (Lugia)", "Pokemon 151 Mini Tin"):
+            self.assertEqual((self.status(title, *before), self.status(title, *after, tags="Pre-Order")), ("preorder", "in"), title)
+        for title in ("Pokemon Kangaskhan ex Box", "Pokemon 151 Booster Bundle", "Pokemon 151 Tin", "Pokemon Kanto Mini Tin"):  # not those
+            self.assertEqual(self.status(title, *before), "in", title)
+        self.assertEqual([self.status("Pokemon Kangaskhan ex Box", *before, tags=t) for t in ("preorder", "")], ["preorder", "in"])  # with no set or date, the tags are all there is
+
+    def test_a_products_own_date_beats_its_sets(self):
+        own = catalog.dates([{"name": "Pitch Black Ultra-Premium Collection", "date": "2027-03-01"}, {"name": "Flowing Fists Build & Battle Box", "date": "2027-01-23"}])
+        for dates in (own + self.dates, self.dates + own):  # wherever it is in the file
+            with mock.patch.object(catalog, "RELEASES", dates):
+                self.assertEqual([self.status(t, 2027, 2, 1) for t in ("Pitch Black Ultra Premium Collection", "Pitch Black Booster Box", "Flowing Fists Build and Battle Box", "Flowing Fists Booster Box")], ["preorder", "in", "in", "preorder"])
+
+    def test_a_big_shops_page(self):
+        page = requests.Response()
+        page.status_code, page._content = 200, b'<a href="/p/pokemon-valentines-box"></a> $30.00 <a href="/p/pokemon-kangaskhan-ex-box"></a> $40.00'
+        for day, want in ((13, "preorder"), (15, "listed")):
+            with mock.patch.multiple(check, get=lambda *_: page), mock.patch.multiple(check.time, sleep=lambda _: None, time=lambda: datetime(2027, 1, day, tzinfo=timezone.utc).timestamp()):
+                found = check.fetch_category({"name": "Big", "url": "https://big.au/c?p={page}", "link": "/p/(?P<slug>[a-z-]+)", "wait": 1})
+            self.assertEqual([i["status"] for i in found.values()], [want, "listed"])
+
+    def test_what_the_website_gets(self):
+        items = [{**catalog.classify(t), "title": t} for t in ("Valentine's Day Box", "Valentine's Box Case", "Pokemon 151 Mini Tin", "Pokemon 151 Booster Bundle", "Pitch Black Booster Box", "Mystery Pokemon Things Box")]
+        fists, valentines, pitch, tin = check.calendar(items)
+        self.assertEqual(fists, {"name": "Flowing Fists", "date": "2027-02-06", "from": "https://press.pokemon.com/x", "note": "Early at some shops.", "lang": "English", "set": "Flowing Fists"})
+        self.assertEqual(valentines, {"name": "Valentine's Box", "date": "2027-01-15", "from": "https://press.pokemon.com/x", "lang": "English", "keys": ["English|Case / multi-buy|case valentines", "English|Collection Box|valentines"]})
+        self.assertEqual((pitch["set"], tin["keys"]), ("Pitch Black", ["English|Mini Tin|151 mini tin"]))
+
+    def test_a_mistake_is_found(self):
+        for name, day in (("Booster Box", "2027-01-15"), ("One Piece Booster Box", "2027-01-15"), ("Flowing Fists", "6 February"), ("Flowing Fists", "2027-02-30")):
+            with self.assertRaises(ValueError, msg=name):
+                catalog.dates([{"name": name, "date": day}])
+
+
+class Dates(unittest.TestCase):
+    """The real releases.json, so a slip in it is caught before it goes live."""
+
+    def test_the_file(self):
+        entries = json.loads((pathlib.Path(catalog.__file__).parent / "releases.json").read_text(encoding="utf8"))
+        self.assertEqual(len({r["name"] for r in entries}), len(entries), "something is in there twice")
+        self.assertEqual([r["date"] for r in entries], sorted((r["date"] for r in entries), reverse=True), "newest first")
+        for r in entries:
+            self.assertLessEqual({"name", "date", "from"}, set(r), r)
+            self.assertLessEqual(set(r), {"name", "date", "from", "note"}, r)
+            self.assertRegex(r["date"], r"^\d{4}-\d\d-\d\d$")
+            self.assertRegex(r["from"], r"^https://(press|www)\.pokemon\.com/\S+$", "dates come from Pok\u00e9mon's own pages")
+            self.assertTrue("note" not in r or r["note"].endswith("."), r)
 
 
 class ShopList(unittest.TestCase):
@@ -352,6 +415,7 @@ class WholeCheck(unittest.TestCase):
     def test_the_permission_switch(self):
         self.allow(open="permitted", slow="asked", broken="authorised")
         data = self.run_once()
+        self.assertEqual({r["name"] for r in data["releases"]}, {r["name"] for r in catalog.RELEASES})  # the site gets the dates with the prices
         self.assertIn("2 of 4 shops would be left out", self.log)  # slow and shut
         self.assertEqual({n: s["id"] for n, s in data["stores"].items()}, {h: h[:-3] for h in self.shops})
         self.assertTrue([u for u in self.asked if "slow.au" in u])  # off: everything is read as before

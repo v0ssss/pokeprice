@@ -1,7 +1,7 @@
 // Parts of a page that are the same in the browser and in the page Cloudflare sends first. cloudflare/html.mjs runs them there,
 // so nothing in here may look at the browser: no window, no location, no waiting. Shop titles only ever go in as text.
-import {STOCK, PLURAL, LANGS, shops, slug, today, weekChange, goodPrice, typical, newFilters, browseLink} from './data.js';
-import {h, money, amount, plural, productLink, status, picture, shopLink, flag} from './ui.js';
+import {STOCK, PLURAL, LANGS, shops, slug, today, dayOf, isOut, weekChange, goodPrice, typical, newFilters, browseLink} from './data.js';
+import {h, money, amount, plural, day, productLink, status, picture, shopLink, flag} from './ui.js';
 import {historyPanel} from './chart.js';
 
 // ---------- what a page is called, in the tab, in search results and in shared links ----------
@@ -64,6 +64,42 @@ export function shopPanel(s, {checked, when}) {
       s.site && toShop(s, {class: 'b q'}, 'Visit the shop', h('span', {class: 'hide'}, `, ${s.name} (opens in a new tab)`))));
 }
 
+// ---------- the release calendar. Each `r` comes from releaseList() in data.js, or is only its name and date ----------
+const WEEK = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const and = list => list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0];
+export const dateOf = (r, weekday) => h('time', {datetime: r.date}, `${weekday ? WEEK[(dayOf(r.date) + 4) % 7] + ' ' : ''}${day(dayOf(r.date), true)}`); // day 0 was a Thursday
+export function countdown(r) { const n = dayOf(r.date) - today(); return n > 1 ? `In ${n} days` : n === 1 ? 'Tomorrow' : 'Today'; }
+// its own page: the set's, or the product's
+export const releaseLink = r => r.page || (r.first ? r.set ? browseLink({...newFilters(), set: r.set}) : productLink(r.first) : null);
+const onOrder = (r, store = '') => browseLink({...newFilters(), set: r.set, lang: [r.lang], store, stock: ['preorder']});
+
+export const RELEASES = {title: 'Pokémon TCG release dates in Australia | PokePrice', description: 'When new Pokémon TCG sets and boxes come out in Australia, and which shops have pre-orders open now.'};
+// `button` makes the way to hear about pre-orders. Only the browser has it.
+export function releasesView(list, {checked, button}) {
+  const soon = list.filter(r => !isOut(r)), out = list.filter(r => isOut(r));
+  const has = r => r.in ? `in stock at ${plural(r.in, 'shop')}` : r.listed ? `listed at ${plural(r.listed, 'shop')}` : r.pre ? `on pre-order at ${plural(r.pre, 'shop')}` : r.total ? 'sold out' : 'not at any shop we check';
+  return [h('div', {class: 'col g8'}, h('h1', {class: 'mid', tabindex: -1}, 'Release calendar'), h('p', {class: 'mut'}, 'When new Pokémon TCG sets and boxes come out, and which Australian shops have pre-orders.'), h('p', {class: 'mut sm'}, checked('Prices '))),
+    h('div', {class: 'col g24'}, soon.length ? soon.map(r => comingOut(r, button)) : h('p', {class: 'panel mut'}, 'No new dates right now. They go here when Pokémon announces them.')),
+    out.length > 0 && h('section', {class: 'col g20'}, h('h2', null, 'Out now'), h('ul', {class: 'shops'}, out.map(r => h('li', null, releaseLink(r) ? h('a', {href: releaseLink(r)}, named(r)) : h('strong', null, named(r)), h('p', {class: 'mut sm'}, dateOf(r), `, ${has(r)}`))))),
+    h('p', {class: 'mut'}, 'The dates are Pokémon’s, and they can change. Some shops get their stock a little later.')];
+}
+function comingOut(r, button) {
+  const link = releaseLink(r), more = button && button(r);
+  return h('section', {class: 'panel col g20'},
+    h('div', {class: 'row sp'}, h('div', {class: 'col g8'}, h('h2', null, link ? h('a', {class: 'plain', href: link}, named(r)) : named(r)), h('p', null, dateOf(r, true))), h('span', {class: 'badge soon'}, countdown(r))),
+    h('p', {class: r.pre ? null : 'mut'}, r.pre ? `Pre-orders are open at ${plural(r.pre, 'shop')}.` : r.total ? `No pre-orders are open right now. ${plural(r.total, 'shop')} ${r.total === 1 ? 'lists' : 'list'} it.` : 'No shop we check lists it yet.'),
+    r.open.length > 0 && h('ul', {class: 'news'}, r.open.map(o => h('li', null, h('a', {href: productLink(o)}, picture(o, 's'),
+      h('span', null, h('span', {class: 'ttl'}, o.name), h('span', {class: 'sub mut sm'}, `At ${o.at.length > 3 ? plural(o.at.length, 'shop') : and(o.at)}`)), h('strong', {class: 'num'}, `${o.at.length > 1 ? 'from ' : ''}${money(o.price)}`))))),
+    r.set && r.shops.length > 0 && h('details', null, h('summary', null, h('span', null, h('span', {class: 'shut'}, 'Show'), h('span', {class: 'opened'}, 'Hide'), ` the ${plural(r.shops.length, 'shop')} with pre-orders`)),
+      h('ul', {class: 'shops'}, r.shops.map(([name, n]) => h('li', null, h('a', {href: onOrder(r, name)}, name, h('span', {class: 'hide'}, `, ${r.name} pre-orders`)), h('p', {class: 'mut sm'}, plural(n, 'product')))))),
+    r.pre > 0 && r.closed.length > 0 && h('p', {class: 'mut'}, `No pre-orders right now for ${and(r.closed.map(t => PLURAL[t]))}.`),
+    r.note && h('p', {class: 'mut'}, r.note),
+    h('div', {class: 'row sp'}, h('div', {class: 'row'}, r.set && r.opens > 0 && h('a', {class: 'b q', href: onOrder(r)}, r.opens > 1 ? `See all ${r.opens} on pre-order` : 'See it on pre-order', h('span', {class: 'hide'}, ` for ${r.name}`)), more),
+      h('p', {class: 'mut sm'}, 'Date from ', h('a', {class: 'see', href: r.from, target: '_blank', rel: 'noopener'}, r.from.includes('/en-AU/') ? 'Pokémon’s Australian site' : 'Pokémon’s US site', h('span', {class: 'hide'}, ` for ${r.name} (opens in a new tab)`)))));
+}
+// above the products on the page of a set that's still to come out
+export const comingPanel = (r, button) => h('div', {class: 'panel row sp about'}, h('div', {class: 'col g8'}, h('p', null, h('strong', null, 'Comes out on ', dateOf(r, true))), h('p', {class: 'mut sm'}, countdown(r) + '. ', h('a', {class: 'see', href: '/releases'}, 'See the release calendar'))), button);
+
 // ---------- a product in a list. `corner` is the watch button and `button` the way to compare ----------
 export function tile(g, best, {level = 'h2', from, extra, corner, button} = {}) {
   return h('article', {class: 'tile'}, picture(g), corner,
@@ -77,8 +113,9 @@ export const compareWords = g => [g.total > 1 ? `Compare ${g.total} shops` : 'Se
 // `hist` is history.json's prices, `at` the time of the last check, and `checked` the words for it.
 // `still` is the page Cloudflare sends: nothing in it needs a script. The rest is only in the browser:
 // `watch` is the button for every shop, `watching` says when it's on, and `bookmark` and `report` make the buttons to watch and to report one
-// shop's listing. `open` remembers which lists they've opened, so new prices don't close them. The parts are in the order one column shows them: arrange() in app.js has the other.
-export function productView(g, {hist = [], at = Date.now() / 1000, checked, notice, watch, watching, bookmark, report, alert, open = {}, still}) {
+// shop's listing. `open` remembers which lists they've opened, so new prices don't close them. `release` is when it comes out, if we know.
+// The parts are in the order one column shows them: arrange() in app.js has the other.
+export function productView(g, {hist = [], at = Date.now() / 1000, checked, notice, watch, watching, bookmark, report, alert, open = {}, release = g.release, still}) {
   const best = g.items[0], change = weekChange(g, hist), good = !still && goodPrice(g, hist), usual = typical(g);
   const where = {in: `${g.total > 1 ? 'Cheapest in stock, at' : 'In stock at'} ${best.store}`, listed: `Check stock with ${best.store}`, preorder: `Pre-order at ${best.store}`,
     sold: g.total > 1 ? `Sold out at ${g.total === 2 ? 'both' : `all ${g.total}`} shops.` + (best.price < Infinity ? ` Lowest last price, at ${best.store}` : '')
@@ -88,7 +125,8 @@ export function productView(g, {hist = [], at = Date.now() / 1000, checked, noti
     h('div', {class: 'item'},
       h('div', {class: 'pic'}, picture(g, 'l')),
       h('div', {class: 'info col g24'},
-        h('div', {class: 'head col g24'}, h('div', {class: 'col g8'}, h('p', {class: 'mut'}, [g.type, g.set, g.lang].filter(Boolean).join(' · ')), h('h1', {tabindex: -1}, g.name)),
+        h('div', {class: 'head col g24'}, h('div', {class: 'col g8'}, h('p', {class: 'mut'}, [g.type, g.set, g.lang].filter(Boolean).join(' · ')), h('h1', {tabindex: -1}, g.name),
+            release && !isOut(release) && h('p', null, 'Comes out on ', dateOf(release), `. ${countdown(release)}.`)),
           h('div', {class: 'row sp'}, h('div', null, h('div', {class: 'pr big'}, amount(best.price)), h('p', {class: 'mut'}, where), best.late && lateNote()),
             change && h('div', {class: 'chg'}, change.percent ? h('div', {class: change.percent < 0 ? 'dn' : 'up'}, `${change.percent < 0 ? '▼' : '▲'} ${Math.abs(change.percent)}%`) : null,
               h('div', {class: 'mut sm'}, change.percent ? `since last week, was ${money(change.was)}` : 'About the same as last week')))),
@@ -98,7 +136,7 @@ export function productView(g, {hist = [], at = Date.now() / 1000, checked, noti
       compareShops(g, {checked, watching, bookmark, report, open, still}),
       alert,
       historyPanel(g, g.days || hist, today(at * 1000), {open, still}),
-      h('div', {class: 'panel det'}, h('h2', null, 'Details'), h('dl', null, fact('Set', g.set, g.set && '/set/' + slug(g.set)), fact('Type', g.type, PLURAL[g.type] && '/type/' + slug(PLURAL[g.type])), fact('Language', g.lang), fact('Sold by', plural(g.total, 'shop'))))),
+      h('div', {class: 'panel det'}, h('h2', null, 'Details'), h('dl', null, fact('Set', g.set, g.set && '/set/' + slug(g.set)), fact('Type', g.type, PLURAL[g.type] && '/type/' + slug(PLURAL[g.type])), fact('Language', g.lang), fact('Release date', release && dateOf(release), '/releases'), fact('Sold by', plural(g.total, 'shop'))))),
     secondHand('Compare second-hand listings for this item.', ['pokemon', g.lang !== 'English' && !g.name.includes(g.lang) && g.lang, g.name].filter(Boolean).join(' ')),
   ];
 }

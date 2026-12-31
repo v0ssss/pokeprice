@@ -8,7 +8,7 @@
 - `check.py`: reads shops that are due, compares with the last result, writes `data.json`, `days.json.gz` and `history.json`.
 - `.github/workflows/check.yml`: each run starts the next about 15 minutes later. It calls `prices.yml`, where one job reads the shops with no right to change this repository, and another saves the prices. Each shop is read about every 30 minutes, very large ones about every 90. It runs on `main`.
 - `split.mjs`: turns those files into the small ones the site reads. See "Addresses and small files" below.
-- **Release dates:** `RELEASES` in `catalog.py`. `coming()` in `check.py` compares them with the day in Brisbane, because GitHub's computers run on UTC, 10 hours behind. Take the dates from Pokémon's own announcements.
+- `releases.json`: when things come out, from Pokémon's own announcements. See "The release calendar" below.
 - `docs/`: the whole site. It reads the small files from the `data` branch through `raw.githubusercontent.com`.
 - `docs/data.json`, `docs/history.json`, `docs/days.json.gz` and `docs/names.json` exist only while a check runs. Don't commit them: everything in `docs/` is published.
 
@@ -139,15 +139,15 @@ To switch it off, turn it off in Supabase first.
 
 ### Addresses and small files
 
-- **Pages:** `/`, `/browse?…`, `/product/NAME`, `/set/NAME`, `/type/NAME`, `/shop/ID`, `/shops` and the account pages. `browseLink()` and `pageFilters()` in `docs/data.js` turn filters into addresses and back. One set, type or shop with nothing else chosen has a page of its own; anything more is a `/browse` address.
+- **Pages:** `/`, `/browse?…`, `/product/NAME`, `/set/NAME`, `/type/NAME`, `/shop/ID`, `/shops`, `/releases` and the account pages. `browseLink()` and `pageFilters()` in `docs/data.js` turn filters into addresses and back. One set, type or shop with nothing else chosen has a page of its own; anything more is a `/browse` address.
 - **Names:** `split.mjs` names a product from its words and language, and adds a number if another product has that name. `names.json` on the `data` branch is the record. **Never delete it.** A name is never given to a different product. When better matching gives a product a new key, the old key points to wherever most of its listings went. Its old address then redirects, and watches and older emails follow it too.
-- **Files on the `data` branch:** `product/NAME.json` (one product, or `{"to": NAME}` for an old address), `search.json.gz` (every product, without listing titles or links), `set/`, `type/` and `shop/` (the first 48 products), `shops.json` (every shop and how much it has), `browse.json`, `sitemap.xml` and `names.json`. `data.json`, `data.json.gz`, `history.json` and `days.json.gz` stay for the next check, the alert emails, and as the site's fallback.
+- **Files on the `data` branch:** `product/NAME.json` (one product, or `{"to": NAME}` for an old address), `search.json.gz` (every product, without listing titles or links), `set/`, `type/` and `shop/` (the first 48 products), `shops.json` (every shop and how much it has), `releases.json` (the release calendar), `browse.json`, `sitemap.xml` and `names.json`. `data.json`, `data.json.gz`, `history.json` and `days.json.gz` stay for the next check, the alert emails, and as the site's fallback.
 - **The first page** comes from `cloudflare/worker.mjs` and `pages.mjs`, for every address that isn't a file. They run the site's own `docs/views.js` through `html.mjs`, which escapes everything, so the browser and Cloudflare can't show different things. A product page carries its own small file inside it, so `app.js` can take over without asking for anything. The worker keeps the last copy of each file for a day in case GitHub doesn't answer. Without one it sends an empty page with status 503, and the browser tries for itself.
 - **The product page's order:** `productView()` writes it in the one-column order, which is what Cloudflare sends. On wide screens `arrange()` in `docs/app.js` moves the parts, so the keyboard and screen readers follow what's on screen. `open` remembers which lists someone opened, for as long as the tab is open. The page Cloudflare sends has no "Show all" button, so it leaves out the shops past the fifth only where scripts can run (`.tb.still`).
 - **The price history chart** is `docs/chart.js`. It draws without scripts too, and `reader()` adds the reading of one day: a real slider for the keyboard and screen readers, with a layer above it for pointing and touch.
 - **`docs/count.js` is loaded on its own**, because an ad blocker could stop a file with that name. The site works without it.
 - **While a release goes out**, a browser can get some old scripts and some new ones for a few seconds, and then none of them run. `theme.js` notices and loads the page again, three times at most. `app.js` sets `ppStarted` once it's running.
-- **Search engines** are asked to list products sold by 5 or more shops, sets, types and `/shops`. Everything else has `noindex`. The number is `MANY`, in both `split.mjs` and `pages.mjs`.
+- **Search engines** are asked to list products sold by 5 or more shops, sets, types, `/shops` and `/releases`. Everything else has `noindex`. The number is `MANY`, in both `split.mjs` and `pages.mjs`.
 - **Older links** still work, and `route()` in `docs/app.js` translates them: `#/page?…`, `#q=…` from before that, and the logins Supabase's standard emails add. Codes from emails stay after a `#`, because browsers never send that part to a server. Supabase still only needs `https://pokeprice.org/` as its allowed address.
 - **Files need `/` in front** on Cloudflare, so `build.mjs` adds it. `docs/index.html` can't have it, because the old GitHub Pages address is a folder down and has to load `theme.js` to send people on.
 - **Limits:** Cloudflare's free plan runs the worker 100,000 times a day, with 10 ms of computing for each. Files don't count. Checked on 30 December 2026.
@@ -180,6 +180,16 @@ To switch it off, turn it off in Supabase first.
 - `shopList()` in `docs/data.js` counts what each shop has, sealed products only. `split.mjs` saves it as `shops.json`, and puts each shop's part in that shop's own file, for the first page Cloudflare sends. The browser works out the same list from the search index.
 - **Reasons** for a shop without prices come from `whyNot()` in `docs/views.js`. It turns what `reason()` in `check.py` saved into plain words. A new kind of error needs a line there, or it gets the last one, "We can't read its product list".
 - **Websites** come from `websites()` in `split.mjs`, which reads `stores.json`. The page a shop is read from can be a long collection address, so only the front page is linked.
+
+### The release calendar
+
+- **Dates:** each entry in `releases.json` is a set, or one product written like a shop's title. `dates()` in `catalog.py` reads the file when a check starts. A mistake in it stops the check, so run `test_check.py` first. A new date shows on the site after the next check.
+- **What belongs to a release:** `covers()` in `catalog.py`. When two fit, `release()` picks the product's own over its set's. `releaseOf()` in `docs/data.js` has the same rule for the site and the emails: change both together. `calendar()` in `check.py` puts the dates in `data.json` with the set or the product keys each one covers, so nothing after that has to match titles.
+- **It's out at midnight in Brisbane.** `coming()` in `check.py` and `isOut()` in `docs/data.js` both use the day there, because GitHub's computers run on UTC, 10 hours behind. Until then, anything a shop sells is a pre-order.
+- **The page:** `releaseList()` in `docs/data.js` works out who has what. `split.mjs` saves it for the first page Cloudflare sends, and the browser makes the same list from the search index. A set's and a product's own files have their release's name and date.
+- **Asking for an email** saves a row in `watches` with the kind `release` and the `name` from `releases.json`, which is why a name can't change. If a release leaves the file, its rows stay and say nothing.
+- **The rules** are in `opened()` in `alerts/plan.mjs`. It remembers which kinds of product had pre-orders open, and a kind that wasn't open last time is news. The first look has nothing to compare with, so it goes by when each shop's listing last changed. Half an hour before they asked still counts as new, because the page they asked on can be that old. Each kind is sent at most once every 3 hours, and shops that haven't answered for 6 hours don't count. If they also watch the product, it's one line in one email.
+- **To go live:** apply `20261231060000_releases.sql`, then merge. The site and the alerts before it aren't affected. Without it the button can't save, and says so.
 
 ### Watching one shop
 

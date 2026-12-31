@@ -3,7 +3,7 @@ import test from 'node:test';
 import {deepEqual, equal, match, doesNotMatch, ok} from 'node:assert/strict';
 import {gunzipSync} from 'node:zlib';
 import {addresses, split, websites} from '../split.mjs';
-import {group, fromIndex, fromFile, search, results, firstLook, newFilters, browseLink, pageFilters, readFilters, slug, PLURAL, TYPES, typeOf, typical, today, stretches, shopList, WRONG} from '../docs/data.js';
+import {group, fromIndex, fromFile, search, results, firstLook, newFilters, browseLink, pageFilters, readFilters, slug, PLURAL, TYPES, typeOf, typical, today, stretches, shopList, releaseList, releaseOf, WRONG} from '../docs/data.js';
 
 const NOW = Math.floor(Date.now() / 1000);
 let n = 0;
@@ -106,7 +106,7 @@ test('the record of every day opens out into stretches, and stops at the last ch
 });
 test('the sitemap has the pages search engines are asked to list, and no others', () => {
   const five = ['A', 'B', 'C', 'D', 'E'].map(s => listing({store: 'Shop ' + s})), map = run([...five, loose('Rare Box')]).get('sitemap.xml'), links = [...map.matchAll(/<loc>([^<]*)<\/loc>/g)].map(m => m[1].replace('https://pokeprice.org', ''));
-  deepEqual(links, ['/', '/browse', '/shops', '/type/booster-boxes', '/type/collection-boxes', '/set/delta-reign', '/product/delta-reign-booster-box-english']);
+  deepEqual(links, ['/', '/browse', '/releases', '/shops', '/type/booster-boxes', '/type/collection-boxes', '/set/delta-reign', '/product/delta-reign-booster-box-english']);
 });
 test('the list of shops counts products the way each shop’s own page does', () => {
   const thing = (key, store, status, more) => listing({key, name: key, title: key, store, status, ...more});
@@ -118,6 +118,35 @@ test('the list of shops counts products the way each shop’s own page does', ()
   for (const s of list) for (const [stock, n] of [['in', s.in], ['listed', s.listed], ['preorder', s.pre]]) equal(search(groups, {...newFilters(), store: s.name, stock: [stock]}).length, n, `${s.name} ${stock}`);
   deepEqual(json(files, 'shop/shop-b.json').shop, list[1]);
   equal(json(files, 'shop/shop-d.json'), null, 'no page for a shop with nothing sealed');
+});
+// Dates are counted from today, so these tests don't go stale.
+const on = n => new Date((today() + n) * 864e5).toISOString().slice(0, 10), AU = 'https://press.pokemon.com/en-AU/x', release = (name, days, more = {}) => ({name, date: on(days), from: AU, lang: 'English', set: name, ...more});
+const fists = (type, store, price, status = 'preorder', more) => listing({key: `English|${type}|Flowing Fists`, name: 'Flowing Fists ' + type, title: 'Flowing Fists ' + type, type, set: 'Flowing Fists', store, price, status, ...more});
+const heart = more => loose('Valentine’s Box', {key: 'English|Collection Box|box valentines', name: 'Valentine’s Box', status: 'preorder', price: 75, ...more});
+const BOX = release('Valentine’s Box', 1, {from: 'https://www.pokemon.com/us/y', set: undefined, keys: [heart().key]}), DATES = [release('Later Set', 60), release('Flowing Fists', 37, {note: 'Some shops start earlier.'}), BOX, release('Delta Reign', -3)];
+const COMING = [fists('Booster Box', 'Shop A', 299), fists('Booster Box', 'Shop B', 289), fists('Booster Box', 'Shop B', 285), fists('Tin', 'Shop B', 30), fists('Elite Trainer Box', 'Shop C', 109, 'sold'), fists('Case / multi-buy', 'Shop D', 999, 'sold'), fists('Booster Box', 'Shop E', 9, 'preorder', {lang: 'Japanese', key: 'Japanese|Booster Box|Flowing Fists'}), heart(), listing(), listing({store: 'Shop B', status: 'sold'})];
+const dated = (items, releases = DATES) => split({data: {...world(items), releases}});
+test('the calendar has who takes pre-orders for each release, the next one first', () => {
+  const files = dated(COMING), list = json(files, 'releases.json').releases, index = JSON.parse(gunzipSync(files.get('search.json.gz'))), [box, set, later, out] = list;
+  deepEqual(list.map(r => r.name), ['Valentine’s Box', 'Flowing Fists', 'Later Set', 'Delta Reign']);
+  deepEqual([set.pre, set.total, set.opens, set.page, set.first.name], [2, 4, 2, '/set/flowing-fists', 'Flowing Fists Booster Box'], 'each shop once, without the Japanese box');
+  deepEqual(set.open.map(o => [o.name, o.at, o.price]), [['Flowing Fists Booster Box', ['Shop B', 'Shop A'], 285], ['Flowing Fists Tin', ['Shop B'], 30]]);
+  deepEqual([set.shops, set.closed], [[['Shop A', 1], ['Shop B', 2]], ['Elite Trainer Box']], 'a case isn’t a kind of its own');
+  deepEqual([box.pre, box.first.slug, box.page, box.keys, box.closed], [1, 'valentines-box-english', undefined, undefined, []]);
+  deepEqual([later.total, later.first, later.open], [0, undefined, []]);
+  deepEqual([out.in, out.total, out.open], [1, 2, undefined]);
+  deepEqual(JSON.parse(JSON.stringify(releaseList(index, fromIndex(index)))), list, 'the browser works out the same from the search index');
+  deepEqual(releaseList(index, fromIndex(index), r => r.name === 'Flowing Fists').length, 1);
+  deepEqual(json(split({data: world(COMING)}), 'releases.json').releases, [], 'price files from before there were dates');
+  const dates = [...DATES, release('Older Set', -90)], names = d => json(dated(COMING, d), 'releases.json').releases.map(r => r.name);
+  for (const d of [dates, [...dates].reverse()]) deepEqual(names(d), ['Valentine’s Box', 'Flowing Fists', 'Later Set', 'Delta Reign', 'Older Set'], 'in any order in the file');
+  const face = (...items) => json(dated(items), 'releases.json').releases.find(r => r.name === 'Flowing Fists').first.type, more = [...['Shop A', 'Shop B', 'Shop C'].map(s => fists('Case / multi-buy', s, 999)), ...['Shop A', 'Shop B'].map(s => fists('Tin', s, 30))];
+  deepEqual([face(...more, fists('Booster Box', 'Shop A', 299)), face(...more)], ['Booster Box', 'Tin'], 'the booster box stands for the set, or what most shops have, but never a case');
+});
+test('a product’s own date beats its set’s, wherever it is in the file', () => {
+  const own = release('Flowing Fists Tin', 9, {set: undefined, keys: ['English|Tin|Flowing Fists']}), tin = {key: 'English|Tin|Flowing Fists', set: 'Flowing Fists', lang: 'English'};
+  for (const list of [[own, ...DATES], [...DATES, own]]) deepEqual([releaseOf(list, tin).name, releaseOf(list, {...tin, key: 'x'}).name, releaseOf(list, {...tin, key: 'x', lang: 'Japanese'})], ['Flowing Fists Tin', 'Flowing Fists', undefined]);
+  equal(json(dated(COMING, [...DATES, own]), 'releases.json').releases.find(r => r.name === 'Flowing Fists').opens, 1, 'and it only counts there');
 });
 test('every shop has a website to link to, and nothing private goes with it', () => {
   const sites = websites(), shops = JSON.parse(readFileSync(new URL('../stores.json', import.meta.url), 'utf8'));
@@ -217,7 +246,7 @@ test('a shop’s words can’t become part of the page', async () => {
 });
 test('search engines are asked to skip products only a few shops sell', async () => {
   equal(hidden(await open('/product/flowing-fists-booster-box-english')), true);
-  for (const path of ['/set/delta-reign', '/type/booster-boxes', '/browse', '/shops', '/privacy']) equal(hidden(await open(path)), false, path);
+  for (const path of ['/set/delta-reign', '/type/booster-boxes', '/browse', '/releases', '/shops', '/privacy']) equal(hidden(await open(path)), false, path);
   for (const path of ['/shop/shop-a', '/browse?q=etb', '/login', '/watchlist', '/product?id=x', '/product/nothing']) equal(hidden(await open(path)), true, path);
 });
 test('sets, types and shops list their products', async () => {
@@ -256,6 +285,38 @@ test('the shops page lists every shop, and says in plain words why some have no 
     match((await open('/shops')).main, /Loading prices/); // before the first check with the new split.mjs, the browser makes the list
     equal((await open('/shops/x')).status, 404);
   } finally { files.set('shops.json', was); files.delete('shop/late.json'); files.delete('shop/quiet.json'); }
+});
+test('the release calendar can be read before any script runs', async () => {
+  const was = files.get('releases.json'), show = async (items, dates, change = x => x) => { files.set('releases.json', change(dated(items, dates).get('releases.json'))); return open('/releases'); }, plain = p => p.main.replace(/<span class="hide">[^<]*<\/span>/g, '').replace(/<[^>]*>/g, '|').replace(/\|+/g, '|');
+  try {
+    const p = await show(COMING), text = plain(p), written = n => new Date((today() + n) * 864e5).toLocaleDateString('en-AU', {day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC'}), week = n => new Date((today() + n) * 864e5).toLocaleDateString('en-AU', {weekday: 'long', timeZone: 'UTC'});
+    deepEqual([p.status, hidden(p), asked.length, p.body.match(/<h1/g).length], [200, false, 1, 1]);
+    match(p.head, /<title>Pokémon TCG release dates in Australia \| PokePrice<\/title>[^]*<link rel="canonical" href="https:\/\/pokeprice\.org\/releases">/);
+    for (const words of [`Valentine’s Box|${week(1)} ${written(1)}|Tomorrow|Pre-orders are open at 1 shop.|Valentine’s Box|At Shop A|$75.00|`, `Flowing Fists|${week(37)} ${written(37)}|In 37 days|Pre-orders are open at 2 shops.|Flowing Fists Booster Box|At Shop B and Shop A|from $285.00|Flowing Fists Tin|At Shop B|$30.00|`,
+      '|Hide| the 2 shops with pre-orders|Shop A|1 product|Shop B|2 products|', '|No pre-orders right now for Elite Trainer Boxes.|Some shops start earlier.|See all 2 on pre-order|Date from |Pokémon’s Australian site|', '|Pokémon’s US site|', `Later Set|${week(60)} ${written(60)}|In 60 days|No shop we check lists it yet.|`, `|Out now|Delta Reign|${written(-3)}|, in stock at 1 shop|`]) ok(text.includes(words), words);
+    for (const link of ['/set/flowing-fists', '/product/valentines-box-english', '/browse?set=Flowing+Fists&#38;lang=English&#38;stock=preorder', '/browse?set=Flowing+Fists&#38;store=Shop+B&#38;lang=English&#38;stock=preorder', AU]) ok(p.main.includes(`href="${link}"`), link);
+    doesNotMatch(p.main, /<button|<details[^>]* open|Email me/); // hearing about it needs a script and an account
+    match(plain(await show([heart({status: 'sold'})])), /No pre-orders are open right now\. 1 shop lists it\./);
+    match(plain(await show(COMING, DATES, text => text.replaceAll(on(37), on(0)))), /\|Out now\|Flowing Fists\|[^|]*\|, on pre-order at 2 shops/); // it came out since the last check
+    match(plain(await show(COMING, [])), /No new dates right now/);
+    doesNotMatch((await show([fists('Booster Box', NASTY, 5)])).main, /<img src=x|<script/);
+    files.delete('releases.json');
+    match((await open('/releases')).main, /Loading prices/); // until the first check with the new split.mjs, the browser makes the list
+    equal((await open('/releases/x')).status, 404);
+  } finally { files.set('releases.json', was); }
+});
+test('a set and a product that are still to come say when', async () => {
+  const made = dated(COMING), at = {'set/soon.json': 'set/flowing-fists.json', 'set/out.json': 'set/delta-reign.json', 'product/soon.json': 'product/flowing-fists-tin-english.json', 'product/own.json': 'product/valentines-box-english.json', 'product/out.json': 'product/delta-reign-booster-box-english.json'};
+  for (const [to, from] of Object.entries(at)) files.set(to, made.get(from));
+  try {
+    const [set, old, tin, own, out] = await Promise.all(['set/soon', 'set/out', 'product/soon', 'product/own', 'product/out'].map(async p => (await open('/' + p)).main));
+    match(set, /Comes out on <time datetime="[^"]*">[A-Z][a-z]+day \d+ [^<]* 20\d\d<\/time><\/strong><\/p><p class="mut sm">In 37 days\. <a class="see" href="\/releases">/);
+    match(tin, /<\/h1><p>Comes out on <time[^>]*>[^<]*<\/time>\. In 37 days\.<\/p>.*<dt[^>]*>Release date<\/dt><dd><a href="\/releases"><time/);
+    match(own, /Comes out on <time[^>]*>[^<]*<\/time>\. Tomorrow\./);
+    doesNotMatch(old + out, /Comes out on/);
+    match(out, /<dt[^>]*>Release date<\/dt>/);
+    doesNotMatch(set + tin, /<button/);
+  } finally { Object.keys(at).forEach(f => files.delete(f)); }
 });
 test('a shop’s own page says what it has, and leads to its pre-orders and its website', async () => {
   const items = [listing(), listing({lang: 'Japanese', key: 'Japanese|Booster Box|Delta Reign'}), listing({set: 'Flowing Fists', key: 'English|Booster Box|Flowing Fists', name: 'Flowing Fists Booster Box', status: 'preorder'})], data = world(items);

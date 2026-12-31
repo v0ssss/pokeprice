@@ -7,7 +7,7 @@
 import {existsSync, readFileSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
-import {group} from '../docs/data.js';
+import {group, released} from '../docs/data.js';
 import {finder, sees, plan, describe, summary, summaryDue, sydney} from './plan.mjs';
 import {render, reported} from './email.mjs';
 
@@ -15,7 +15,7 @@ const sleep = ms => new Promise(done => setTimeout(done, ms));
 
 export async function run({data, past, addresses = {}, db, mail, site, contact, runBy, now = Date.now(), hold = true, pause = 150}) {
   if (now / 1000 - data.checked > 3 * 3600) throw new Error('The prices are too old to send alerts about');
-  const groups = group(data), facts = {find: finder(groups, addresses.moved), stores: data.stores, past, checked: data.checked}, count = {people: 0, sent: 0, later: 0, refused: 0, problems: 0};
+  const groups = group(data), facts = {find: finder(groups, addresses.moved), stores: data.stores, past, checked: data.checked, releases: released(data.releases, groups)}, count = {people: 0, sent: 0, later: 0, refused: 0, problems: 0};
   for (const g of groups.values()) g.slug = addresses.names?.[g.key]; // where its page is
   let closed = false; // the email service won't take any more for now
 

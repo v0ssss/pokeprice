@@ -15,11 +15,12 @@ The same booster box can be sold by dozens of shops, each with its own price, st
 - **Search.** Finds products by name, set, type or a shop's own wording. "etb" finds Elite Trainer Boxes. If nothing that matches is in stock, it shows what's on pre-order and says so.
 - **Filters.** Language (English, Japanese, Chinese, Korean), availability, product type, set, shop and highest price. They all work on phones, and the page address keeps them, so a search can be shared as a link.
 - **Sorting.** Most shops, just restocked, cheapest or dearest.
-- **Homepage.** Popular and upcoming products take turns, with the newest sets and open pre-orders below. Popular means the most shops have it.
+- **Homepage.** Popular and upcoming products take turns, with the newest sets, the next releases and open pre-orders below. Popular means the most shops have it.
 - **Product pages.** The cheapest price, every shop, price history and details. Phones show the first five shops until you ask for the rest, and sold-out shops are folded away behind a count.
 - **Report a wrong match.** Tap the flag beside a shop's listing to tell us it's a different product, amount or language, or that its price or stock is wrong. It needs no account, and nothing is kept about who sent it.
 - **Typical price.** The middle price across the shops with a product in stock, beside the cheapest, so you can see how good the cheapest is. It shows when 5 or more shops have it in stock.
 - **Price history.** A chart of the cheapest and typical price each day, over 30 days, 90 days, 1 year or all of it, with gaps for days when nothing was in stock. Point, touch or use the arrow keys to read a day, or show it as a table. Tracking began on 28 December 2026, and about two years are kept.
+- **Release calendar.** When new sets and boxes come out in Australia, how many days are left, and which shops have pre-orders. The dates come from Pokémon's own announcements. With an account, one tap gets you an email when a release's pre-orders open.
 - **An address for every page.** Each product, set, product type and shop has its own, such as `/product/delta-reign-booster-box-english` or `/set/delta-reign`. They show prices without JavaScript, and older links still open the same page.
 - **Shops we check.** One page lists every shop, how much it has in stock and on pre-order, and why some have no prices right now. Each shop's own page also says when it was last checked.
 - **Accounts.** Optional, and only needed to keep a watchlist. You log in with a link we email you, or with a password if you set one. Searching and comparing never need one.
@@ -45,9 +46,9 @@ flowchart LR
 ```
 
 1. GitHub Actions runs a check about every 15 minutes. Most shops are read about every 30 minutes, and very large ones about every 90. The checker follows each shop's `robots.txt`, reads it again once a day, and leaves out any shop that asks not to be read.
-2. `catalog.py` works out each listing's set, product type and language from its title. `corrections.json` puts right the ones it gets wrong.
+2. `catalog.py` works out each listing's set, product type and language from its title. `corrections.json` puts right the ones it gets wrong, and `releases.json` says when things come out.
 3. `check.py` adds the day to each product's record: the cheapest price and its shop, the typical price, and how many shops have stock.
-4. `split.mjs` gives each product an address that lasts and makes the small files the website reads: one for each product, a light index for searching, and the list of shops. If better matching changes a product, its old address leads to the new one.
+4. `split.mjs` gives each product an address that lasts and makes the small files the website reads: one for each product, a light index for searching, the list of shops and the release calendar. If better matching changes a product, its old address leads to the new one.
 5. All of it is saved to the `data` branch.
 6. Cloudflare sends each page with its prices already in it. From then on the browser reads the small files itself.
 
@@ -69,12 +70,13 @@ Built with Python, plain HTML, CSS and JavaScript, GitHub Actions and Cloudflare
 | `catalog.py` | Works out set, type and language, and matches products |
 | `split.mjs` | Splits the prices into small files, and keeps the record of product addresses |
 | `corrections.json` | Wrong matches, preferred names and split products, put right by hand |
+| `releases.json` | When sets and products come out, each with the page on Pokémon's site that says so |
 | `test_check.py` | Tests the matching and price rules, and that the checker follows each shop's rules and copes with shops that misbehave, without contacting any |
 | `requirements.txt` | The exact versions of what the checker needs |
 | `stores.json` | The shops to check, with an id and a permission for each |
 | `docs/index.html` | The website's page |
 | `docs/app.js` | Home, Browse, Compare, and moving between pages |
-| `docs/views.js` | The product page and product tiles, for the browser and Cloudflare alike |
+| `docs/views.js` | The product page, product tiles, release calendar and list of shops, for the browser and Cloudflare alike |
 | `docs/data.js` | Matching, search, filters, addresses and price history |
 | `docs/chart.js` | The price history chart and table |
 | `docs/ui.js` | Small parts the pages share, such as buttons and pictures |
@@ -184,9 +186,24 @@ They count visits, not people: someone who comes back three times is three visit
 </details>
 
 <details>
-<summary><b>Add a set</b></summary>
+<summary><b>Add a set or a release date</b></summary>
 
-Add new sets and their release dates to `catalog.py`. Take the date from Pokémon's own announcement.
+Add a new set to `SETS` in `catalog.py`, with the words shops use for it. Its date goes in `releases.json`, with the newest date at the top:
+
+```json
+{"name": "Flowing Fists", "date": "2027-02-06", "from": "https://press.pokemon.com/en-AU/products/Pokemon-TCG-Mega-EvolutionFlowing-Fists"}
+```
+
+| Part | What goes in it |
+|---|---|
+| `name` | The set, spelled as in `catalog.py`. Or one product, written the way a shop would, such as `Valentine's Box`. That covers its designs and cases too, and its date beats its set's |
+| `date` | The day it comes out: year, month, day |
+| `from` | The page on Pokémon's own site that says so. The calendar links to it until the release is out |
+| `note` | Only if it needs one: a sentence to show with it |
+
+Then run `python3 test_check.py`, which finds most slips. Only use dates Pokémon has announced, never a leak or a shop's guess.
+
+Until that day, anything a shop sells early counts as a pre-order. Then the release moves to "Out now" by itself. If the date changes, change `date`. Never change a `name` once it's live, because people's pre-order emails are saved under it.
 
 </details>
 

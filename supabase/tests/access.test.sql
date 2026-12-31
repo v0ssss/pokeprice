@@ -15,7 +15,7 @@ select pg_temp.act_as('a');
 select lives_ok($$insert into watches (kind, term, label, target) values ('product', 'English|Tin|X', 'X Tin', 20)$$, 'A can watch something');
 select throws_ok($$insert into watches (kind, term, label) values ('product', 'English|Tin|X', 'X Tin')$$, '23505', null, 'but not the same thing twice');
 select throws_ok($$insert into watches (user_id, kind, term, label) values ('00000000-0000-0000-0000-00000000000b', 'product', 'y', 'Y')$$, '42501', null, 'A cannot add to B''s list');
-select throws_ok($$insert into watches (kind, term, label) values ('card', 'y', 'Y')$$, '23514', null, 'only products and searches');
+select throws_ok($$insert into watches (kind, term, label) values ('card', 'y', 'Y')$$, '23514', null, 'only products, searches and releases');
 select throws_ok($$insert into watches (kind, term, label, target) values ('product', 'y', 'Y', -1)$$, '23514', null, 'no negative targets');
 select throws_ok($$insert into watches (kind, term, label) values ('product', repeat('y', 501), 'Y')$$, '23514', null, 'no huge ids');
 select throws_ok($$insert into watches (kind, term, label, links) values ('product', 'y', 'Y', array['1','2','3','4','5','6'])$$, '23514', null, 'at most five links');

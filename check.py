@@ -9,7 +9,7 @@ from datetime import date, datetime, timedelta, timezone
 from statistics import median
 from urllib.parse import urljoin, urlsplit
 import requests
-from catalog import RELEASES, SETS, classify, norm
+from catalog import RELEASES, SETS, classify, covers, norm, release
 
 ROOT = pathlib.Path(__file__).parent
 CONTACT = os.environ.get("CHECKER_CONTACT", "").strip()  # where a shop can write to us
@@ -117,20 +117,19 @@ def addresses(store):
 
 # ---------- reading shops ----------
 
-def coming(set_):
-    """Is this set still to come out? Goes by the date in Brisbane, because GitHub's computers run on UTC, 10 hours behind."""
-    return RELEASES.get(set_, date.min).isoformat() > local_day(time.time())
+def coming(c):
+    """Is this still to come out? Goes by the date in Brisbane, because GitHub's computers run on UTC, 10 hours behind."""
+    r = release(c)
+    return bool(r) and r["date"] > local_day(time.time())
 
 
-def status_of(available, title, tags, set_):
+def status_of(available, title, tags, c):
     if not available:
         return "sold"
-    if re.search(r"pre-?order", title, re.I):
+    if re.search(r"pre-?order", title, re.I) or coming(c):  # until it's out, anything buyable is really a pre-order
         return "preorder"
-    if set_ in RELEASES:
-        return "preorder" if coming(set_) else "in"
-    # shops often leave old "preorder" tags on, so ignore them for sets that are already out
-    return "preorder" if not set_ and re.search(r"pre-?order", tags, re.I) else "in"
+    # shops often leave old "preorder" tags on, so ignore them for sets, and for anything whose date has passed
+    return "preorder" if not c["set"] and not release(c) and re.search(r"pre-?order", tags, re.I) else "in"
 
 
 def reason(e):
@@ -156,7 +155,7 @@ def listing(store, url, title, price, available, tags, image):
     if not c or c["kind"] == "accessory" and not available:
         return None
     return {"url": url, "store": store["name"], "title": title, "price": price, "image": image if isinstance(image, str) else "",
-            "status": status_of(available, title, tags, c["set"]), **c}
+            "status": status_of(available, title, tags, c), **c}
 
 
 SEALED = re.compile(r"sealed|booster|box|etb|trainer|bundle|tins?\b|blister|collection|pre-?order|deck|new|evolution|japanese|chinese|tcg|trading")
@@ -347,7 +346,7 @@ def fetch_category(store):
             if not price or not c:
                 continue
             fresh += 1
-            status = "sold" if re.search(r"out of stock|sold out", words, re.I) else "preorder" if re.search(r"pre-?order", words, re.I) or coming(c["set"]) else "listed"
+            status = "sold" if re.search(r"out of stock|sold out", words, re.I) else "preorder" if re.search(r"pre-?order", words, re.I) or coming(c) else "listed"
             items[address] = {"url": address, "store": store["name"], "title": title, "image": "", "status": status,
                               "price": float(price[1].replace(",", "") + "." + (price[2] or "00")), **c}
         if not fresh:
@@ -480,6 +479,12 @@ def believable(items):
     return kept
 
 
+def calendar(items):
+    """The dates in releases.json, each with the set or the products it covers, so the website and the alerts don't have to match any titles."""
+    listed = [i for i in items if i.get("key")]
+    return [r if "set" in r else {**{k: r[k] for k in ("name", "date", "from", "note", "lang") if k in r}, "keys": sorted({i["key"] for i in listed if covers(r, i)})} for r in RELEASES]
+
+
 def main():
     force = os.environ.get("FULL") == "yes"  # "Run workflow" checks everything
     data = read("docs/data.json", {"items": [], "stores": {}})
@@ -547,7 +552,7 @@ def main():
     today = local_day(now)
     note(days, items.values(), today)
 
-    out = {"checked": now, "days": data.get("days") or today, "sets": list(SETS), "stores": {k: {**v, "id": names[k]} for k, v in health.items() if k in names}}
+    out = {"checked": now, "days": data.get("days") or today, "sets": list(SETS), "releases": calendar(items.values()), "stores": {k: {**v, "id": names[k]} for k, v in health.items() if k in names}}
     body = ",\n".join(json.dumps(i, ensure_ascii=False, separators=(",", ":")) for i in sorted(items.values(), key=lambda i: i["url"]))
     (ROOT / "docs/data.json").write_text(json.dumps(out, ensure_ascii=False)[:-1] + ', "items": [\n' + body + "\n]}\n", encoding="utf8", errors="replace")
     listed = lambda rows: "{" + ",\n".join(f"{json.dumps(k, ensure_ascii=False)}:{json.dumps(v, ensure_ascii=False)}" for k, v in sorted(rows.items())) + "}\n"

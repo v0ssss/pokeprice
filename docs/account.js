@@ -197,7 +197,7 @@ export const askForTest = () => ask(c => c.rpc('ask_for_test_email'));
 export const unsubscribe = token => ask(c => c.rpc('unsubscribe', {p_token: token}));
 
 // ---------- the item someone wanted to watch before logging in ----------
-// Kept for a day, because the link in the confirmation email opens a new tab. Only a product or search, a shop we know by its id and name, and a page of this site.
+// Kept for a day, because the link in the confirmation email opens a new tab. Only a product, search or release, a shop we know by its id and name, and a page of this site.
 const WAIT = 'pp-wait';
 export const waiting = {
   set: item => long.setItem(WAIT, JSON.stringify({...item, at: Date.now()})),
@@ -205,7 +205,7 @@ export const waiting = {
   get() {
     try {
       const w = JSON.parse(long.getItem(WAIT));
-      const good = w && Date.now() - w.at < 864e5 && ['product', 'search'].includes(w.kind) && [w.term, w.label, w.path].every(v => typeof v === 'string') && /^(#\/|\/(?![/\\]))/.test(w.path);
+      const good = w && Date.now() - w.at < 864e5 && ['product', 'search', 'release'].includes(w.kind) && [w.term, w.label, w.path].every(v => typeof v === 'string') && /^(#\/|\/(?![/\\]))/.test(w.path);
       const alert = good && w.kind === 'product' && (w.alert === 'target' && w.target > 0 || w.alert === 'percent' && w.percent > 0 || ['stock', 'any'].includes(w.alert));
       const shop = good && w.kind === 'product' && /^[a-z0-9-]{1,60}$/.test(w.shop_id) && typeof w.shop === 'string';
       if (good) return {...w, ...(shop ? {} : {shop_id: null, shop: null}), ...(alert ? {} : {alert: null, target: null, percent: null}), count_preorders: Boolean(alert) && w.alert === 'target' && w.count_preorders === true};

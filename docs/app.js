@@ -1,7 +1,8 @@
 import {STOCK, LANGS, TYPES, group, fromIndex, fromFile, shops, search, results, newFilters, noFilters, readFilters, writeFilters, maxPrice,
-  pageFilters, browseLink, firstLook, inStock, weekChange, shopList} from './data.js';
-import {h, put, icon, cross, mark, lens, money, amount, plural, ago, productLink, status, picture, shopLink} from './ui.js';
-import {productView, productHead, listHead, tile as card, compareWords, parts, partTitle, isCheapest, lateNote, preNote, secondHand, named, shopsView, shopPanel, SHOPS} from './views.js';
+  pageFilters, browseLink, firstLook, inStock, weekChange, dayOf, shopList, releaseList, releaseOf, isOut} from './data.js';
+import {h, put, icon, cross, mark, letter, tick, lens, money, amount, plural, day, ago, productLink, status, picture, shopLink} from './ui.js';
+import {productView, productHead, listHead, tile as card, compareWords, parts, partTitle, isCheapest, lateNote, preNote, secondHand, named, shopsView, shopPanel, SHOPS,
+  releasesView, comingPanel, releaseLink, countdown, RELEASES} from './views.js';
 import {reportButton} from './wrong-match.js';
 import * as config from './config.js';
 import * as account from './account.js';
@@ -106,22 +107,30 @@ async function toggleWatch(item, g) {
   try {
     if (g && !item.links.length) item.links = await linksFor(g);
     const added = await account.add(item);
+    if (item.kind === 'release') return willTell(item, added);
     toast(item.shop_id ? `Watching at ${item.shop}.` : 'Added to your watchlist.', added && item.kind === 'product' && {label: 'Set an alert', run: () => alerts.edit(added)}, added && {label: 'Undo', run: () => unwatch(added)});
   } catch (e) { toast(account.explain(e)); }
 }
+// after asking to hear about a release
+const willTell = (item, row) => account.settings?.email_on === false ? toast('Saved, but your emails are all off, so this one won’t be sent.', {label: 'Turn them on', run: () => go('/alerts')})
+  : toast(`We’ll email you when ${item.more ? `another kind of ${item.label} product opens for pre-order` : `${item.label} pre-orders open`}.`, row && {label: 'Undo', run: () => unwatch(row)});
 async function unwatch(row) {
   try { await account.remove(row); } catch (e) { return toast(account.explain(e)); }
+  const release = row.kind === 'release';
   // the other ways they watch this product stay, so say so
   const left = row.kind === 'product' ? account.watches.filter(w => w.kind === 'product' && w.term === row.term) : [], every = left.some(w => !w.shop_id);
   const still = row.shop_id ? every && 'all shops' : left.length === 1 ? `it at ${shopName(left[0].shop_id)}` : left.length > 1 && `it at ${left.length} shops`;
-  toast(`Removed ${row.label}${row.shop_id ? ` at ${shopName(row.shop_id)}` : ''}.${still ? ` You still watch ${still}.` : ''}`, {label: 'Undo', run: () => account.add(row).catch(e => toast(account.explain(e)))});
-  if (view === 'watchlist') toastBox.querySelector('button')?.focus({preventScroll: true}); // the button they pressed has gone
+  // a release starts afresh when it's put back, or it would send news from before again
+  toast(release ? `You won’t hear about ${row.label} pre-orders.` : `Removed ${row.label}${row.shop_id ? ` at ${shopName(row.shop_id)}` : ''}.${still ? ` You still watch ${still}.` : ''}`,
+    {label: 'Undo', run: () => account.add(release ? {...row, created_at: null} : row).catch(e => toast(account.explain(e)))});
+  if (['watchlist', 'alerts'].includes(view)) toastBox.querySelector('button')?.focus({preventScroll: true}); // the button they pressed has gone
 }
 function watchPrompt(item, g) {
   if (g && !item.links.length) linksFor(g).then(links => { item.links = links; }); // here long before anyone finishes logging in
   const wait = () => account.waiting.set({...item, path: item.shop_id ? productLink(g) : here()});
-  ask(item.alert ? 'Log in to save this alert' : 'Log in to watch this',
-    h('div', {class: 'row item-wait'}, g && picture(g, 's'), h('div', {class: 'grow'}, h('strong', null, g ? item.label : `Search: ${item.label}`), h('p', {class: 'mut sm'}, [item.shop_id && `At ${item.shop}. `, item.alert ? `Email me when: ${alerts.says(item).toLowerCase()}` : 'Ready to add to your watchlist']))),
+  const release = item.kind === 'release';
+  ask(release ? 'Log in to get this email' : item.alert ? 'Log in to save this alert' : 'Log in to watch this',
+    h('div', {class: 'row item-wait'}, g && picture(g, 's'), h('div', {class: 'grow'}, h('strong', null, item.kind === 'search' ? `Search: ${item.label}` : item.label), h('p', {class: 'mut sm'}, [item.shop_id && `At ${item.shop}. `, item.alert || release ? `Email me when: ${item.more ? 'more ' : ''}${alerts.says(item).toLowerCase()}` : 'Ready to add to your watchlist']))),
     h('p', {class: 'mut'}, 'A free account keeps your watchlist on every device and emails you about price drops and restocks.'),
     h('div', {class: 'col'}, h('a', {class: 'b full', href: '/register', onclick: wait}, 'Create free account'), h('a', {class: 'b q full', href: '/login', onclick: wait}, 'I have an account, log in'),
       h('button', {class: 'b q full bare', type: 'button', onclick: () => asking.close()}, 'Not now, keep browsing')));
@@ -129,7 +138,7 @@ function watchPrompt(item, g) {
 // a button that shows whether the item is on the list, and flips it. It fills as soon as it's tapped, and sync() puts it right if saving fails
 function watchButton(item, g, big) {
   let busy = false;
-  const b = h('button', {class: big ? 'b q w8' : item.shop_id ? 'b q ic w8' : 'w8 corner', type: 'button', onclick: async () => {
+  const release = item.kind === 'release', b = h('button', {class: release ? 'b q w8 mail' : big ? 'b q w8' : item.shop_id ? 'b q ic w8' : 'w8 corner', type: 'button', onclick: async () => {
     if (busy) return;
     busy = true;
     if (account.user) b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true');
@@ -138,8 +147,10 @@ function watchButton(item, g, big) {
     b.sync();
   }});
   b.sync = () => {
-    const is = Boolean(account.find(item.kind, item.term, item.shop_id)), what = item.kind === 'search' ? 'this search' : item.shop_id ? `${named(g)} at ${item.shop}` : `${item.label}, ${g.lang}`;
+    const is = Boolean(account.find(item.kind, item.term, item.shop_id));
     b.setAttribute('aria-pressed', is);
+    if (release) return put(b, is ? tick() : letter(), h('span', null, is ? 'We’ll email you' : `Email me when ${item.more ? 'more' : 'pre-orders'} open`, h('span', {class: 'hide'}, is ? ` about ${item.label} pre-orders` : ` for ${item.label}`)));
+    const what = item.kind === 'search' ? 'this search' : item.shop_id ? `${named(g)} at ${item.shop}` : `${item.label}, ${g.lang}`;
     if (big) put(b, mark(), h('span', null, is ? 'Watching' : 'Watch', item.kind === 'search' ? ' this search' : h('span', {class: 'hide'}, ` ${what}`))); else { put(b, mark()); b.setAttribute('aria-label', `Watch ${what}`); }
   };
   b.sync();
@@ -147,6 +158,12 @@ function watchButton(item, g, big) {
 }
 // The bookmark beside one shop's button. Price files from before shops had ids can't have one.
 const shopWatch = (g, i) => account.on && i.shop && watchButton(asItem(g, i), g);
+// The way to hear when a release's pre-orders open. A box people can already pre-order gets the usual button instead.
+function tellMe(r) {
+  if (!account.on || config.ALERTS !== 'on') return null;
+  const g = !r.set && r.pre > 0 && groups.get(r.first.key);
+  return g ? watchButton(asItem(g), g, true) : watchButton({kind: 'release', term: r.name, label: r.name, links: [], more: r.pre > 0});
+}
 // Watching every shop doesn't fill the shops' own bookmarks, because each does something different. This says so beside their heading.
 function watchingAll(g) {
   const e = h('span', {class: 'w8 every'}, mark(), 'Watching all shops');
@@ -244,6 +261,8 @@ function home() {
     return n && face && {set, status, n, face};
   }).filter(Boolean).slice(0, 6);
 
+  const soon = releaseList(data, groups, r => !isOut(r)).slice(0, 4);
+
   // needs a week of history, and at least four real drops
   const drops = all.map(g => ({g, c: weekChange(g, past[g.key] || [])})).filter(d => d.c && d.c.percent < 0).sort((a, b) => a.c.percent - b.c.percent).slice(0, 4);
 
@@ -264,6 +283,10 @@ function home() {
     sets.length > 2 && h('section', {class: 'col g20'}, h('h2', null, 'Newest sets'),
       h('div', {class: 'sets'}, sets.map(({set, status, n, face}) => h('a', {class: 'tile', href: browseLink({...newFilters(), set, stock: [status]})}, picture(face),
         h('span', null, h('span', {class: 'ttl'}, set), h('span', {class: 'sub mut sm'}, `${plural(n, 'product')} ${status === 'in' ? 'in stock' : 'on pre-order'}`)))))),
+    soon.length > 0 && h('section', {class: 'panel col'}, h('div', {class: 'row sp'}, h('h2', null, 'Coming out soon'), h('a', {class: 'see', href: '/releases'}, 'Release calendar')),
+      h('ul', {class: 'news'}, soon.map(r => h('li', null, h('a', {href: releaseLink(r) || '/releases'}, picture(r.first || r, 's'),
+        h('span', null, h('span', {class: 'ttl'}, named(r)), h('span', {class: 'sub mut sm'}, h('time', {datetime: r.date}, day(dayOf(r.date))), r.pre ? `, pre-orders at ${plural(r.pre, 'shop')}` : ', no pre-orders yet')),
+        h('strong', {class: 'num'}, countdown(r))))))),
     more.length === 4 && h('section', {class: 'col g20'},
       h('div', {class: 'row sp'}, h('h2', null, 'More pre-orders'), h('a', {class: 'see', href: '/browse?stock=preorder'}, 'See all pre-orders')),
       h('div', {class: 'g4'}, more.map(g => tile(g, g.items.find(i => i.status === 'preorder'), {level: 'h3'})))),
@@ -325,7 +348,7 @@ function browse() {
     h('button', {class: 'b q', type: 'button', onclick: clear}, 'Clear all filters'), done);
   const sort = h('select', {class: 'in', 'aria-label': 'Sort', autocomplete: 'off', onchange: () => change(() => f.sort = sort.value)},
     [['shops', 'Most shops first'], ['new', 'Just restocked'], ['low', 'Cheapest first'], ['high', 'Dearest first']].map(([v, t]) => h('option', {value: v}, t)));
-  const count = h('strong', {role: 'status'}), pills = h('div', {class: 'row g8'}), list = h('div', {class: 'tiles', id: 'results'}), empty = h('div', {class: 'panel col'}), instead = h('div', {class: 'instead', role: 'status'}), shopInfo = h('div');
+  const count = h('strong', {role: 'status'}), pills = h('div', {class: 'row g8'}), list = h('div', {class: 'tiles', id: 'results'}), empty = h('div', {class: 'panel col'}), instead = h('div', {class: 'instead', role: 'status'}), shopInfo = h('div'), dates = h('div');
   const more = h('button', {class: 'b q', type: 'button', onclick: () => { const n = shown; shown += PAGE; update(); list.children[n]?.querySelector('a').focus({preventScroll: true}); }}, 'Show more');
   const links = h('div', {class: 'col'});
 
@@ -375,6 +398,9 @@ function browse() {
     const shop = f.store && shopList(data.stores, groups).find(s => s.name === f.store);
     shopInfo.hidden = !shop;
     put(shopInfo, shop && shopPanel(shop, {checked, when: ago}));
+    const coming = f.set && releaseList(data, groups, r => r.set === f.set && !isOut(r) && (!f.lang.length || f.lang.includes(r.lang)))[0];
+    dates.hidden = !coming;
+    put(dates, coming && comingPanel(coming, tellMe(coming)));
     if (instead.dataset.for !== `${pre} ${found.length}`) { instead.dataset.for = `${pre} ${found.length}`; put(instead, preNote(pre, found.length)); } // it's read out each time it changes
     more.hidden = found.length <= shown;
     empty.hidden = found.length > 0;
@@ -395,7 +421,7 @@ function browse() {
     h('div', {class: 'side'},
       h('div', {class: 'bar-top row sp'}, toggle, h('p', {class: 'count'}, count, ' ', h('span', {class: 'mut'}, checked())), h('label', {class: 'sort'}, h('span', {class: 'mut sm'}, 'Sort'), sort)),
       panel,
-      h('div', {class: 'res col'}, shopInfo, h('h2', {class: 'hide'}, 'Products'), pills, instead, list, empty, more, links)));
+      h('div', {class: 'res col'}, shopInfo, dates, h('h2', {class: 'hide'}, 'Products'), pills, instead, list, empty, more, links)));
   update();
 }
 
@@ -409,7 +435,7 @@ function product({name, id}) {
   if (!opened.has(g.key)) opened.set(g.key, {});
   const open = opened.get(g.key);
   put(main, productView(g, {hist: g.history || past[g.key], at: g.checked || data.checked, checked: before => checked(before, g.checked), notice: oldNotice(g.checked),
-    watch: account.on && watchButton(asItem(g), g, true), watching: account.on && watchingAll(g), bookmark: i => shopWatch(g, i), report: account.on && (i => report(g, i)), alert: account.on && alerts.panel(g, asItem(g), open), open}));
+    watch: account.on && watchButton(asItem(g), g, true), watching: account.on && watchingAll(g), bookmark: i => shopWatch(g, i), report: account.on && (i => report(g, i)), alert: account.on && alerts.panel(g, asItem(g), open), open, release: g.release || releaseOf(data?.releases, g)}));
   arrange();
 }
 // In one column the shops come before the alert, the history and the details. On wide screens the alert and the details are beside the photo,
@@ -428,15 +454,19 @@ function missing(heading = 'We can’t find that page', text = 'The link may be 
   put(main, h('div', {class: 'col'}, h('h1', {class: 'mid', tabindex: -1}, heading), h('p', {class: 'mut'}, text), h('div', null, h('a', {class: 'b', href: '/browse'}, 'Browse all products'))));
 }
 
-// ---------- the shops we check ----------
+// ---------- the shops we check, and the release calendar ----------
 function shopsPage() {
   document.title = SHOPS.title;
   put(main, shopsView(shopList(data.stores, groups), {checked, when: ago}));
 }
+function releasesPage() {
+  document.title = RELEASES.title;
+  put(main, releasesView(releaseList(data, groups), {checked, button: tellMe}));
+}
 
-// ---------- pages and addresses: /, /browse?q=etb, /product/NAME, /set/NAME, /type/NAME, /shop/ID, /shops and the account pages ----------
+// ---------- pages and addresses: /, /browse?q=etb, /product/NAME, /set/NAME, /type/NAME, /shop/ID, /shops, /releases and the account pages ----------
 // Cloudflare sends the first page with its words already in it (cloudflare/pages.mjs). From then on, pages are drawn here.
-const PRICES = {home, product, shops: shopsPage, browse({kind, name, params}) {
+const PRICES = {home, product, shops: shopsPage, releases: releasesPage, browse({kind, name, params}) {
   landed = null;
   f = kind ? pageFilters(kind, name, data) : readFilters(params);
   if (!f) { f = newFilters(); return missing(); }
@@ -568,6 +598,7 @@ async function arrive() {
   if (!w) return;
   try {
     const row = await account.add({...w, links: (w.links || []).filter(u => typeof u === 'string').slice(0, 5)});
+    if (w.kind === 'release') return willTell(w, row);
     if (w.alert && row && !row.alert) await account.edit(row, {alert: w.alert, target: w.target, percent: w.percent, count_preorders: w.count_preorders}); // it was on the list already
     toast(`Added ${w.label}${w.shop_id ? ` at ${w.shop}` : ''} to your watchlist.${w.alert ? ' Your alert is on.' : ''}`, row && w.kind === 'product' && !w.alert && {label: 'Set an alert', run: () => alerts.edit(row)});
   } catch (e) { toast(account.explain(e)); }
@@ -673,6 +704,7 @@ function laterLink(g, pick = full => inStock(full) || full.items[0]) {
 }
 const shared = {main, header, load, go, known, arrive, ask, watchPrompt, closeAsk: () => asking.close(), toast, unwatch, compare, checked, lens, shopLink: laterLink, shopName, checks,
   get data() { return data; }, get groups() { return groups; }, get past() { return past; },
+  releases: names => releaseList(data, groups, r => names.includes(r.name)), // `data` is here on every page that asks
   suggestions: () => search(groups, {...newFilters(), stock: ['in']}, data.sets).filter(x => x.g.image).slice(0, 4).map(({g, best}) => tile(g, best, {level: 'h3'}))};
 pages.use(shared);
 alerts.use(shared);

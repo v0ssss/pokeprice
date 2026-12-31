@@ -1,6 +1,6 @@
 // Decides what to email about. There is no network and no clock in here, so test.mjs can check every rule.
 // Products come from the website's own code, so an email always gives the same price as the site.
-import {inStock, preorder, meets, goodPrice, weekChange, atShops} from '../docs/data.js';
+import {CASES, inStock, preorder, meets, goodPrice, weekChange, atShops, shops, isOut, today as dayAt} from '../docs/data.js';
 
 const HOUR = 3600e3, GUARD = 3 * HOUR;
 // The same as the defaults in supabase/migrations and docs/account.js: change all three together.
@@ -74,16 +74,40 @@ export function plan(person, facts, now, {hold = true} = {}) {
     return {w, g, event, held, sent: {...kept, ...(price === null ? {} : {price, told: price})}, next: {...kept, ...(price === null ? {} : {...(!wait || !was ? {price} : {}), ...(afresh ? {told: price} : {})})}};
   }
 
+  // Someone who asked to hear when a release's pre-orders open. The news is a kind of product, such as the booster box, that a shop takes
+  // pre-orders for when none did at the last look. `open` remembers which kinds those are. The first look only knows when each shop's listing
+  // last changed. Anything that opened up to half an hour before they asked counts, because the page they asked on can be that old.
+  function opened(w) {
+    const was = person.seen[w.id], [r, groups] = [...facts.releases].find(([r]) => r.name === w.term) || [], kinds = {}, open = [], news = [];
+    if (was) seen[w.id] = was;
+    if (!r || isOut(r, dayAt(now))) return news;
+    for (const g of groups) {
+      const pre = g.type === CASES ? [] : g.items.filter(i => i.status === 'preorder');
+      if (pre.length) (kinds[g.type] ??= []).push({g, sure: pre.filter(recent), old: pre.some(i => !(i.changed > w.since - 1800))});
+    }
+    const told = Object.fromEntries(Object.entries(was?.told_at || {}).filter(([, at]) => now - at < GUARD));
+    for (const [type, list] of Object.entries(kinds)) {
+      const known = was ? was.open.includes(type) : list.some(x => x.old), [most] = list.filter(x => x.sure.length).sort((a, b) => shops(b.sure) - shops(a.sure) || a.sure[0].price - b.sure[0].price);
+      if (!known && !most) continue; // only at shops that haven't answered for hours, so wait until one does
+      open.push(type);
+      if (known || !s.email_on || hold && told[type]) continue;
+      told[type] = now;
+      news.push({w, g: most.g, event: {why: 'pre', from: most.sure[0], release: r.name}, held: false});
+    }
+    seen[w.id] = {open: open.sort(), ...(Object.keys(told).length ? {told_at: told} : {})};
+    return news;
+  }
+
   // Then by product, so one thing that happened is one line in one email, however many of someone's watches it matches.
   const products = new Map();
-  for (const l of person.watches.map(look)) products.set(l.g?.key ?? l.w.id, [...products.get(l.g?.key ?? l.w.id) || [], l]);
+  for (const l of person.watches.flatMap(w => w.kind === 'release' ? opened(w) : look(w))) products.set(l.g?.key ?? l.w.id, [...products.get(l.g?.key ?? l.w.id) || [], l]);
   for (const looks of products.values()) {
     const ready = looks.filter(l => l.event && !l.held);
     // Held news about the very same listing goes along now. Otherwise it would be sent again tomorrow.
     const going = ready.length ? looks.filter(l => l.event && (!l.held || ready.some(r => r.event.from === l.event.from))) : [];
     for (const l of looks) {
       const keep = going.includes(l) ? l.sent : l.next;
-      if (!keep) continue;
+      if (!keep) continue; // nothing to remember, or a release, which has seen to that itself
       if (!going.length) { seen[l.w.id] = keep; continue; }
       // every watch of this product remembers that someone was told about it just now, and at which shop
       const told = Object.entries(keep.told_at || {}).filter(([, at]) => now - at < GUARD);
@@ -100,7 +124,7 @@ export function plan(person, facts, now, {hold = true} = {}) {
   return {items, hits, seen, prices};
 }
 
-// One line about one product. The most useful news leads it, `also` has the rest, and `watching` says which of their watches it came from.
+// One line about one product. The most useful news leads it, `also` has the rest, and `watching` and `release` say what they asked for.
 function merge(looks, past, checkedAt) {
   const g = looks[0].g, events = looks.map(l => ({...l.event, one: Boolean(l.w.shop_id)}));
   // for the same news at the same listing, the shop's own watch knows that shop's last price. Sold out everywhere says more than sold out at one shop
@@ -109,9 +133,9 @@ function merge(looks, past, checkedAt) {
   for (const e of events) if (!said.some(x => x.why === e.why && (x.from === e.from && x.target === e.target || x.why === 'sold' && !x.one))) said.push(e);
   const [lead, ...rest] = said, many = e => e.one && g.items.filter(i => i.shop === e.from.shop).length > 1;
   const also = rest.map(e => ({why: e.why, store: e.from.store, price: e.from.price, status: e.from.status, ...(e.was ? {was: e.was} : {}), ...(e.target ? {target: e.target} : {}), ...(e.from === lead.from ? {same: true} : many(e) ? {listing: e.from.title} : {})}));
-  const shops = events.filter(e => e.one).map(e => e.from.store).sort((a, b) => a.localeCompare(b));
+  const at = events.filter(e => e.one).map(e => e.from.store).sort((a, b) => a.localeCompare(b)), {release} = events.find(e => e.release) || {};
   return {...describe(g, lead, past[g.key] || [], checkedAt(lead.from)), ...(lead.one ? {one: true} : {}), ...(many(lead) ? {listing: lead.from.title} : {}), ...(also.length ? {also} : {}),
-    ...(shops.length ? {watching: [...(events.some(e => !e.one) ? ['all shops'] : []), ...shops]} : {})};
+    ...(at.length ? {watching: [...(events.some(e => !e.one && !e.release) ? ['all shops'] : []), ...at]} : {}), ...(release ? {release} : {})};
 }
 
 // everything an email says about one product
@@ -137,6 +161,7 @@ export function summaryDue(person, now) {
 export function summary(person, facts, now) {
   const {past, checked} = facts, period = settingsOf(person).summary, days = period === 'daily' ? 1 : 7, prices = {}, products = new Map();
   for (const w of person.watches) {
+    if (w.kind === 'release') continue; // it has no price
     const {g, view, shop, paused} = sees(w, facts), key = g?.key || w.term, buy = view && inStock(view);
     const last = person.seen[w.id]?.last, usable = last && Math.abs((now - last.at) / (24 * HOUR) - days) < days * .3;
     const was = !buy ? null : usable ? last.price : w.shop_id ? null : weekChange(g, past[g.key] || [], days)?.was;

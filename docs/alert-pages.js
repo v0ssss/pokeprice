@@ -1,8 +1,8 @@
 // Email alerts: the "Email me when" choices, the Alerts and emails page, recent alerts and unsubscribing.
 import * as account from './account.js';
 import * as config from './config.js';
-import {h, put, money, day, productLink} from './ui.js';
-import {inStock, preorder, atShops, meets} from './data.js';
+import {h, put, money, plural, day, productLink} from './ui.js';
+import {inStock, preorder, atShops, meets, isOut} from './data.js';
 import {form, field, stop} from './forms.js';
 
 let site; // the parts of the site these pages use: see the end of app.js
@@ -14,8 +14,11 @@ const dayOf = time => day(Math.floor((Date.parse(time) - new Date(time).getTimez
 
 // ---------- one item's alert ----------
 const KINDS = {target: 'Price reaches', percent: 'Price moves by', stock: 'In stock or pre-order opens', any: 'Any change'};
-export const says = w => ({target: `${money(Number(w.target))} or less${w.count_preorders ? ', in stock or on pre-order' : ''}`, percent: `Moves by ${Number(w.percent)}%`, stock: KINDS.stock, any: KINDS.any})[w.alert]
+export const says = w => w.kind === 'release' ? 'Pre-orders open' : ({target: `${money(Number(w.target))} or less${w.count_preorders ? ', in stock or on pre-order' : ''}`, percent: `Moves by ${Number(w.percent)}%`, stock: KINDS.stock, any: KINDS.any})[w.alert]
   || (w.hit_at && w.target ? `${money(Number(w.target))} or less, sent ${dayOf(w.hit_at)}` : '');
+
+// how a release someone asked about is going
+export const going = r => !r ? 'It isn’t in the release calendar now' : isOut(r) ? 'Out now, so there are no more emails about it' : r.pre ? `Pre-orders at ${plural(r.pre, 'shop')}` : 'No pre-orders yet';
 
 // The form for one item. `item` is what to save when it isn't on the watchlist yet, and `done` runs after saving. With a `shop`, it's only about that shop.
 function choices(g, item, done) {
@@ -142,10 +145,13 @@ export function alerts() {
   const often = h('select', {class: 'in', autocomplete: 'off', onchange: () => { const was = account.settings.frequency; save({frequency: often.value}, () => { often.value = was; }); }}, h('option', {value: 'daily'}, 'At most one email a day'), h('option', {value: 'instant'}, 'As soon as it changes'));
   often.value = s.frequency;
 
-  const own = account.watches.filter(w => says(w)), cell = (label, ...content) => h('td', {role: 'cell'}, h('span', {class: 'lab mut sm'}, label), ...content);
+  const own = account.watches.filter(w => says(w)), dates = site.releases(own.filter(w => w.kind === 'release').map(w => w.term)), cell = (label, ...content) => h('td', {role: 'cell'}, h('span', {class: 'lab mut sm'}, label), ...content);
   const list = !own.length ? h('p', {class: 'mut'}, 'None yet. Open a product and use “Email me when” to ask for something different there.')
     : h('table', {class: 'wl al', role: 'table', 'aria-label': 'Alerts on single items'}, h('thead', {role: 'rowgroup'}, h('tr', {role: 'row'}, ['Item', 'Email me when', 'Now'].map(t => h('th', {scope: 'col', role: 'columnheader'}, t)), h('th', {scope: 'col', role: 'columnheader', class: 'r'}, 'Alert'))),
       h('tbody', {role: 'rowgroup'}, own.map(w => {
+        if (w.kind === 'release') return h('tr', {role: 'row'}, h('th', {scope: 'row', role: 'rowheader'}, h('a', {class: 'nm', href: '/releases'}, h('span', {class: 'ttl'}, w.label)), h('span', {class: 'own'}, 'Everything in this release')),
+          cell('Email me when', says(w)), cell('Now', going(dates.find(r => r.name === w.term))),
+          h('td', {role: 'cell', class: 'r'}, h('button', {class: 'b q', type: 'button', onclick: () => site.unwatch(w)}, 'Remove', h('span', {class: 'hide'}, ` the alert for ${w.label} pre-orders`))));
         const g = site.groups.get(w.term), shop = w.shop_id && site.shopName(w.shop_id), off = shop && !site.checks(w.shop_id), view = g && !off && (shop ? atShops(g, [w.shop_id]) : g), hit = view && meets(view, w), now = hit || view && inStock(view);
         return h('tr', {role: 'row'}, h('th', {scope: 'row', role: 'rowheader'}, g ? h('a', {class: 'nm', href: productLink(g)}, h('span', {class: 'ttl'}, g.name)) : h('span', {class: 'ttl'}, w.label), shop && h('span', {class: 'own'}, `At ${shop}`)),
           cell('Email me when', says(w)), cell('Now', now ? h('span', {class: hit ? 'dn' : 'num'}, money(now.price), now.status === 'preorder' && ' on pre-order', hit && ', reached') : h('span', {class: 'mut'}, off ? 'Paused. We no longer check this shop' : 'Not in stock')),
@@ -159,7 +165,7 @@ export function alerts() {
   put(site.main, head, h('div', {class: 'set'}, menu('alerts'), h('div', {class: 'col g24'},
     !sending && h('p', {class: 'note bad'}, 'Alert emails aren’t switched on yet. Choose your settings now, and they’ll apply when emails start.'),
     h('section', {class: 'panel'}, h('div', {class: 'sw'}, h('div', null, h('h2', null, 'Email alerts'), h('p', {class: 'mut'}, `Sent to ${account.user.email}, confirmed`), paused), flip('email_on', 'All email alerts', pause))),
-    h('section', {class: 'panel'}, h('h2', null, 'What to email you about'), h('p', {class: 'mut gap'}, 'These apply to every product you watch. An alert set on one item or shop overrides them there. When you watch one shop, only that shop’s price and stock count. Watched searches don’t send emails.'),
+    h('section', {class: 'panel'}, h('h2', null, 'What to email you about'), h('p', {class: 'mut gap'}, 'These apply to every product you watch. An alert set on one item or shop overrides them there. When you watch one shop, only that shop’s price and stock count. Watched searches don’t send emails, and a release only sends them about its pre-orders.'),
       row('drops', 'Price drops', 'The lowest price goes down.'), row('rises', 'Price increases', 'The lowest price goes up.'), row('targets', 'Target price reached', 'The price hits the number you set on an item.'),
       row('percent_on', 'Percentage changes', 'A bigger move, up or down, since the last alert.', h('label', {class: 'row sm g8 pc'}, 'Change of at least', amount, '%')),
       row('back_in_stock', 'Back in stock', 'A sold out item can be bought again.'), row('preorders', 'Pre-orders open', 'A shop starts taking pre-orders for something you watch.')),

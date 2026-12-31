@@ -8,6 +8,7 @@ export const TYPES = {'Booster Box': 'booster box', 'Elite Trainer Box': 'elite 
   'Booster Bundle': 'booster bundle', 'Ultra / Super Premium': 'premium collection', 'Collection Box': 'collection', 'Tin': 'tin', 'Mini Tin': 'mini tin',
   'Blister': 'blister', 'Booster Pack': 'booster pack', 'Sleeved Pack': 'sleeved booster', 'Build & Battle': 'build battle', 'Deck': 'deck',
   'Case / multi-buy': '', [ACCESSORIES]: ''};
+export const CASES = 'Case / multi-buy';
 const RANK = {in: 0, listed: 1, preorder: 2, sold: 3};
 // what a page about one type is called. Its address comes from this too, so changing one changes the address
 export const PLURAL = {'Booster Box': 'Booster boxes', 'Elite Trainer Box': 'Elite Trainer Boxes', 'Pokémon Center ETB': 'Pokémon Center ETBs', 'Booster Bundle': 'Booster bundles',
@@ -114,6 +115,34 @@ export function shopList(stores, groups) {
   const n = (what, name) => count[`${what} ${name}`] || 0;
   return Object.entries(stores).map(([name, s]) => ({name, id: s.id, site: s.site, ok: s.ok, error: s.error, read: s.last_ok, in: n('in', name), listed: n('listed', name), pre: n('preorder', name), all: n('all', name)}))
     .sort((a, b) => a.name.localeCompare(b.name, 'en-AU'));
+}
+
+// ---------- the release calendar ----------
+// The dates are in releases.json. check.py puts them in the price file, each with the set or the products it covers.
+// A product's own date beats its set's, because some boxes come out later. release() in catalog.py does the same: change both together.
+export const releaseOf = (releases = [], g) => releases.find(r => r.keys?.includes(g.key)) || releases.find(r => r.set && r.set === g.set && r.lang === g.lang);
+export const isOut = (r, now = today()) => dayOf(r.date) <= now; // it comes out at midnight
+// The sealed products in each release, as a map. `wanted` can leave some releases out.
+export function released(releases = [], groups, wanted = () => true) {
+  const inside = new Map(releases.filter(wanted).map(r => [r, []]));
+  if (inside.size) for (const g of groups.values()) if (g.kind === 'sealed') inside.get(releaseOf(releases, g))?.push(g);
+  return inside;
+}
+// Each release with what the shops have: the next one to come out first, then the ones that are out, newest first. `first` is the product that
+// stands for all of it. `in`, `listed` and `pre` count shops, and `total` is how many list anything in it. The rest is only for ones still to come
+// out: `open` has the products on pre-order at the most shops, `opens` how many there are, `shops` who has them, and `closed` the kinds of product nobody has.
+export function releaseList({releases, sets = []}, groups, wanted) {
+  const about = ({key, slug, name, type, set, lang, image}) => ({key, slug, name, type, set, lang, image});
+  const where = (list, status) => new Set(list.flatMap(g => g.items.filter(i => !status || i.status === status).map(i => i.store)));
+  return [...released(releases, groups, wanted)].map(([{keys, ...r}, all]) => {
+    all.sort((a, b) => (a.type === CASES) - (b.type === CASES) || (b.type === 'Booster Box') - (a.type === 'Booster Box') || b.total - a.total);
+    const known = {...r, ...(sets.includes(r.set) ? {page: '/set/' + slug(r.set)} : {}), ...(all.length ? {first: about(all[0])} : {}), in: where(all, 'in').size, listed: where(all, 'listed').size, pre: where(all, 'preorder').size, total: where(all).size};
+    if (isOut(r)) return known;
+    const open = all.filter(preorder).map(g => ({...about(g), at: [...where([g], 'preorder')], price: preorder(g).price})).sort((a, b) => b.at.length - a.at.length || a.price - b.price), n = {};
+    for (const o of open) for (const name of o.at) n[name] = (n[name] || 0) + 1;
+    return {...known, open: open.slice(0, 6), opens: open.length, shops: Object.entries(n).sort(([a], [b]) => a.localeCompare(b, 'en-AU')),
+      closed: r.set ? Object.keys(TYPES).filter(t => t !== CASES && all.some(g => g.type === t) && !open.some(o => o.type === t)) : []};
+  }).sort((a, b) => isOut(a) - isOut(b) || (isOut(a) ? b.date.localeCompare(a.date) : a.date.localeCompare(b.date)));
 }
 
 // ---------- filters ----------
