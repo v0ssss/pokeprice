@@ -29,7 +29,7 @@ export function weeklyView(d, {button, corner, still} = {}) {
       h('div', {class: 'row'}, old && h('a', {class: 'b', href: '/price-report'}, 'See the newest report'), email(old ? 'b q' : 'b'))],
     'Biggest price drops', drops.map(cheaper(corner))),
     rises.length > 0 && h('section', {class: 'wide edge'}, h('div', {class: 'band section-head'}, h('h2', null, 'Dearer this week'), h('p', {class: 'mut'}, 'These are the cheapest prices in stock. One can also go up because the cheapest shop sold out.')),
-      h('ul', {class: 'restock'}, rises.map(r => h('li', null, h(r.gone ? 'div' : 'a', {href: r.gone ? null : productLink(r)}, h('strong', null, named(r)), h('span', null, `▲ ${percent(r.price, r.was)}%, was ${money(r.was)}. ${since(r) || `In stock at ${plural(r.shops, 'shop')}`}`), price(r.price)))))),
+      h('ul', {class: 'restock long'}, rises.map(r => h('li', null, h(r.gone ? 'div' : 'a', {href: r.gone ? null : productLink(r)}, h('strong', null, named(r)), h('span', null, `▲ ${percent(r.price, r.was)}%, was ${money(r.was)}. ${since(r) || `In stock at ${plural(r.shops, 'shop')}`}`), price(r.price)))))),
     guide.length > 0 && h('section', {class: 'wide edge'}, h('div', {class: 'band section-head'}, h('h2', null, 'What should you pay?'), h('p', {class: 'mut'}, 'The cheapest price in stock that morning, and the typical one: the middle price across all the shops with stock.')),
       h('div', {class: 'guide'}, guide.map(kind))),
     h('section', {class: 'how'}, h('h2', null, 'How we work it out'), h('div', {class: 'col'},
