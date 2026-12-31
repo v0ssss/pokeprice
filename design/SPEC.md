@@ -1,6 +1,6 @@
 # PokePrice design spec
 
-What each page has, and how it behaves. The look is the owner's second design, built in January 2027. `pages/`, `screenshots/` and `source/` show the first one, from before that. Where they differ, this file is right.
+What each page has, and how it behaves. The look is the owner's second design, built in January 2027.
 
 ## Look
 
