@@ -323,9 +323,9 @@ test('every kind of news reads properly', () => {
 });
 
 // ---------- the sender, with a pretend database and email service ----------
-function pretend(people, answer = () => 'sent') {
+function pretend(people, answer = () => 'sent', reports = []) {
   const log = {mail: [], records: [], updates: []}, saved = new Map(people.map(p => [p.id, {email: p.id + '@example.com', settings: null, weekly: false, token: 'code-' + p.id, turn: 0, seen: {}, price_at: null, summary_at: null, test_at: null, unsent: [], watches: [watch()], ...p}]));
-  return {log, saved, mail: async m => { log.mail.push(m); return answer(m, log.mail.length); }, db: {
+  return {log, saved, reports, mail: async m => { log.mail.push(m); return answer(m, log.mail.length); }, db: {
     work: async after => JSON.parse(JSON.stringify([...saved.values()].filter(p => !after || p.id > after).slice(0, 2))),
     record: async a => {
       const p = saved.get(a.p_user);
@@ -337,6 +337,8 @@ function pretend(people, answer = () => 'sent') {
     },
     update: async (id, change) => { log.updates.push(change); for (const p of saved.values()) p.unsent = p.unsent.filter(e => e.id !== id); },
     tidy: async () => {},
+    reports: async since => JSON.parse(JSON.stringify(reports.filter(r => !r.sent_at || r.sent_at > since))),
+    passed: async (ids, sent_at) => reports.forEach(r => { if (ids.includes(r.id)) r.sent_at = sent_at; }),
   }};
 }
 const go = (world, price, more = {}) => run({...facts([listing(price)], more.now || NOW), site: 'https://s.example/', contact: 'c@s.example', now: NOW, pause: 0, ...world, ...more});
@@ -424,6 +426,78 @@ test('a test email goes out even with alerts off, once', async () => {
   await go(one, 100);
   match(one.log.mail[0].html, /In stock at Shop A/);
   equal((await go(w, 100)).sent, 0);
+});
+
+// ---------- what visitors report, for the owner ----------
+const said = (id, more = {}) => ({id, product: 'X', url: 'https://ShopA.example/x', why: 'product', note: '', sent_at: null, ...more});
+const heard = async (reports, {now = NOW, answer, ...more} = {}) => { const w = Array.isArray(reports) ? pretend([], answer, reports) : reports, r = await go(w, 100, {now, addresses: {names: {X: 'x-tin-english'}}, ...more}); return {w, r, mail: w.log.mail}; };
+test('reports reach the owner once a day, from 7 am in Sydney', async () => {
+  const six = Date.parse('2027-01-12T19:59Z'), {w, mail, r} = await heard([said(1)], {now: six});
+  deepEqual([mail.length, r.reports], [0, undefined], 'not at 6:59');
+  equal((await heard(w, {now: six + 60e3})).r.reports, 1);
+  deepEqual([mail[0].to, mail[0].subject, mail[0].headers], ['c@s.example', '1 listing reported as wrong', undefined]);
+  w.reports.push(said(2, {why: 'price'}));
+  await heard(w, {now: six + 5 * H});
+  await heard(w, {now: six + 17 * H - 60e3});
+  equal(mail.length, 1, 'the next ones wait');
+  await heard(w, {now: six + 24 * H});
+  equal(mail.length, 1, 'until 7 the next morning');
+  await heard(w, {now: six + 24 * H + 60e3});
+  equal(mail.length, 2);
+  match(mail[1].html, /Wrong price or stock/);
+  doesNotMatch(mail[1].html, /A different product/);
+  await heard(w, {now: six + 3 * DAY});
+  equal(mail.length, 2, 'and nothing new sends nothing');
+  equal((await heard([said(1)], {now: six, hold: false})).mail.length, 1, 'the preview doesn’t wait');
+});
+test('the email gives our own facts, and each person’s words once, as text without links', async () => {
+  const note = '<b>It’s a case</b> see https://bad.example/x or bad.example, me@bad.example or $12.50', {mail, r} = await heard([said(1, {why: 'amount', note}), said(2), said(3), said(4, {url: 'https://ShopA.example/gone'}), said(5, {product: 'never heard of it', url: 'https://bad.example/'})]);
+  equal(r.reports, 5);
+  const {html, text} = mail[0];
+  for (const words of ['1 listing reported as wrong', 'href="https&#58;//s.example/product/x-tin-english"', 'Shop A calls it', '$100.00, in stock', 'A different product (2 times)', '2 other reports were about listings that have moved or gone since then.', 'run PokePrice']) ok(html.includes(words) || html.includes(words.replace('&#58;', ':')), words);
+  match(html, /A different amount: “&#60;b&#62;It’s a case&#60;\/b&#62; see \[link\] or \[link\] \[link\] or \$12\.50”/);
+  for (const part of [html.replaceAll('<b>', '!!!'), text]) doesNotMatch(part, /bad\.example|!!!|unsubscribe|watch products/i);
+  match(text, /X Tin: https:\/\/s\.example\/product\/x-tin-english\nShop A calls it “X Tin”\. \$100\.00, in stock\. https:\/\/ShopA\.example\/x\nA different amount/);
+});
+test('a listing that has moved since isn’t in the email, and a product with a new name still is', async () => {
+  const gone = await heard([said(1, {url: 'https://ShopA.example/gone'})]);
+  deepEqual([gone.mail.length, gone.w.reports[0].sent_at], [0, new Date(NOW).toISOString()], 'nothing to say, and it isn’t looked at again');
+  equal((await heard([said(1, {product: 'Old X'})], {addresses: {moved: {'Old X': 'X'}}})).mail.length, 1);
+});
+test('a report that didn’t go is tried again, never twice under one id', async () => {
+  let up = false;
+  const {w, mail, r} = await heard([said(1)], {answer: () => up ? 'sent' : 'later'});
+  deepEqual([r.later, r.problems, r.reports, w.reports[0].sent_at], [1, 0, undefined, null]);
+  up = true;
+  await heard(w, {now: NOW + H});
+  equal(mail[0].id, mail[1].id, 'the email service would refuse the second');
+  const more = pretend([], () => 'later', [said(1)]);
+  await heard(more); more.reports.push(said(2)); await heard(more);
+  ok(more.log.mail[0].id !== more.log.mail[1].id, 'a new report changes it, or it would be marked as sent without being in the email');
+  const lots = await heard(Array.from({length: 230}, (_, n) => said(n + 1)));
+  deepEqual([lots.r.reports, lots.w.reports.filter(r => !r.sent_at).length], [200, 30], 'at most 200 at a time');
+});
+test('trouble with the reports doesn’t touch anyone’s alerts', async () => {
+  const w = pretend([{id: 'a'}], undefined, [said(1)]), lines = [], error = console.error;
+  w.db.reports = async () => { throw new Error('it was a@example.com'); };
+  console.error = (...a) => lines.push(a.join(' '));
+  try {
+    await go(w, 100);
+    const r = await go(w, 90);
+    deepEqual([r.sent, r.problems], [1, 1]);
+  } finally { console.error = error; }
+  doesNotMatch(lines.join(), /@/);
+  const full = pretend([{id: 'a'}], () => 'stop', [said(1)]);
+  await go(full, 100); await go(full, 90);
+  equal(full.log.mail.length, 1 + 1, 'and once the email service says stop, it’s left for next time');
+});
+test('the database is asked for the new reports, and told which ones went', async () => {
+  const calls = [], db = database('https://abc.supabase.co', 'key', async (url, o) => { calls.push([o.method, decodeURIComponent(url.split('/rest/v1/')[1]), o.body]); return new Response('[]'); });
+  await db.reports('2027-01-12T02:00:00.000Z');
+  await db.passed([3, 5], '2027-01-13T02:00:00.000Z');
+  await db.tidy('2026-10-15T02:00:00.000Z');
+  deepEqual(calls, [['GET', 'reports?select=id,product,url,why,note,sent_at&or=(sent_at.is.null,sent_at.gt."2027-01-12T02:00:00.000Z")&order=id&limit=1000', undefined],
+    ['PATCH', 'reports?id=in.(3,5)', '{"sent_at":"2027-01-13T02:00:00.000Z"}'], ['DELETE', 'emails?made_at=lt.2026-10-15T02:00:00.000Z', undefined], ['DELETE', 'reports?made_at=lt.2026-10-15T02:00:00.000Z', undefined]]);
 });
 
 test('the email service’s answers', async () => {

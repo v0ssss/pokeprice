@@ -1,7 +1,7 @@
 // Parts of a page that are the same in the browser and in the page Cloudflare sends first. cloudflare/html.mjs runs them there,
 // so nothing in here may look at the browser: no window, no location, no waiting. Shop titles only ever go in as text.
-import {STOCK, PLURAL, LANGS, shops, slug, today, weekChange, goodPrice, typical} from './data.js';
-import {h, money, amount, plural, productLink, status, picture, shopLink} from './ui.js';
+import {STOCK, PLURAL, LANGS, shops, slug, today, weekChange, goodPrice, typical, newFilters, browseLink} from './data.js';
+import {h, money, amount, plural, productLink, status, picture, shopLink, flag} from './ui.js';
 import {historyPanel} from './chart.js';
 
 // ---------- what a page is called, in the tab, in search results and in shared links ----------
@@ -35,6 +35,35 @@ export const partTitle = ({s, items}) => [h('span', {class: 'st s-' + s}, STOCK[
   [plural(shops(items), 'shop'), items.length > 1 && 'cheapest first', s === 'sold' && 'last known prices'].filter(Boolean).join(', '))];
 export const isCheapest = (g, i) => i === g.items[0] && i.status === 'in' && g.total > 1;
 
+// ---------- the shops we check. Each `s` comes from shopList() in data.js ----------
+// `checked` writes when prices were checked, and `when` only the time: "5 minutes ago" in the browser, the time of day in the page Cloudflare sends.
+const some = (n, what) => n > 0 && `${n.toLocaleString('en-AU')} ${what}`;
+const stock = s => [some(s.in, 'in stock'), some(s.listed, 'to check with the shop'), some(s.pre, 'on pre-order')].filter(Boolean).join(', ') || 'Everything is sold out';
+const late = (s, when) => s.ok === false && h('p', {class: 'warn sm'}, `We couldn’t check it last time. These prices are from ${when(s.read)}.`);
+const toShop = (s, props, ...label) => h('a', {...props, href: s.site, target: '_blank', rel: 'noopener', 'data-shop': true}, ...label); // counted as a click to that shop
+// Why a shop has no prices here, in plain words. check.py keeps the reason with its error codes: see reason() there.
+const WHY = [[/^asks not/, 'It asks not to be checked automatically, so we don’t'], [/40[13]/, 'Its website turns away automatic checks'], [/429/, 'It asked us to slow down'], [/404|410|no public/, 'We can’t find a product list on its website'],
+  [/reached/, 'Its website didn’t answer'], [/too long/, 'Its website took too long to answer'], [/^answered/, 'Its website answered with an error'], [/^no Pok/, 'We found no Pokémon products there'], [/is empty/, 'Its product list is empty'],
+  [/^prices are in/, 'Its prices aren’t in Australian dollars'], [/./, 'We can’t read its product list']];
+export const whyNot = s => s.error ? WHY.find(([words]) => words.test(s.error))[1] : s.ok ? 'It has no sealed products right now' : 'We haven’t checked it yet';
+
+export const SHOPS = {title: 'Shops we check | PokePrice', description: 'Every Australian shop whose Pokémon TCG prices and stock we check, and how much each has now.'};
+export function shopsView(list, {checked, when}) {
+  const priced = list.filter(s => s.all), rest = list.filter(s => !s.all);
+  return [h('div', {class: 'col g8'}, h('h1', {class: 'mid', tabindex: -1}, 'Shops we check'), h('p', {class: 'mut'}, `${plural(priced.length, 'shop')} with prices, `, checked())),
+    h('ul', {class: 'shops'}, priced.map(s => h('li', null, h('a', {href: '/shop/' + s.id}, s.name), h('p', {class: 'mut sm'}, stock(s)), late(s, when)))),
+    rest.length > 0 && h('section', {class: 'col g20'}, h('div', {class: 'col g8'}, h('h2', null, 'No prices right now'), h('p', {class: 'mut'}, 'We’d like to have these shops too, but can’t show their prices at the moment.')),
+      h('ul', {class: 'shops'}, rest.map(s => h('li', null, s.site ? toShop(s, null, s.name, h('span', {class: 'hide'}, ' (opens in a new tab)')) : h('strong', null, s.name), h('p', {class: 'mut sm'}, whyNot(s)))))),
+    h('p', {class: 'mut'}, 'Do you run a shop? Our ', h('a', {href: '/terms'}, 'terms of use'), ' say who to write to if something is wrong, or you’d like to be left out.')];
+}
+// what a shop's own page says about it, above its products
+export function shopPanel(s, {checked, when}) {
+  return h('div', {class: 'panel row sp about'}, h('div', {class: 'col g8'},
+    h('p', null, s.all ? h('strong', null, stock(s)) : `No prices from this shop right now. ${whyNot(s)}.`), s.all > 0 && (late(s, when) || h('p', {class: 'mut sm'}, checked('This shop was last ', s.read)))),
+    h('div', {class: 'row g8'}, s.pre > 0 && h('a', {class: 'b q', href: browseLink({...newFilters(), store: s.name, stock: ['preorder']})}, 'See pre-orders', h('span', {class: 'hide'}, ` at ${s.name}`)),
+      s.site && toShop(s, {class: 'b q'}, 'Visit the shop', h('span', {class: 'hide'}, `, ${s.name} (opens in a new tab)`))));
+}
+
 // ---------- a product in a list. `corner` is the watch button and `button` the way to compare ----------
 export function tile(g, best, {level = 'h2', from, extra, corner, button} = {}) {
   return h('article', {class: 'tile'}, picture(g), corner,
@@ -47,9 +76,9 @@ export const compareWords = g => [g.total > 1 ? `Compare ${g.total} shops` : 'Se
 // ---------- the product page ----------
 // `hist` is history.json's prices, `at` the time of the last check, and `checked` the words for it.
 // `still` is the page Cloudflare sends: nothing in it needs a script. The rest is only in the browser:
-// `watch` is the button for every shop, `watching` says when it's on, and `bookmark` makes the button for one shop. `open` remembers which
-// lists they've opened, so new prices don't close them. The parts are in the order one column shows them: arrange() in app.js has the other.
-export function productView(g, {hist = [], at = Date.now() / 1000, checked, notice, watch, watching, bookmark, alert, open = {}, still}) {
+// `watch` is the button for every shop, `watching` says when it's on, and `bookmark` and `report` make the buttons to watch and to report one
+// shop's listing. `open` remembers which lists they've opened, so new prices don't close them. The parts are in the order one column shows them: arrange() in app.js has the other.
+export function productView(g, {hist = [], at = Date.now() / 1000, checked, notice, watch, watching, bookmark, report, alert, open = {}, still}) {
   const best = g.items[0], change = weekChange(g, hist), good = !still && goodPrice(g, hist), usual = typical(g);
   const where = {in: `${g.total > 1 ? 'Cheapest in stock, at' : 'In stock at'} ${best.store}`, listed: `Check stock with ${best.store}`, preorder: `Pre-order at ${best.store}`,
     sold: g.total > 1 ? `Sold out at ${g.total === 2 ? 'both' : `all ${g.total}`} shops.` + (best.price < Infinity ? ` Lowest last price, at ${best.store}` : '')
@@ -66,7 +95,7 @@ export function productView(g, {hist = [], at = Date.now() / 1000, checked, noti
         notice,
         watch ? h('div', {class: 'two'}, shopLink(best, true), watch) : shopLink(best, true),
         (usual || good) && h('div', {class: 'usual col'}, usual && typicalPrice(usual, best), good && goodBar(good))),
-      compareShops(g, {checked, watching, bookmark, open, still}),
+      compareShops(g, {checked, watching, bookmark, report, open, still}),
       alert,
       historyPanel(g, g.days || hist, today(at * 1000), {open, still}),
       h('div', {class: 'panel det'}, h('h2', null, 'Details'), h('dl', null, fact('Set', g.set, g.set && '/set/' + slug(g.set)), fact('Type', g.type, PLURAL[g.type] && '/type/' + slug(PLURAL[g.type])), fact('Language', g.lang), fact('Sold by', plural(g.total, 'shop'))))),
@@ -76,12 +105,12 @@ export function productView(g, {hist = [], at = Date.now() / 1000, checked, noti
 
 // Every shop's listing. Sold out ones fold away when others can be bought, and one column shows the first five until someone asks for the rest.
 const FIRST = 5;
-function compareShops(g, {checked, watching, bookmark, open, still}) {
+function compareShops(g, {checked, watching, bookmark, report, open, still}) {
   const all = parts(g), sold = all.length > 1 && all.at(-1).s === 'sold' && all.pop();
   let n = 0;
   const row = (i, rest) => h('tr', {role: 'row', class: rest && 'rest'},
     h('th', {scope: 'row', role: 'rowheader'}, i.store, h('span', {class: 'own'}, i.title), i.late && lateNote()),
-    h('td', {role: 'cell', class: 'stk'}, status(i.status)),
+    h('td', {role: 'cell', class: 'stk'}, status(i.status), report && report(i)),
     h('td', {role: 'cell', class: 'r cost'}, h('strong', {class: 'pr'}, amount(i.price)), isCheapest(g, i) && h('div', {class: 'dn'}, 'Cheapest')),
     h('td', {role: 'cell', class: 'r go'}, h('div', {class: 'acts'}, bookmark && bookmark(i), shopLink(i))));
   // roles are spelled out because phones show each row as a block, which makes browsers drop the table meaning
@@ -101,7 +130,8 @@ function compareShops(g, {checked, watching, bookmark, open, still}) {
     sold && h('details', {class: 'sold', open: open.sold ? '' : null, ontoggle: e => { open.sold = e.target.open; }},
       h('summary', null, h('span', null, h('span', {class: 'shut'}, 'Show'), h('span', {class: 'opened'}, 'Hide'),
         ` ${sold.items.some(i => lines.some(l => l.store === i.store)) ? plural(sold.items.length, 'sold-out listing') : plural(shops(sold.items), 'sold-out shop')}`)),
-      h('p', {class: 'mut sm'}, 'These are the last prices we saw.'), table('Sold-out shops', '', h('tbody', {role: 'rowgroup'}, sold.items.map(i => row(i))))));
+      h('p', {class: 'mut sm'}, 'These are the last prices we saw.'), table('Sold-out shops', '', h('tbody', {role: 'rowgroup'}, sold.items.map(i => row(i))))),
+    report && h('p', {class: 'mut sm tell'}, flag(), 'Is one of these a different product? Tap its flag to tell us.'));
 }
 
 // how the cheapest compares with what most shops charge

@@ -17,9 +17,11 @@ The same booster box can be sold by dozens of shops, each with its own price, st
 - **Sorting.** Most shops, just restocked, cheapest or dearest.
 - **Homepage.** Popular and upcoming products take turns, with the newest sets and open pre-orders below. Popular means the most shops have it.
 - **Product pages.** The cheapest price, every shop, price history and details. Phones show the first five shops until you ask for the rest, and sold-out shops are folded away behind a count.
+- **Report a wrong match.** Tap the flag beside a shop's listing to tell us it's a different product, amount or language, or that its price or stock is wrong. It needs no account, and nothing is kept about who sent it.
 - **Typical price.** The middle price across the shops with a product in stock, beside the cheapest, so you can see how good the cheapest is. It shows when 5 or more shops have it in stock.
 - **Price history.** A chart of the cheapest and typical price each day, over 30 days, 90 days, 1 year or all of it, with gaps for days when nothing was in stock. Point, touch or use the arrow keys to read a day, or show it as a table. Tracking began on 28 December 2026, and about two years are kept.
 - **An address for every page.** Each product, set, product type and shop has its own, such as `/product/delta-reign-booster-box-english` or `/set/delta-reign`. They show prices without JavaScript, and older links still open the same page.
+- **Shops we check.** One page lists every shop, how much it has in stock and on pre-order, and why some have no prices right now. Each shop's own page also says when it was last checked.
 - **Accounts.** Optional, and only needed to keep a watchlist. You log in with a link we email you, or with a password if you set one. Searching and comparing never need one.
 - **Watching.** Watch a product at every shop, or tap the bookmark beside one shop to follow only that one. The watchlist shows each product once, with every way you watch it inside.
 - **Email alerts.** For price drops, target prices, restocks and pre-orders on what you watch, with a daily or weekly summary if you want one. A target price only counts stock, unless you tick "Count pre-orders too". If something matches several of your watches, it's one line in one email, with every reason.
@@ -45,7 +47,7 @@ flowchart LR
 1. GitHub Actions runs a check about every 15 minutes. Most shops are read about every 30 minutes, and very large ones about every 90. The checker follows each shop's `robots.txt`, reads it again once a day, and leaves out any shop that asks not to be read.
 2. `catalog.py` works out each listing's set, product type and language from its title. `corrections.json` puts right the ones it gets wrong.
 3. `check.py` adds the day to each product's record: the cheapest price and its shop, the typical price, and how many shops have stock.
-4. `split.mjs` gives each product an address that lasts and makes the small files the website reads: one for each product, and a light index for searching. If better matching changes a product, its old address leads to the new one.
+4. `split.mjs` gives each product an address that lasts and makes the small files the website reads: one for each product, a light index for searching, and the list of shops. If better matching changes a product, its old address leads to the new one.
 5. All of it is saved to the `data` branch.
 6. Cloudflare sends each page with its prices already in it. From then on the browser reads the small files itself.
 
@@ -77,12 +79,13 @@ Built with Python, plain HTML, CSS and JavaScript, GitHub Actions and Cloudflare
 | `docs/chart.js` | The price history chart and table |
 | `docs/ui.js` | Small parts the pages share, such as buttons and pictures |
 | `docs/account.js`, `docs/account-pages.js`, `docs/alert-pages.js`, `docs/forms.js` | Accounts, watchlists and alert settings |
+| `docs/wrong-match.js` | The flag beside each listing, and the window for reporting a wrong match |
 | `docs/count.js` | Sends each page view and shop click to be added to the day's totals |
 | `docs/guard.js`, `docs/legal.js` | The bot check on account forms, and the privacy policy and terms |
-| `alerts/` | Decides who to email, writes the emails and sends them |
+| `alerts/` | Decides who to email, writes the emails and sends them, and passes reports on to the owner |
 | `docs/config.js` | Settings for accounts. It stays empty here, and Cloudflare fills it in when it publishes the site |
 | `docs/vendor/supabase.js` | [Supabase's](https://github.com/supabase/supabase-js) login library, only loaded when someone uses an account |
-| `supabase/` | The database for accounts and visitor counts: its tables, access rules, tests and email wording |
+| `supabase/` | The database for accounts, visitor counts and reports of wrong matches: its tables, access rules, tests and email wording |
 | `preview.py` | Previews the site, with or without accounts |
 | `wrangler.jsonc`, `cloudflare/` | Publishes the live site to Cloudflare, and makes the pages it sends first |
 | `docs/robots.txt`, `docs/share.png` | Where search engines find the list of pages, and the picture shown with a shared link |
@@ -183,7 +186,7 @@ They count visits, not people: someone who comes back three times is three visit
 <details>
 <summary><b>Add a set</b></summary>
 
-Add new sets and their release dates to `catalog.py`.
+Add new sets and their release dates to `catalog.py`. Take the date from Pokémon's own announcement.
 
 </details>
 
@@ -199,6 +202,8 @@ Edit `corrections.json`, then run `python3 test_check.py`, which finds most slip
 | `split` | Two products that ended up as one: `{"product": "English|Tin|151 tin", "words": "mew", "name": "Pokémon 151 Mew Tin"}`. Listings with those words in the title become a product of their own |
 
 To see how a product is written, open `https://raw.githubusercontent.com/v0ssss/pokeprice/data/product/NAME.json`, where `NAME` is the end of its page's address, and copy its `key`. Corrections apply to every shop at the next check.
+
+**Reports from visitors** come in one email a day at most, from 7 am Sydney time, to the address in the secret `ALERTS_CONTACT`. It needs alert emails to be on. For each listing it has the shop's page, what the shop calls it, how it's matched now and what people said. Anyone can send a report, so open the shop's page and check before you correct anything.
 
 </details>
 

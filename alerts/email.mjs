@@ -68,7 +68,7 @@ const row = cells => `<tr>${cells.map(([html, style = '']) => `<td valign="middl
 const table = rows => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 20px">${rows.join('')}</table>`;
 const RIGHT = 'text-align:right;font-weight:bold;white-space:nowrap;padding-left:12px;';
 
-function page(heading, body, {site, contact, runBy, unsubscribe}) {
+function page(heading, body, {site, contact, runBy, unsubscribe, why}) {
   return `<!doctype html>
 <html lang="en-AU"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="color-scheme" content="light"><title>${esc(heading)}</title></head>
 <body style="margin:0;padding:0;background:#eef0fb">
@@ -79,7 +79,7 @@ ${p(link(site, 'PokePrice', 'font-size:20px;font-weight:bold;text-decoration:non
 ${body}
 </td></tr></table>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;font:13px/1.6 Figtree,Arial,sans-serif;color:${MUT}"><tr><td align="center" style="padding:20px 12px 0">
-You get this because you watch products on PokePrice. ${link(site + 'alerts', 'Change alerts')} or ${link(unsubscribe, 'unsubscribe')}. Prices don’t include postage.${contact ? `<br>Sent by PokePrice${runBy ? `, run by ${esc(runBy)}` : ''}. Questions? ${link('mailto:' + contact, esc(contact))}` : ''}
+${why ? esc(why) : `You get this because you watch products on PokePrice. ${link(site + 'alerts', 'Change alerts')} or ${link(unsubscribe, 'unsubscribe')}. Prices don’t include postage.`}${contact ? `<br>Sent by PokePrice${runBy ? `, run by ${esc(runBy)}` : ''}. Questions? ${link('mailto:' + contact, esc(contact))}` : ''}
 </td></tr></table>
 </td></tr></table>
 </body></html>`;
@@ -135,4 +135,23 @@ export function render({kind, detail}, {site, contact, runBy, token}) {
   return {subject: plain(e.subject).slice(0, 200), html: page(e.heading, e.body, {site, contact, runBy, unsubscribe}),
     text: [e.heading, ...e.text, `Change alerts: ${site}alerts`, `Unsubscribe: ${unsubscribe}`, 'Prices don’t include postage.', ...(contact ? [`Sent by PokePrice${runBy ? `, run by ${runBy}` : ''}. Questions? ${contact}`] : [])].map(plain).join('\n\n'),
     headers: {'List-Unsubscribe': `<${site}unsubscribe?token=${token}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click'}};
+}
+
+// ---------- for the owner: the listings visitors say are wrong ----------
+const SAID = {product: 'A different product', language: 'Another language', amount: 'A different amount', price: 'Wrong price or stock', other: 'Something else'}, HOW = 'https://github.com/v0ssss/pokeprice#looking-after-it';
+// Anyone can send a report, so web and email addresses in one are left out. The database keeps the whole note.
+const quote = note => note ? `: “${plain(note).replace(/\S*\.\p{L}{2,}\S*/gu, '[link]')}”` : '';
+export function reported(listings, gone, {site, contact, runBy}) {
+  const heading = `${plural(listings.length, 'listing')} reported as wrong`, left = Math.max(0, listings.length - 50);
+  const shown = listings.slice(0, 50).map(i => {
+    const times = {};
+    for (const {why, note} of i.says) { const line = SAID[why] + quote(note); times[line] = (times[line] || 0) + 1; }
+    return {...i, name: i.name + (i.lang && i.lang !== 'English' && !i.name.includes(i.lang) ? ` (${i.lang})` : ''), at: site + (i.slug ? `product/${i.slug}` : `product?${new URLSearchParams({id: i.key})}`),
+      now: `${i.price < Infinity ? money(i.price) : 'No price'}, ${STATUS[i.status].toLowerCase()}`, says: Object.entries(times).map(([line, n]) => line + (n > 1 ? ` (${n} times)` : ''))};
+  });
+  const rows = shown.map(i => row([[`${link(i.at, esc(i.name), `color:${INK};font-weight:bold`)}<div style="font-size:14px;color:${MUT}">${esc(i.store)} calls it ${link(i.url, `“${esc(i.title)}”`)}. ${esc(i.now)}</div>${i.says.map(s => `<div>${esc(s)}</div>`).join('')}`]]));
+  const more = [left && `And ${left} more, in the reports table in Supabase.`, gone && `${plural(gone, 'other report')} ${gone === 1 ? 'was' : 'were'} about listings that have moved or gone since then.`].filter(Boolean);
+  return {subject: heading, html: page(heading, table(rows) + more.map(m => p(m)).join('') + button(HOW, 'How to put one right'),
+    {site, contact, runBy, why: 'You get this because you run PokePrice. It comes once a day at most, when someone has reported a listing. Reports are deleted after 90 days.'}),
+    text: [heading, ...shown.map(i => [`${i.name}: ${i.at}`, `${i.store} calls it “${i.title}”. ${i.now}. ${i.url}`, ...i.says].map(plain).join('\n')), ...more, `How to put one right: ${HOW}`].join('\n\n')};
 }

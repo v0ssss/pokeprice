@@ -1,5 +1,6 @@
 """Tests for how the price checker treats shops. Nothing here touches the internet: python3 test_check.py"""
 import gzip, json, os, pathlib, tempfile, threading, time, unittest
+from datetime import datetime, timezone
 from urllib.parse import urlsplit
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest import mock
@@ -157,6 +158,17 @@ class Prices(unittest.TestCase):
         self.assertEqual(self.left(*normal, (5, "in"), (2000, "preorder"))[3:], [5, 2000])  # only sold-out prices are hidden
         self.assertEqual(self.left((60, "sold"), (70, "sold"), (80, "sold"), (440, "in"), (420, "sold"))[4], 420)  # another shop is asking that now
         self.assertEqual(self.left((10, "sold"), (12, "sold"), (900, "sold")), [10, 12, 900])  # too few to say what's normal
+
+
+class NotOutYet(unittest.TestCase):
+    """What a shop can sell before its set is out is a pre-order, whatever the shop calls it."""
+
+    def test_flowing_fists_comes_out_on_6_february(self):  # https://www.pokemon.com/us/news/the-pokemon-tcg-mega-evolution-flowing-fists-expansion-arrives-february-6-2027
+        box = lambda can: check.listing({"name": "Toy Shop"}, "https://toys.au/p/1", "Flowing Fists Booster Box", 200.0, can, "", "")["status"]
+        for last_minute, want in ((True, "preorder"), (False, "in")):  # midnight in Brisbane is 2 pm the day before in UTC
+            now = datetime(2027, 2, 5, 13 if last_minute else 14, 59 if last_minute else 0, tzinfo=timezone.utc).timestamp()
+            with mock.patch.object(check.time, "time", return_value=now):
+                self.assertEqual((box(True), box(False), check.coming("Flowing Fists"), check.coming("Pitch Black"), check.coming(None)), (want, "sold", last_minute, False, False))
 
 
 class ShopList(unittest.TestCase):

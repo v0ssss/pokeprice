@@ -1,5 +1,5 @@
-// Answers every address on the site that isn't a file: the pages (see pages.mjs), the sitemap, the visitor counts, and the Unsubscribe button
-// email apps show.
+// Answers every address on the site that isn't a file: the pages (see pages.mjs), the sitemap, the visitor counts, reports of wrong matches, and
+// the Unsubscribe button email apps show.
 import {API, KEY} from '../.site/config.js'; // made by build.mjs just before this
 import {answer, unavailable} from './pages.mjs';
 import {HEADERS, PAGE} from './headers.mjs';
@@ -26,14 +26,27 @@ async function read(name, {env, origin, later}) {
   throw new Error('The prices can’t be read');
 }
 
+// Calls one of the functions in the database that anyone may call: see supabase/migrations.
+const call = (name, what) => fetch(`${API}/rest/v1/rpc/${name}`, {method: 'POST', headers: {apikey: KEY, 'Content-Type': 'application/json'}, body: JSON.stringify(what), signal: AbortSignal.timeout(10e3)});
+// What one of our own pages sent, or null if it came from anywhere else, is too long or can't be read. It stops reading at `most`, because the
+// length someone says it has can be missing or wrong.
+async function sentHere(request, url, most) {
+  if (request.headers.get('Origin') !== url.origin || !request.body) return null;
+  const reader = request.body.getReader(), words = new TextDecoder();
+  let text = '';
+  try {
+    for (let part; !(part = await reader.read()).done;) if ((text += words.decode(part.value, {stream: true})).length > most) return null;
+    return JSON.parse(text);
+  } catch { return null; }
+}
+
 // The press of an email app's own Unsubscribe button comes here without opening a page. Opened in a browser, the address is the site's
 // unsubscribe page, with the code after the # so it isn't sent again.
 async function unsubscribe(request, url) {
   const token = url.searchParams.get('token') || '';
   if (request.method !== 'POST') return send(302, null, {Location: `${url.origin}/unsubscribe#${new URLSearchParams({token})}`});
   if (!CODE.test(token)) return send(400);
-  const r = await fetch(`${API}/rest/v1/rpc/unsubscribe`, {method: 'POST', headers: {apikey: KEY, 'Content-Type': 'application/json'}, body: JSON.stringify({p_token: token})});
-  return send(r.ok ? 200 : 502);
+  return send((await call('unsubscribe', {p_token: token})).ok ? 200 : 502);
 }
 
 // docs/count.js sends one of these for each page opened and each link to a shop followed. This passes on the page or the shop, and whether it's a
@@ -41,16 +54,24 @@ async function unsubscribe(request, url) {
 const PAGES = /^\/([a-z-]{1,20}|(product|set|type|shop)\/[a-z0-9-]{1,120})?$/, SHOP = /^(?=.{4,100}$)[a-z0-9-]{1,63}(\.[a-z0-9-]{1,63}){1,4}$/;
 const ROBOT = /(?<!cu)bot|crawl|spider|slurp|preview|headless|lighthouse/i; // Cubot makes phones
 async function count(request, url, later) {
-  if (request.headers.get('Origin') !== url.origin || !(Number(request.headers.get('Content-Length')) <= 300)) return send(400);
-  let what;
-  try { what = await request.json(); } catch { return send(400); }
-  const {page, shop, visit} = what || {}, isPage = typeof page === 'string' && PAGES.test(page), isShop = typeof shop === 'string' && SHOP.test(shop);
+  const {page, shop, visit} = await sentHere(request, url, 300) || {}, isPage = typeof page === 'string' && PAGES.test(page), isShop = typeof shop === 'string' && SHOP.test(shop);
   if (isPage === isShop) return send(400);
   if (API && !ROBOT.test(request.headers.get('User-Agent') || 'bot')) {
-    later(fetch(`${API}/rest/v1/rpc/count_visit`, {method: 'POST', headers: {apikey: KEY, 'Content-Type': 'application/json'}, body: JSON.stringify(isPage ? {p_page: page, p_visit: visit === true} : {p_shop: shop})})
+    later(call('count_visit', isPage ? {p_page: page, p_visit: visit === true} : {p_shop: shop})
       .then(r => { if (!r.ok) console.error('A count wasn’t saved:', r.status); }, () => console.error('A count wasn’t saved')));
   }
   return send(204);
+}
+
+// docs/wrong-match.js sends one of these when someone reports a listing. This passes on what they said and nothing about them. The database
+// decides if it makes sense, and stops at 200 a day.
+async function wrongMatch(request, url) {
+  const {product, url: listing, why, note} = await sentHere(request, url, 4000) || {};
+  if (!API || [product, listing, why, note].some(s => typeof s !== 'string')) return send(400);
+  const r = await call('report_match', {p_product: product, p_url: listing, p_why: why, p_note: note}).catch(() => null);
+  if (r?.ok || [400, 429].includes(r?.status)) return send(r.ok ? 204 : r.status);
+  console.error('A report wasn’t saved:', r?.status);
+  return send(502);
 }
 
 export default {
@@ -58,6 +79,7 @@ export default {
     const url = new URL(request.url), path = url.pathname;
     if (path === '/unsubscribe' && API && (request.method === 'POST' || url.searchParams.has('token'))) return unsubscribe(request, url);
     if (path === '/count' && request.method === 'POST') return count(request, url, job => ctx.waitUntil(job));
+    if (path === '/wrong-match' && request.method === 'POST') return wrongMatch(request, url);
     if (!['GET', 'HEAD'].includes(request.method)) return send(405);
     if (url.hostname === 'www.pokeprice.org') return send(301, null, {Location: SITE + path + url.search});
     if (path !== '/' && path.endsWith('/')) return send(301, null, {Location: url.origin + path.replace(/\/+$/, '') + url.search});

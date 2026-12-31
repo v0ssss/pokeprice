@@ -117,13 +117,18 @@ def addresses(store):
 
 # ---------- reading shops ----------
 
+def coming(set_):
+    """Is this set still to come out? Goes by the date in Brisbane, because GitHub's computers run on UTC, 10 hours behind."""
+    return RELEASES.get(set_, date.min).isoformat() > local_day(time.time())
+
+
 def status_of(available, title, tags, set_):
     if not available:
         return "sold"
     if re.search(r"pre-?order", title, re.I):
         return "preorder"
     if set_ in RELEASES:
-        return "preorder" if RELEASES[set_] > date.today() else "in"
+        return "preorder" if coming(set_) else "in"
     # shops often leave old "preorder" tags on, so ignore them for sets that are already out
     return "preorder" if not set_ and re.search(r"pre-?order", tags, re.I) else "in"
 
@@ -342,7 +347,7 @@ def fetch_category(store):
             if not price or not c:
                 continue
             fresh += 1
-            status = "sold" if re.search(r"out of stock|sold out", words, re.I) else "preorder" if re.search(r"pre-?order", words, re.I) or RELEASES.get(c["set"], date.min) > date.today() else "listed"
+            status = "sold" if re.search(r"out of stock|sold out", words, re.I) else "preorder" if re.search(r"pre-?order", words, re.I) or coming(c["set"]) else "listed"
             items[address] = {"url": address, "store": store["name"], "title": title, "image": "", "status": status,
                               "price": float(price[1].replace(",", "") + "." + (price[2] or "00")), **c}
         if not fresh:

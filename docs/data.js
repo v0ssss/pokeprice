@@ -102,6 +102,20 @@ export function firstLook(groups, f, sets) {
   return found.length ? {f, found, pre} : {f: {...f, stock: []}, found: search(groups, {...f, stock: []}, sets), pre: 0};
 }
 
+// What someone can say is wrong with a listing. The database has the same five words: change both together.
+export const WRONG = {product: 'It’s a different product', language: 'It’s in another language', amount: 'It’s a different amount, such as a case or a single pack', price: 'The price or stock is wrong', other: 'Something else'};
+
+// ---------- the shops ----------
+// Every shop we check, A to Z, with how many of its products are in stock, to check with the shop, or on pre-order. `all` counts sold out ones
+// too, and 0 means it has nothing here. Accessories don't count, the same as on the shop's own page.
+export function shopList(stores, groups) {
+  const count = {};
+  for (const g of groups.values()) if (g.kind === 'sealed') for (const at of new Set(g.items.flatMap(i => [`all ${i.store}`, `${i.status} ${i.store}`]))) count[at] = (count[at] || 0) + 1;
+  const n = (what, name) => count[`${what} ${name}`] || 0;
+  return Object.entries(stores).map(([name, s]) => ({name, id: s.id, site: s.site, ok: s.ok, error: s.error, read: s.last_ok, in: n('in', name), listed: n('listed', name), pre: n('preorder', name), all: n('all', name)}))
+    .sort((a, b) => a.name.localeCompare(b.name, 'en-AU'));
+}
+
 // ---------- filters ----------
 export const DEFAULT_STOCK = ['in', 'listed'];
 export const noFilters = () => ({stock: [], lang: [], type: '', set: '', store: '', max: ''});

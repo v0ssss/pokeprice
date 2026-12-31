@@ -6,7 +6,7 @@ import {existsSync, readFileSync, statSync, writeFileSync} from 'node:fs';
 import {extname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {gunzipSync, gzipSync} from 'node:zlib';
-import {split} from '../split.mjs';
+import {split, websites} from '../split.mjs';
 import {HEADERS, PAGE} from './headers.mjs';
 
 await import('./build.mjs'); // makes .site/
@@ -25,7 +25,7 @@ async function get(name) {
 const [prices, history, days, names] = await Promise.all([get(folder ? 'data.json' : 'data.json.gz'), get('history.json'), get('days.json.gz'), get('names.json')]);
 if (!prices) { console.error('Today’s prices didn’t load. Check your connection, then try again.'); process.exit(1); }
 const data = folder ? prices : gunzipSync(prices), text = b => JSON.parse(b || '{}');
-const files = split({data: text(data), past: text(history), days: text(days && gunzipSync(days)), old: text(names)}).set('history.json', history || '{}').set('data.json.gz', gzipSync(data));
+const files = split({data: text(data), past: text(history), days: text(days && gunzipSync(days)), old: text(names), sites: websites()}).set('history.json', history || '{}').set('data.json.gz', gzipSync(data));
 
 const file = path => { const at = SITE + (path === '/' ? 'index.html' : path.slice(1)); return !path.includes('..') && existsSync(at) && statSync(at).isFile() ? readFileSync(at) : null; };
 const site = async request => { // what Cloudflare does for a file
