@@ -32,7 +32,9 @@ export const flag = () => icon({d: 'M6 21V4h12l-3 4.5 3 4.5H6'});
 export const send = () => icon({d: 'M12 15V4M8 8l4-4 4 4'}, {d: 'M6 12v8h12v-8'});
 export const lens = () => icon({r: 7, cx: 11, cy: 11}, {d: 'm20 20-4-4'});
 
-export const money = n => '$' + n.toLocaleString('en-AU', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+// Made once and kept, because toLocaleString() makes a new one for every price.
+const CENTS = new Intl.NumberFormat('en-AU', {minimumFractionDigits: 2, maximumFractionDigits: 2}), WHOLE = new Intl.NumberFormat('en-AU');
+export const money = n => '$' + CENTS.format(n);
 // a sold-out listing whose last price can't be right has none: see group() in data.js
 export const amount = n => n < Infinity ? money(n) : h('span', {class: 'mut noprice'}, 'No price');
 // A price the way the site draws it: a small $, the dollars, and raised cents that are left out when they're .00. Screen readers get it in full.
@@ -45,8 +47,10 @@ export function price(n) {
   const {dollars, cents, full} = splitPrice(n);
   return h('span', {class: 'price'}, h('span', {class: 'hide'}, full), h('span', {'aria-hidden': 'true'}, h('i', null, '$'), dollars, cents ? h('sup', null, cents) : null));
 }
-export const plural = (n, w) => `${n.toLocaleString('en-AU')} ${w}${n === 1 ? '' : 's'}`;
-export const day = (d, year) => new Date(d * 864e5).toLocaleDateString('en-AU', {day: 'numeric', month: 'long', timeZone: 'UTC', ...(year ? {year: 'numeric'} : {})});
+export const plural = (n, w) => `${WHOLE.format(n)} ${w}${n === 1 ? '' : 's'}`;
+// Written out here, because toLocaleDateString() is slow and the release calendar has a lot of days.
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+export const day = (d, year) => { const on = new Date(d * 864e5); return `${on.getUTCDate()} ${MONTHS[on.getUTCMonth()]}${year ? ' ' + on.getUTCFullYear() : ''}`; };
 export function ago(seconds) {
   const m = Math.max(0, Math.round((Date.now() / 1000 - seconds) / 60));
   return m < 1 ? 'just now' : m < 60 ? plural(m, 'minute') + ' ago' : m < 1440 ? plural(Math.floor(m / 60), 'hour') + ' ago' : plural(Math.floor(m / 1440), 'day') + ' ago';

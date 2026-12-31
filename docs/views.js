@@ -107,7 +107,7 @@ export function releasesView(list, {checked, button}) {
 }
 const isEarly = d => d.early.length > 0 && !d.out.length;
 // One month. The days with nothing on them aren't read out.
-const monthView = ({first, skip, days}) => h('section', null, h('h2', null, new Date(first * 864e5).toLocaleDateString('en-AU', {month: 'long', year: 'numeric', timeZone: 'UTC'})),
+const monthView = ({first, skip, days}) => h('section', null, h('h2', null, day(first, true).slice(2)),
   h('div', {class: 'month-grid'}, WEEK.map((_, n) => h('b', {'aria-hidden': 'true'}, WEEK[(n + 1) % 7].slice(0, 3))), Array.from({length: skip}, () => h('i')), days.map(dayView)));
 // A day something comes out has a photo of it, and leads to its own page. With two on one day there's a photo of each, and their links are in the list.
 function dayView(d) {
