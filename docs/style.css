@@ -83,7 +83,7 @@ select.in,.pick{appearance:none;-webkit-appearance:none;padding-right:40px;backg
 textarea.in{display:block;padding:12px 14px;resize:vertical}
 .in::placeholder{color:#5a608f;opacity:1}
 /* white fields would disappear on a white panel */
-.light :is(.panel,dialog) .in{background-color:#eef0ff}
+.light :is(.panel,dialog,.bay) .in{background-color:#eef0ff}
 .fld{display:flex;flex-direction:column;gap:6px;font-weight:700;font-size:14px}
 .fld .in{font-size:16px}
 .ck{display:flex;align-items:center;gap:10px;min-height:44px;font-size:15px;cursor:pointer}
@@ -164,9 +164,10 @@ summary::-webkit-details-marker{display:none}
 .bay-light:has(.whole)::after{z-index:1;inset:0;height:auto;background:none;box-shadow:inset 9px 0 11px -9px #0b0d2c,inset -9px 0 11px -9px #0b0d2c,inset 0 5px 0 var(--strip)}
 .shelf-edge{height:15px;background:linear-gradient(#fff,var(--lilac) 38%,#6974ca)}
 .bay-info{flex:1;display:flex;flex-direction:column;gap:3px;padding:0 14px 18px;color:var(--text-muted);font-size:14px;line-height:1.38}
-.bay-info>a{color:var(--text);text-decoration:none}
+.bay-info>a{text-decoration:none}
 .bay-info>a::after{content:"";position:absolute;inset:0} /* the whole bay can be pressed */
-.bay-info :is(h2,h3){display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:5;overflow:hidden;font:750 17px/1.22 Archivo,system-ui,sans-serif;letter-spacing:0;text-wrap:wrap}
+.bay-info:not(:has(.price-tag))>:first-child{margin-top:14px}
+.bay-info :is(h2,h3){color:var(--text);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:5;overflow:hidden;font:750 17px/1.22 Archivo,system-ui,sans-serif;letter-spacing:0;text-wrap:wrap}
 .bay-info>a:hover :is(h2,h3){text-decoration:underline}
 .bay-info>a span{display:block;margin-top:3px;color:var(--text-muted)}
 .bay-info .st{color:var(--text)}
@@ -732,17 +733,51 @@ dialog::backdrop{background:#0b0c19cc}
 .wl tbody tr:last-child>*{border-bottom:0}
 .wl thead th:first-child{width:28%}
 .wl .r{text-align:right}
-/* one card for each watched product, with a line inside for every way it's watched */
-.wc{padding:18px 20px}
-.wc .who{display:flex;align-items:center;gap:12px;flex:1 1 240px;min-width:0}
-.wc .who>div:last-child,.wc .state{min-width:0;overflow-wrap:anywhere}
-.wc.one{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto;gap:12px 20px;align-items:center}
-.wc .wl{margin-top:12px}
-.wc .wl tbody th{font-weight:650;overflow-wrap:anywhere}
-.wc thead th:nth-child(2){width:36%}
-.wc .wl :is(th,td):first-child{padding-left:0}.wc .wl :is(th,td):last-child{padding-right:0}
-.wc .dn,.wl .dn{white-space:normal}
-.week{display:block}
+.wl .dn{white-space:normal}
+/* their own shelf. Under each product is the price it's waiting for, over the link that fills the bay */
+.your-shelf .section-head{margin-bottom:12px}
+.your-shelf .section-head>p{max-width:none}
+.tools{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 28px;margin:16px 0}
+.tools>div{display:flex;flex-wrap:wrap;gap:4px}
+.tools>div+div{flex-wrap:nowrap;gap:12px}
+.tools .b{flex:none;min-height:50px}
+.sort{display:flex;align-items:center;gap:10px;color:var(--text-muted);font-size:14px}
+.sort span{flex:none}
+.sort .in{font-size:16px;color:var(--ink)}
+/* the space left over goes above the price fields, so the ones beside each other line up. Past 120 px, beside a much taller bay, it goes below them */
+.your-shelf .bay-info::after{content:"";order:1;flex:1 1 0;max-height:120px}
+.your-shelf .bay-info>:is(.price-ask,.also,.b){order:2}
+.your-shelf .per-pack,.b+.b{margin-top:0}
+.price-ask,.also{position:relative;z-index:1;color:var(--text)}
+.price-ask{display:grid;grid-template-columns:minmax(0,1fr) auto;align-content:start;min-height:158px;padding-top:8px} /* the same for a price, a green bar or neither */
+.price-ask>:is(label,.fld,.goes,button.in){grid-column:1/-1}
+.price-ask>:is(label,.fld){margin-bottom:4px;font-size:14px;font-weight:700}
+.price-ask .in{min-height:46px;padding:0 0 0 12px;font-size:16px}
+.price-ask :focus-visible{position:relative;z-index:1}
+.price-ask .b{width:auto;min-height:46px;margin:0;padding:0 11px;background:var(--field);color:var(--ink);box-shadow:var(--underline);text-decoration:underline;text-underline-offset:3px;font-size:14px}
+.light .price-ask .b{background:#eef0ff}
+.price-ask button.in{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;font-size:15px;line-height:1.25;text-align:left;cursor:pointer}
+:is(.price-ask button.in,.also) b{text-decoration:underline;text-underline-offset:3px;font-size:14px;font-weight:750}
+.target-bar{height:10px;margin-top:12px;background:var(--track)}
+.target-bar svg{display:block;width:100%;height:100%}
+.target-bar rect{fill:var(--accent)}
+.is-hit .target-bar rect{fill:var(--green)}
+.goes>p{margin-top:8px}
+.to-go{display:flex;align-items:baseline;flex-wrap:wrap;gap:0 8px;min-height:38px;font-weight:650}
+.goes>.to-go{margin-top:14px}
+.to-go .price{font-size:44px}
+.is-hit .to-go{color:var(--text-success);font-weight:800;font-size:17px}
+.also{margin-top:6px}
+.also>p{padding-bottom:4px;font-weight:700}
+.also li{border-top:2px solid var(--rule)}
+.also li:has(.b){padding:8px 0}
+.also li>button:not(.b){display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0 8px;width:100%;min-height:44px;padding:8px 0;border:0;background:none;text-align:left;cursor:pointer}
+.also :is(strong,button>*){grid-column:1;overflow-wrap:anywhere}
+.also button>b{grid-area:1/2}
+.also button:hover b{text-decoration-thickness:2px}
+.also button>span:last-of-type{color:var(--text-muted)}
+.also li>:is(strong,span){display:block}
+.also .b{margin-top:8px}
 .nm .ttl{text-decoration:underline;text-decoration-color:var(--accent);text-underline-offset:3px}
 .nm:has(>.ttl){min-height:0;padding:3px 0}
 .lab{display:none}
@@ -824,13 +859,6 @@ dialog::backdrop{background:#0b0c19cc}
   .wl tbody th,.wl tbody td,.wl tbody .r{display:block;padding:0;border:0;text-align:left}
   .wl tbody th,.wl td[colspan]{grid-column:1/-1}
   .wl .lab{display:block}
-  .wl .x{position:absolute;right:0;top:12px}
-  .wc{padding:16px}
-  .wc .wl tr,.wc .wl tr:first-child{gap:2px 12px;padding:12px 0;border:0;border-top:2px solid var(--rule)}
-  .wc .wl tbody th{padding:10px 104px 10px 0} /* beside the button */
-  .wc .wl tr:last-child{padding-bottom:0}
-  .wc.one{grid-template-columns:minmax(0,1fr) auto}
-  .wc.one .who{grid-column:1/-1}
   .set{grid-template-columns:minmax(0,1fr)}
   .sn{flex-direction:row;overflow-x:auto;margin:0 -16px;padding:0 16px;scrollbar-width:none}
   .panel{padding:18px 16px}

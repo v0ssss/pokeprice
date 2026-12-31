@@ -253,7 +253,14 @@ export const today = (at = Date.now()) => Math.floor((at + 36e6) / 864e5);
 export const inStock = g => g.items.find(i => i.status === 'in');
 export const preorder = g => g.items.find(i => i.status === 'preorder');
 // The listing that meets a watch's target price, if there is one. Pre-orders only count when the watch says so. `fits` can rule listings out.
-export const meets = (g, w, fits = () => true) => w.target ? g.items.find(i => (i.status === 'in' || w.count_preorders && i.status === 'preorder') && i.price <= Number(w.target) && fits(i)) : undefined;
+const counts = (i, w) => i.status === 'in' || w.count_preorders && i.status === 'preorder';
+export const meets = (g, w, fits = () => true) => w.target ? g.items.find(i => counts(i, w) && i.price <= Number(w.target) && fits(i)) : undefined;
+// How far a product still is from a watch's target price: the cheapest listing that counts, how much is left to go, and how much of the way it is, from
+// 0 to 1. Null when no listing that counts has a price.
+export function towards(g, w) {
+  const best = w.target ? g.items.filter(i => counts(i, w) && i.price < Infinity).sort((a, b) => a.price - b.price)[0] : null;
+  return best ? {best, left: Math.max(0, Math.round((best.price - w.target) * 100) / 100), share: Math.min(1, w.target / best.price)} : null;
+}
 // the product as only these shops have it. They're ids, such as heaps-good-cards, and it can end up with no listings
 export const atShops = (g, ids) => ({...g, items: g.items.filter(i => ids.includes(i.shop))});
 // the middle one of some prices, cheapest first, or halfway between the middle two

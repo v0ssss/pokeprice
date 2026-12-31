@@ -3,7 +3,7 @@ import test, {mock} from 'node:test';
 import {deepEqual, equal, match, doesNotMatch, ok} from 'node:assert/strict';
 import {crc32, gunzipSync, inflateSync} from 'node:zlib';
 import {addresses, split, websites} from '../split.mjs';
-import {group, fromIndex, fromFile, search, results, firstLook, newFilters, browseLink, pageFilters, readFilters, slug, PLURAL, TYPES, GROUPS, ACCESSORIES, groupOf, faces, alike, coverDeal, picks, packBuys, newestSets, setFacts, showcase, stockStep, sortShops, findShops, justIn, drops, sorts, writeFilters, typeOf, typical, limitRange, shopsWithin, priceLimits, listingNotes, today, stretches, shopList, releaseList, releaseOf, releaseMonths, dayOf, WRONG} from '../docs/data.js';
+import {group, fromIndex, fromFile, towards, search, results, firstLook, newFilters, browseLink, pageFilters, readFilters, slug, PLURAL, TYPES, GROUPS, ACCESSORIES, groupOf, faces, alike, coverDeal, picks, packBuys, newestSets, setFacts, showcase, stockStep, sortShops, findShops, justIn, drops, sorts, writeFilters, typeOf, typical, limitRange, shopsWithin, priceLimits, listingNotes, today, stretches, shopList, releaseList, releaseOf, releaseMonths, dayOf, WRONG} from '../docs/data.js';
 
 import {COUNTS, packsInside, perPack, bestBuy} from '../docs/packs.js';
 
@@ -172,7 +172,7 @@ test('every type and set has an address that leads back to it', () => {
 Object.assign(process.env, {SUPABASE_URL: 'https://abcdefgh.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test'}); // made up. Nothing here goes further than a stand-in for fetch()
 await import('./build.mjs');
 const {default: worker} = await import('./worker.mjs');
-const {readFileSync} = await import('node:fs'), {pictureWords, pictureLink, productView, bay, tile, shelf, darkShelf, releasesView, shopsView, shopWall, setView, whyNot} = await import('../docs/views.js'), {h, splitPrice, price, photo, day} = await import('../docs/ui.js'), {homePage, budgetRows, buyRow} = await import('../docs/home.js'), {drawing, pattern, setColour} = await import('../docs/art.js'), {html} = await import('./html.mjs'), {draw} = await import('./picture.mjs'), {FONTS, PAIRS, OWN, COLOURS} = structuredClone(await import('./letters.mjs').then(m => ({...m})));
+const {readFileSync} = await import('node:fs'), {pictureWords, pictureLink, productView, bay, tile, shelf, darkShelf, emptyShelf, releasesView, shopsView, shopWall, setView, whyNot} = await import('../docs/views.js'), {h, splitPrice, price, photo, day} = await import('../docs/ui.js'), {homePage, budgetRows, buyRow} = await import('../docs/home.js'), {drawing, pattern, setColour} = await import('../docs/art.js'), {html} = await import('./html.mjs'), {draw} = await import('./picture.mjs'), {FONTS, PAIRS, OWN, COLOURS} = structuredClone(await import('./letters.mjs').then(m => ({...m})));
 const shell = readFileSync(new URL('../.site/index.html', import.meta.url), 'utf8'), real = globalThis.fetch;
 const NASTY = '<img src=x onerror=alert(1)></script><script>alert(2)</script>"\'&';
 const five = ['A', 'B', 'C', 'D', 'E'].map((s, n) => listing({store: 'Shop ' + s, price: 300 + n, title: s === 'B' ? NASTY : undefined, ...(s === 'E' ? {status: 'sold', price: null} : {})}));
@@ -527,7 +527,15 @@ test('the last row of a shelf is always full, however many fit across', () => {
     for (let n = 1; n <= 13; n++) { const page = html(shelf(Array.from({length: n}, () => h('article', {class: 'bay'})))), extra = unlit(page, across); deepEqual([(n + extra) % across, extra < across], [0, true], `${n} products, ${across} across`); equal(page.match(/<article/g).length, n); }
     equal(unlit(html(darkShelf()), across), 2 * across, 'two rows while the prices load');
   }
-  for (const bay of html([darkShelf(), shelf([h('article')])]).match(/<div class="bay is-unlit[^>]*>/g)) match(bay, /aria-hidden="true"/);
+  for (const bay of html([darkShelf(), shelf([h('article')]), emptyShelf(1)]).match(/<div class="bay is-unlit[^>]*>/g)) match(bay, /aria-hidden="true"/);
+});
+test('a shelf can hold something nobody has a price for, or nobody lists', () => {
+  const [g] = group(world(sold('Booster Box', 'Delta Reign', [299]))).values(), say = (...a) => html([bay(...a)]);
+  const none = say(g, undefined, {from: 'Not listed now at Shop 2'});
+  match(none, /<a href="\/product\?id=[^"]*"><h3>Delta Reign Booster Box<\/h3><\/a><span>Not listed now at Shop 2<\/span><\/div>/); doesNotMatch(none, /price-tag|class="st/);
+  const gone = say({name: 'An <b>old</b> box', type: 'Tin', lang: 'Japanese'}, undefined, {from: 'No shop we check lists it now'});
+  match(gone, /class="bay type-collection"/); match(html(darkShelf('Loading your watchlist…')), /role="status">Loading your watchlist…</); match(html(darkShelf()), />Loading prices…</);
+  match(gone, /<div><h3>An &#60;b&#62;old&#60;\/b&#62; box<\/h3><span>Japanese<\/span><\/div><span>No shop/); doesNotMatch(gone, /<a |price-tag/);
 });
 test('a page keeps the place of its filters, without anything that needs a script', async () => {
   for (const [path, ...chosen] of [['/browse'], ['/type/booster-boxes', 'Booster Box'], ['/shop/shop-a', 'Shop A']]) {
@@ -1005,7 +1013,7 @@ test('a product’s page leads to its picture, and the address changes when the 
   deepEqual(says(look(r.bytes).dots), ['Delta Reign Booster Box', '$300.00', 'Cheapest in stock, at Shop A', '', 'Postage not included']);
   const g = fromFile(json(files, 'product/delta-reign-booster-box-english.json')), same = pictureWords(g, g.checked);
   equal(pictureLink(g, same), link); // the Share button in the browser works it out the same way
-  for (const more of [{price: '$299.00'}, {where: 'Cheapest in stock, at Shop B'}, {date: '1 January 2027'}]) ok(pictureLink(g, {...same, ...more}) !== link, JSON.stringify(more));
+  for (const more of [{price: '$299.00'}, {where: 'Cheapest in stock, at Shop B'}, {date: '1 January 2020'}]) ok(pictureLink(g, {...same, ...more}) !== link, JSON.stringify(more));
   for (const other of ['/', '/browse', '/set/delta-reign', '/shop/shop-a', '/shops', '/releases', '/privacy', '/product/nothing']) { const p = other === '/' ? {head: shell} : await open(other); equal(tag(p)[1], '/share.png', other); equal(p.head.match(/og:image"/g).length, 1, other); }
 });
 test('a picture that isn’t there, has moved, or can’t be made', async () => {
@@ -1113,4 +1121,130 @@ test('the site and the database know the same reasons, and robots stay away', ()
   const sql = readFileSync(new URL('../supabase/migrations/20261231050000_reports.sql', import.meta.url), 'utf8');
   deepEqual([.../why in \(([^)]*)\)/.exec(sql)[1].matchAll(/'(\w+)'/g)].map(m => m[1]), Object.keys(WRONG));
   match(readFileSync(new URL('../.site/robots.txt', import.meta.url), 'utf8'), /^Disallow: \/wrong-match$/m);
+});
+
+// ---------- the watchlist ----------
+test('how far a product is from the price someone waits for', () => {
+  const at = (...items) => ({items: items.map(([status, price]) => ({status, price}))}), way = (g, w) => { const t = towards(g, w); return t && [t.best.status, t.best.price, t.left, Number(t.share.toFixed(3))]; };
+  deepEqual(way(at(['in', 65], ['in', 70]), {target: 50}), ['in', 65, 15, .769]);
+  deepEqual(way(at(['in', 59.99]), {target: '59.98'}), ['in', 59.99, .01, 1]); // to the cent, and the database can send a price as text
+  deepEqual(way(at(['in', 65]), {target: 80}), ['in', 65, 0, 1]);
+  deepEqual(way(at(['in', 65], ['preorder', 60]), {target: 50}), ['in', 65, 15, .769]);
+  deepEqual(way(at(['in', 65], ['preorder', 60]), {target: 50, count_preorders: true}), ['preorder', 60, 10, .833]);
+  for (const [why, g, w] of [['no target', at(['in', 65]), {}], ['not in stock', at(['listed', 40], ['sold', 30]), {target: 50}], ['only on pre-order', at(['preorder', 60]), {target: 50}], ['nowhere', at(), {target: 50}], ['no price', at(['in', Infinity]), {target: 50}]]) equal(way(g, w), null, why);
+});
+
+// The page itself, from the same code as in the browser, with a pretend account. `rows` is what the database has for it.
+const find = (e, fits) => [e].flat(3).flatMap(x => x?.children ? [...(fits(x) ? [x] : []), ...find(x.children, fits)] : []), classed = c => x => (x.attributes.class || '').split(' ').includes(c);
+const say = e => { const parts = x => [x].flat(3).flatMap(x => x?.children ? x.attributes['aria-hidden'] ? [] : parts(x.children) : x || x === 0 ? [String(x)] : []); return parts(e).join(' ').replace(/\s+/g, ' ').replace(/ ([.,])/g, '$1').trim(); }; // as a screen reader has it
+let account, database = {};
+async function watchlist(rows, items, {own = {}, checks = () => true, past = {}, page = 'watchlist'} = {}) {
+  if (!account) {
+    const keep = more => { const m = new Map(more); return {getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: k => m.delete(k)}; }, query = table => { const q = {then: done => done({data: database[table] || [], error: null})}; for (const step of ['select', 'order', 'eq', 'not', 'limit']) q[step] = () => q; return q; };
+    let tell;
+    globalThis.window = {localStorage: keep([['pp-session', '{"access_token":"x"}']]), sessionStorage: keep(), supabase: {createClient: () => ({from: query, auth: {onAuthStateChange: fn => { tell = fn; }, signInWithPassword: async () => { tell('SIGNED_IN', {access_token: 'x', user: {id: 'me', email: 'me@example.com'}}); return {}; }}})}};
+    document.head = {append: script => queueMicrotask(script.onload)};
+    account = await import('../docs/account.js');
+    await account.logIn('me@example.com', 'x', true);
+    while (!account.user) await new Promise(r => setTimeout(r, 2));
+  }
+  database = {watches: rows.map((w, id) => ({id: 'w' + id, kind: 'product', shop_id: null, links: [], alert: null, target: null, percent: null, count_preorders: false, hit_at: null, created_at: '2026-12-30T00:00:00Z', ...w})), alert_settings: [{email_on: true, drops: true, targets: true, back_in_stock: true, ...own}]};
+  await account.refresh();
+  const pages = await import('../docs/account-pages.js'), alerts = await import('../docs/alert-pages.js'), data = world(items), main = {children: [], contains: () => false, querySelector: () => null, replaceChildren(...all) { this.children = all; }};
+  const site = {main, data, groups: group(data), past, checks, releases: () => [], shopName: id => Object.keys(data.stores).find(s => slug(s) === id) || id, toast() {}, checked: () => 'Prices checked', shopLink: () => h('a', {class: 'b'}, 'Buy')};
+  pages.use(site); alerts.use(site); pages[page]();
+  const bays = find(main.children, x => x.tag === 'article');
+  return {main, bays, named: n => bays.find(b => say(find(b, x => x.tag === 'h3')) === n), under: n => say(find(bays[n], classed('price-ask'))), tabs: find(main.children, classed('chip')).map(say), page: say(main.children)};
+}
+const DR = 'English|Booster Box|Delta Reign', FF = 'English|Booster Box|Flowing Fists', wants = (target, more) => ({term: DR, label: 'Delta Reign Booster Box', alert: 'target', target, ...more});
+test('the watchlist has each product once, however many ways it’s watched', async () => {
+  const box = {term: DR, label: 'Delta Reign Booster Box'}, stock = [...sold('Booster Box', 'Delta Reign', [299, 310, 330]), ...sold('Booster Box', 'Flowing Fists', [280], {status: 'preorder'})];
+  const {bays, named, tabs, page} = await watchlist([{...box, alert: 'target', target: 250}, {...box, shop_id: 'shop-2', alert: 'stock'}, {...box, shop_id: 'shop-3', alert: 'target', target: 330}, {...box, shop_id: 'old-shop'}, {term: FF, label: 'Flowing Fists Booster Box', shop_id: 'shop-1'}], stock, {checks: id => id !== 'old-shop'});
+  equal(bays.length, 2);
+  const dr = named('Delta Reign Booster Box'), ff = named('Flowing Fists Booster Box'), about = b => say(find(b, classed('bay-info')));
+  match(about(dr), /^Delta Reign Booster Box \$299\.00 In stock Best at Shop 1, in stock at 3 shops \$8\.31 a pack Email me at \(\$\) for Delta Reign Booster Box More alert choices for Delta Reign Booster Box \$49\.00 to go Also at /);
+  deepEqual(find(find(dr, classed('also')), x => x.tag === 'li').map(say), ['old-shop We no longer check this shop, so this watch is paused. Remove Delta Reign Booster Box at old-shop', 'Shop 2 $310.00 In stock or pre-order opens Edit Delta Reign Booster Box at Shop 2', 'Shop 3 $330.00 $330.00 or less, reached Edit Delta Reign Booster Box at Shop 3']);
+  match(about(ff), /^Flowing Fists Booster Box \$280\.00 Pre-order At Shop 1\. You only watch this shop\. /);
+  deepEqual(tabs, ['All (2)', 'All shops (1)', 'One shop (2)', 'Target reached (1)']); match(page, /2 items\. \$299\.00 to buy the 1 in stock today\./); doesNotMatch(page, /Pre-order emails|Watched searches/);
+  equal(find(dr, x => x.attributes['aria-pressed'])[0].attributes['aria-label'], 'Watch Delta Reign Booster Box'); equal(find(ff, x => x.attributes['aria-pressed'])[0].attributes['aria-label'], 'Watch Flowing Fists Booster Box at Shop 1');
+  const {bays: [only]} = await watchlist(Array.from({length: 6}, (_, k) => ({...box, shop_id: 'shop-' + (k + 1)})), sold('Booster Box', 'Delta Reign', [299, 310, 330, 340, 350, 360]));
+  match(about(only), /At Shop 1, the cheapest of the 6 shops you watch /); equal(find(find(only, x => x.tag === 'details'), x => x.tag === 'li').length, 3); match(about(only), /Shop 3 .* 3 more shops Shop 4 /);
+});
+test('the watchlist says whose price it is, and how the other shops are going', async () => {
+  const box = {term: DR, label: 'Delta Reign Booster Box'}, at = (...all) => all.map(([n, price, status = 'in']) => ({...sold('Booster Box', 'Delta Reign', [price])[0], store: 'Shop ' + n, status})), one = (n, more) => ({...box, shop_id: 'shop-' + n, ...more});
+  const about = async (rows, items, how) => { const {bays: [b]} = await watchlist(rows, items, how); return [say(find(b, classed('bay-info'))[0].children.filter(x => ['price-tag', 'st', undefined].some(c => c ? classed(c)(x) : x.tag === 'span'))), find(find(b, classed('also')), x => x.tag === 'li').map(say).join(' / '), find(b, x => x.tag === 'details').length]; };
+  for (const [rows, items, ...want] of [
+    [[box], at([1, 299], [2, 250, 'preorder'], [3, 200, 'sold']), '$299.00 In stock Best at Shop 1 $8.31 a pack', '', 0],
+    [[box], at([1, 299], [2, 310], [3, 250, 'preorder'], [4, 200, 'sold']), '$299.00 In stock Best at Shop 1, in stock at 2 shops $8.31 a pack', '', 0],
+    [[one(1)], at([1, 299, 'sold'], [2, 310]), '$299.00 Sold out Last price at Shop 1. You only watch this shop.', '', 0],
+    [[one(1)], at([1, null, 'sold'], [2, 310]), 'No price Sold out At Shop 1. You only watch this shop.', '', 0],
+    [[one(5)], at([1, 299]), 'Not listed now at shop-5. You only watch this shop.', '', 0],
+    [[one(1), one(2), one(3)], at([1, 250, 'sold'], [2, 310], [3, 300]), '$300.00 In stock At Shop 3, the cheapest of the 3 shops you watch $8.33 a pack', 'Shop 1 Sold out, was $250.00 Your general settings Edit Delta Reign Booster Box at Shop 1 / Shop 2 $310.00 Your general settings Edit Delta Reign Booster Box at Shop 2', 0],
+    [[box, one(1), one(2), one(3)], at([1, null, 'sold'], [2, 310, 'preorder'], [4, 299]), '$299.00 In stock Best at Shop 4 $8.31 a pack', 'Shop 1 Sold out Your general settings Edit Delta Reign Booster Box at Shop 1 / Shop 2 $310.00, pre-order Your general settings Edit Delta Reign Booster Box at Shop 2 / shop-3 Not listed there now Your general settings Edit Delta Reign Booster Box at shop-3', 0],
+  ]) deepEqual(await about(rows, items), want);
+  const paused = [one(1)], none = {checks: () => false}, {bays: [b]} = await watchlist(paused, at([1, 299]), none);
+  deepEqual(await about(paused, at([1, 299]), none), ['We no longer check Shop 1, so this watch is paused.', '', 0]);
+  deepEqual([find(b, classed('price-ask')).length, find(b, classed('price-tag')).length, say(find(b, x => x.tag === 'button').slice(1, 2))], [0, 0, 'Remove Delta Reign Booster Box at Shop 1']);
+});
+test('the watchlist shows a week’s change for all shops, with the biggest drop first', async () => {
+  const box = {term: DR, label: 'Delta Reign Booster Box'}, fists = {term: FF, label: 'Flowing Fists Booster Box'}, stock = [...sold('Booster Box', 'Delta Reign', [299]), ...sold('Booster Box', 'Flowing Fists', [210])], past = {[DR]: [[on(-20), 350]], [FF]: [[on(-20), 300]]};
+  const {bays, main} = await watchlist([box, fists], stock, {past}), about = b => say(find(b, classed('bay-info')));
+  match(about(bays[0]), /^Flowing Fists Booster Box \$210\.00 In stock At Shop 1 ▼ 30% since last week \$5\.83 a pack Email me/); match(about(bays[1]), /^Delta Reign Booster Box \$299\.00 In stock At Shop 1 ▼ 15% since last week /);
+  deepEqual([find(main.children, x => /^h[1-6]$/.test(x.tag)).map(x => x.tag + ' ' + say(x)), document.title], [['h1 Your shelf', 'h2 Products you watch', 'h3 Flowing Fists Booster Box', 'h3 Delta Reign Booster Box'], 'Watchlist, PokePrice']);
+  match(about((await watchlist([{...box, shop_id: 'shop-1'}], stock, {past})).bays[0]), /At Shop 1\. You only watch this shop\. \$8\.31 a pack Email me/, 'the history is for every shop, so it says nothing about one');
+  match(about((await watchlist([box], stock, {past: {[DR]: [[on(-20), 299]]}})).bays[0]), /At Shop 1 \$8\.31 a pack Email me/, 'the same price as last week');
+});
+test('the watchlist keeps what no shop lists any more', async () => {
+  for (const [term, label, words, art] of [['Japanese|Booster Box|Delta Reign', 'Delta Reign Booster Box', 'Delta Reign Booster Box Japanese', ['box', 'Delta Reign']], ['English|Booster Box|delta enhanced reign', 'Delta Reign Enhanced Booster Box', 'Delta Reign Enhanced Booster Box', ['box', '']], ['Klingon|Tin|Old', '<b>Old</b> Tin', '<b>Old</b> Tin', ['collection', '']]]) {
+    const {bays: [b]} = await watchlist([{term, label}], []);
+    equal(say(find(b, classed('bay-info'))), `${words} No shop we check lists it now Email me at ($) for ${label} More alert choices for ${label} Your general settings apply.`);
+    deepEqual([find(b, x => x.tag === 'img')[0].attributes.src, find(b, x => x.tag === 'button').map(say)], [drawing(...art), ['', `More alert choices for ${label}`]], 'nothing to compare');
+  }
+});
+test('the dashboard has what hit their price, what it would cost, and the last 30 days', async () => {
+  const box = {term: DR, label: 'Delta Reign Booster Box'}, fists = {term: FF, label: 'Flowing Fists Booster Box'}, stock = [...sold('Booster Box', 'Delta Reign', [299, 310]), ...sold('Booster Box', 'Flowing Fists', [210])], past = {[DR]: [[on(-20), 350], [on(-3), 320]], [FF]: [[on(-20), 300], [on(-9), 210]]};
+  for (const [rows, sparks, words] of [
+    [[wants(300), fists], 2, '1 item hit your price Prices checked Add something to watch At your price Delta Reign Booster Box At Shop 1. Your target is $300.00. $299.00 Buy See all shops Your watchlist Open watchlist 2 items. $509.00 to buy them all today. ▼ $51.00 since last week. Delta Reign Booster Box At Shop 1 $299.00 ▼ 15% Flowing Fists Booster Box At Shop 1 $210.00 No change'],
+    [[{...box, shop_id: 'shop-2'}, fists], 1, 'Hi, me@example.com Prices checked Add something to watch Your watchlist Open watchlist 2 items. $520.00 to buy them all today. Delta Reign Booster Box At Shop 2 $310.00 Flowing Fists Booster Box At Shop 1 $210.00 No change'],
+    [[box, {...fists, shop_id: 'shop-9'}], 1, 'Delta Reign Booster Box is down 15% this week Prices checked Add something to watch Your watchlist Open watchlist 2 items. $299.00 to buy the 1 in stock today. ▼ $51.00 since last week. Delta Reign Booster Box At Shop 1 $299.00 ▼ 15% Flowing Fists Booster Box Not listed there now'],
+    [[{...box, shop_id: 'gone'}, {term: 'English|Tin|Old', label: 'Old Tin'}], 0, 'Hi, me@example.com Prices checked Add something to watch Your watchlist Open watchlist 2 items. None are in stock today. Delta Reign Booster Box We no longer check this shop, so this watch is paused. Old Tin No shop we check lists it now'],
+  ]) { const {main, page} = await watchlist(rows, stock, {past, page: 'dashboard', checks: id => id !== 'gone'}); deepEqual([page, find(main.children, x => x.tag === 'svg' && String(x.attributes.class).startsWith('spark')).length], [words, sparks]); }
+});
+test('the watchlist says how far each price has to go, and what we’d email about', async () => {
+  const box = (prices, more) => sold('Booster Box', 'Delta Reign', prices, more), ask = 'Email me at ($) for Delta Reign Booster Box More alert choices for Delta Reign Booster Box ', pre = {count_preorders: true}, both = (now, later) => [...box([now]), listing({store: 'Shop 9', key: DR, status: 'preorder', price: later})];
+  for (const [why, row, items, words] of [
+    ['no alert', wants(null, {alert: null}), box([299]), 'Your general settings apply.'],
+    ['on its way', wants(250), box([299.95]), '$49.95 to go'],
+    ['there', wants(299), box([299]), 'At your price now'],
+    ['only on pre-order', wants(300), box([299], {status: 'preorder'}), 'Waiting for stock'],
+    ['pre-orders count', wants(300, pre), box([299], {status: 'preorder'}), 'At your price now Pre-orders count too.'],
+    ['a cheaper pre-order is there', wants(300, pre), both(320, 290), 'At your price now $290.00 on pre-order at Shop 9 Pre-orders count too.'],
+    ['a cheaper pre-order is nearer', wants(300, pre), both(320, 310), '$10.00 to go From $310.00 on pre-order at Shop 9 Pre-orders count too.'],
+    ['none of either', wants(300, pre), box([299], {status: 'sold'}), 'Waiting for stock or a pre-order Pre-orders count too.'],
+    ['sold out', wants(300), box([299], {status: 'sold'}), 'Waiting for stock'],
+    ['the shop has to be asked', wants(300), box([299], {status: 'listed'}), 'Waiting for stock'],
+    ['nobody lists it', wants(300), sold('Tin', 'Delta Reign', [30]), 'Waiting for stock'],
+    ['the email has gone', wants(250, {alert: null, hit_at: '2026-12-30T12:00:00Z'}), box([299]), 'We emailed you on 30 December, when it reached $250.00, so this alert is off. Turn it on again for Delta Reign Booster Box'],
+    ['the email has gone, and it’s still there', wants(299, {alert: null, hit_at: '2026-12-30T12:00:00Z'}), box([299]), 'At your price now We emailed you on 30 December, when it reached $299.00, so this alert is off. Turn it on again for Delta Reign Booster Box'],
+  ]) { const {under, bays} = await watchlist([row], items), hit = classed('is-hit')(find(bays[0], classed('price-ask'))[0]); equal(under(0), ask + words, why); equal(hit, words.startsWith('At your price now'), why); }
+  for (const [more, words] of [[{alert: 'percent', percent: 12.5}, 'Moves by 12.5%'], [{alert: 'stock'}, 'In stock or pre-order opens'], [{alert: 'any'}, 'Any change']]) equal((await watchlist([wants(null, more)], box([299]))).under(0), `Email me when ${words} Edit the alert for Delta Reign Booster Box`);
+  for (const [target, shown, more] of [[250, '250'], [84.95, '84.95'], [1234.5, '1234.50'], [250, '', {alert: null, hit_at: '2026-12-30T12:00:00Z'}]]) equal(find((await watchlist([wants(target, more)], box([299]))).bays[0], x => x.attributes.name === 'target')[0].value, shown);
+  const bar = async (row, items) => { const {bays: [b]} = await watchlist([row], items); for (const t of find(b, classed('target-bar'))) equal(t.attributes['aria-hidden'], 'true'); return find(b, x => x.tag === 'rect').map(r => r.attributes.width); };
+  deepEqual([await bar(wants(250), box([500])), await bar(wants(600), box([500])), await bar(wants(250), box([500], {status: 'sold'})), await bar(wants(null, {alert: null}), box([500]))], [['50.0%'], ['100%'], [], []]);
+});
+test('the watchlist says what we email about, whatever the settings', async () => {
+  const {hears} = await import('../docs/alert-pages.js'), usual = {email_on: true, drops: true, rises: false, targets: true, percent_on: true, percent: 10, back_in_stock: true, preorders: false}, says = more => say(hears({...usual, ...more}, true));
+  await watchlist([wants(250)], []);
+  equal(says(), 'We email you when a price drops or something is back in stock. Change this');
+  equal(says({rises: true, preorders: true}), 'We email you when a price changes, something is back in stock or pre-orders open. Change this');
+  equal(says({drops: false, rises: true, back_in_stock: false}), 'We email you when a price goes up. Change this');
+  equal(says({drops: false, back_in_stock: false}), 'We email you when a price moves by 10%. Change this');
+  equal(says({drops: false, back_in_stock: false, percent_on: false}), 'We only email you about the alerts you set here. Change this');
+  equal(says({targets: false}), 'We email you when a price drops or something is back in stock. Target price emails are off. Change this');
+  equal(says({email_on: false}), 'Your email alerts are all off. Turn them on'); equal(say(hears(usual, false)), 'Alert emails aren’t switched on yet.'); equal(hears(null, true), null);
+  await watchlist([wants(null, {alert: null})], []); equal(says({targets: false}), 'We email you when a price drops or something is back in stock. Change this', 'nothing is waiting for a price');
+});
+test('an empty watchlist, and one with only a search on it', async () => {
+  const none = await watchlist([], []); match(none.page, /^Nothing on your watchlist yet Watch a product.* Browse products$/); equal(find(none.main.children, classed('is-unlit')).length, 6);
+  const {bays, page} = await watchlist([{kind: 'search', term: 'q=box', label: '<b>“box”</b>'}], sold('Booster Box', 'Delta Reign', [299])); equal(bays.length, 0); match(page, /^Your shelf .*Watched searches <b>“box”<\/b> 1 product matches now View results/);
 });

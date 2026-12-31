@@ -203,13 +203,14 @@ const eachPack = (g, {price, status}) => packsInside(g) > 1 && price < Infinity 
 
 // ---------- shelves. Any full list of products goes on one ----------
 // A product in its bay, lit in the colour of its kind. `corner` is the watch button, `button` the way to compare, and `from` who has this price, if
-// that's one shop. The name comes before the price in here, because that's the order to hear them in.
-const bestShop = (g, {status, price, store}) => `${g.total < 2 || price === Infinity ? 'At' : status === 'sold' ? 'Last price at' : 'Best at'} ${store}`;
+// that's one shop. The name comes before the price in here, because that's the order to hear them in. The watchlist has more to say under the shop,
+// and can hold something without a price now (no `best`) or that no shop lists any more (no listings, so no page of its own).
+export const bestShop = (g, {status, price, store}) => `${g.total < 2 || price === Infinity ? 'At' : status === 'sold' ? 'Last price at' : 'Best at'} ${store}`;
 export function bay(g, best, {level = 'h3', from, extra, corner, button} = {}) {
-  const each = eachPack(g, best);
+  const each = best && eachPack(g, best);
   return h('article', {class: `bay type-${groupOf(g.type)}`}, h('div', {class: 'bay-light'}, photo(g)), corner, h('div', {class: 'shelf-edge'}),
-    h('div', {class: 'bay-info'}, h('a', {href: productLink(g)}, h(level, null, g.name), g.lang && g.lang !== LANGS[0] && h('span', null, g.lang)),
-      h('div', {class: 'price-tag' + (best.status === 'preorder' ? ' pre' : '')}, price(best.price)), extra || status(best.status), h('span', null, from || bestShop(g, best)), each && h('span', {class: 'per-pack'}, `${each} a pack`), button));
+    h('div', {class: 'bay-info'}, h(g.items ? 'a' : 'div', {href: g.items && productLink(g)}, h(level, null, g.name), g.lang && g.lang !== LANGS[0] && h('span', null, g.lang)),
+      best && [h('div', {class: 'price-tag' + (best.status === 'preorder' ? ' pre' : '')}, price(best.price)), status(best.status)], h('span', null, from || bestShop(g, best)), extra, each && h('span', {class: 'per-pack'}, `${each} a pack`), button));
 }
 // Unlit bays fill the last row when it's short. How many that takes depends on how many fit across, so each is marked with where it shows: n4 is
 // for when there are four columns. style.css has the widths. This way it's right before any script runs, and when the window changes.
@@ -217,8 +218,9 @@ const COLUMNS = [2, 3, 4, 5, 6];
 const unlit = (many, shows) => Array.from({length: many}, (_, k) => COLUMNS.filter(n => shows(k, n)).map(n => 'n' + n).join(' ')).filter(Boolean)
   .map(where => h('div', {class: 'bay is-unlit ' + where, 'aria-hidden': 'true'}, h('div', {class: 'bay-light'}), h('div', {class: 'shelf-edge'}), h('div', {class: 'bay-info'})));
 export const shelf = bays => h('div', {class: 'shelf'}, h('div', {class: 'bays'}, bays, unlit(5, (k, n) => k < (n - bays.length % n) % n)));
+export const emptyShelf = rows => h('div', {class: 'shelf'}, h('div', {class: 'bays'}, unlit(6 * rows, (k, n) => k < n * rows)));
 // two dark rows while the prices load
-export const darkShelf = () => [h('p', {class: 'count mut', role: 'status'}, 'Loading prices…'), h('div', {class: 'shelf'}, h('div', {class: 'bays'}, unlit(12, (k, n) => k < 2 * n)))];
+export const darkShelf = (doing = 'Loading prices…') => [h('p', {class: 'count mut', role: 'status'}, doing), emptyShelf(2)];
 export const compareWords = g => [g.total > 1 ? `Compare ${g.total} shops` : 'See 1 shop', h('span', {class: 'hide'}, ` for ${g.name}, ${g.lang}`)];
 
 // ---------- above a shelf ----------
