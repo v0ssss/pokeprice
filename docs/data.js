@@ -184,10 +184,11 @@ export function releaseList({releases, sets = []}, groups, wanted) {
   }).sort((a, b) => isOut(a) - isOut(b) || (isOut(a) ? b.date.localeCompare(a.date) : a.date.localeCompare(b.date)));
 }
 
-// The months to draw over the list: up to three that have something still to come. `skip` is how many days of the first week belong to the month before,
+// The months to draw over the list: up to three that have a release or prerelease events still to come. `skip` is how many days of the first week belong to the month before,
 // because weeks start on a Monday. Each day has what comes out on it, and what has prerelease events starting on it.
 export function releaseMonths(list, most = 3) {
-  const months = [...new Set(list.filter(r => !isOut(r)).map(r => r.date.slice(0, 7)))].sort().slice(0, most);
+  const coming = list.filter(r => !isOut(r)).flatMap(r => [r.date, r.prerelease]).filter(d => d && dayOf(d) >= today());
+  const months = [...new Set(coming.map(d => d.slice(0, 7)))].sort().slice(0, most);
   return months.map(month => {
     const first = dayOf(month + '-01'), next = new Date(first * 864e5);
     next.setUTCMonth(next.getUTCMonth() + 1);

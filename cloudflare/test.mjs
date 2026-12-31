@@ -361,7 +361,7 @@ test('the release calendar can be read before any script runs', async () => {
 test('the months start on a Monday, and show what comes out and when prerelease events start', async () => {
   const at = n => new Date((today() + n) * 864e5), month = n => on(n).slice(0, 7), list = [release('Out', -2), release('One', 10, {prerelease: on(-1)}), release('Also', 10), release('Two', 50, {prerelease: on(47)}), release('Three', 100), release('Four', 150)];
   const months = releaseMonths(list);
-  deepEqual(months.map(m => new Date(m.first * 864e5).toISOString().slice(0, 10)), [10, 50, 100].map(n => month(n) + '-01'), 'three at most, and none without a release');
+  deepEqual(months.map(m => new Date(m.first * 864e5).toISOString().slice(0, 10)), [...new Set([10, 47, 50, 100, 150].map(month))].slice(0, 3).map(m => m + '-01'), 'three at most, and none with nothing to come');
   for (const m of months) {
     const first = new Date(m.first * 864e5), year = first.getUTCFullYear(), n = first.getUTCMonth();
     deepEqual([m.skip, m.days.length], [['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].indexOf(first.toLocaleDateString('en-AU', {weekday: 'short', timeZone: 'UTC'}).slice(0, 3)), new Date(Date.UTC(year, n + 1, 0)).getUTCDate()], first.toISOString());
@@ -392,6 +392,11 @@ test('part-way through a month, what has already come out stays marked', () => {
   doesNotMatch(last, /class="early"|class="dark-day"/);
   deepEqual([before, after, last].map(page => page.match(/release-row/g).length), [3, 2, 1]);
   match(before, /<time datetime="2027-01-15"><span class="display">15<\/span> January 2027<\/time><p>Friday, in 5 days<\/p>/);
+  list.splice(0, 3, {...release('Late Set', 0), date: '2027-03-02', prerelease: '2027-02-27'}); // its prerelease events have a month to themselves
+  const months = page => page.match(/<h2>[A-Z][a-z]+ 2027<\/h2>/g).map(m => m.slice(4, -10)).join(), alone = seen('2027-01-31T02:00Z'), that = seen('2027-02-27T02:00Z'), next = seen('2027-02-28T02:00Z');
+  deepEqual([alone, that, next].map(months), ['February,March', 'February,March', 'March']);
+  for (const page of [alone, that]) match(page, /<div class="early">27<span class="hide"> February, Late Set prerelease events start<\/span><\/div>.*The dark square on 27 February is when Late Set prerelease events start\./);
+  doesNotMatch(next, /class="early"|class="dark-day"/);
 });
 test('a date reads the same as the browser would write it', () => {
   for (let d = 0; d < 40000; d += 37) for (const year of [false, true]) equal(day(d, year), new Date(d * 864e5).toLocaleDateString('en-AU', {day: 'numeric', month: 'long', timeZone: 'UTC', ...(year ? {year: 'numeric'} : {})}));
