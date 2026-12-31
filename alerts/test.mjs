@@ -1,7 +1,7 @@
 // Checks every rule about who gets emailed, with made-up prices. Run with: node --test alerts/test.mjs
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {group, search, newFilters} from '../docs/data.js';
+import {CASES, group, released, search, newFilters} from '../docs/data.js';
 import {finder, plan, summary, summaryDue, sydney} from './plan.mjs';
 import {render} from './email.mjs';
 import {run, resend, database} from './send.mjs';
@@ -10,9 +10,10 @@ const {equal, deepEqual, ok, match, doesNotMatch, rejects} = assert;
 const NOW = Date.parse('2027-01-13T02:00Z'), H = 3600e3, DAY = 24 * H;
 const listing = (price, status = 'in', store = 'Shop A', more = {}) => ({url: `https://${store.replace(' ', '')}.example/${more.key || 'x'}`, store, title: 'X Tin', price, status, image: '', kind: 'sealed', type: 'Tin', set: 'X', lang: 'English', key: 'X', name: 'X Tin', since: 0, ...more});
 const id = store => store.toLowerCase().replace(' ', '-');
-const facts = (items, now = NOW, stores = {}) => {
-  const data = {checked: now / 1000 - 60, items, sets: [], stores: Object.fromEntries(items.map(i => [i.store, {ok: true, last_ok: now / 1000 - 60, id: id(i.store), ...stores[i.store]}]))};
-  return {find: finder(group(data)), stores: data.stores, past: {}, checked: data.checked, data};
+const FISTS = {name: 'Flowing Fists', date: '2027-02-06', from: '', lang: 'English', set: 'Flowing Fists'};
+const facts = (items, now = NOW, stores = {}, releases = [FISTS]) => {
+  const data = {checked: now / 1000 - 60, items, sets: [], releases, stores: Object.fromEntries(items.map(i => [i.store, {ok: true, last_ok: now / 1000 - 60, id: id(i.store), ...stores[i.store]}]))}, groups = group(data);
+  return {find: finder(groups), stores: data.stores, past: {}, checked: data.checked, releases: released(releases, groups), data};
 };
 const watch = (more = {}) => ({id: 1, term: 'X', label: 'X Tin', links: [], alert: null, target: null, percent: null, ...more});
 const SET = {email_on: true, drops: true, rises: false, targets: true, percent_on: true, percent: 10, back_in_stock: true, preorders: false, summary: 'off', frequency: 'daily'};
@@ -153,15 +154,15 @@ test('a product no shop lists keeps its place, and one whose key changed is foun
 
 // ---------- watching one shop ----------
 // Someone with several watches of the same product. Gives back each email's lines, with everything that matters in them.
-function several(watches, steps, {settings, gap = 15 * 60e3} = {}) {
+function several(watches, steps, {settings, gap = 15 * 60e3, stores, releases} = {}) {
   let person = {id: 'p', settings: settings ? {...SET, ...settings} : null, seen: {}, price_at: null, watches: watches.map((w, n) => watch({id: n + 1, ...w}))}, now = NOW;
   return steps.map(step => {
     const {items, wait = gap} = Array.isArray(step) ? {items: step} : step;
     now += wait;
-    const r = plan(person, facts(items, now), now);
+    const r = plan(person, facts(items, now, stores?.(now), releases), now);
     person = JSON.parse(JSON.stringify({...person, seen: r.seen, price_at: r.prices ? new Date(now).toISOString() : person.price_at}));
     for (const w of person.watches) if (r.hits.includes(w.id)) w.alert = null;
-    return r.items.map(i => [i, ...(i.also || [])].map(x => `${x.why} ${x.price} ${x.store}`).join(' + ') + (i.watching ? ` (${i.watching.join(', ')})` : '')).join('; ');
+    return r.items.map(i => [i, ...(i.also || [])].map(x => `${x.why} ${x.price} ${x.store}`).join(' + ') + (i.watching ? ` (${i.watching.join(', ')})` : '') + (i.release ? `, ${i.release}` : '')).join('; ');
   });
 }
 const A = (price, status, more) => listing(price, status, 'Shop A', more), B = (price, status, more) => listing(price, status, 'Shop B', more), ALL = {}, ONE = {shop_id: 'shop-a'}, TWO = {shop_id: 'shop-b'};
@@ -222,6 +223,65 @@ test('one shop’s price is only called the lowest in 90 days when no shop was c
   equal(lowest(TWO, [A(80), B(79)]), 90);
 });
 
+// ---------- asking about a release ----------
+// One of the set's products at a shop, on pre-order unless told otherwise. `ago` is how many minutes before they asked it last changed.
+const fists = (type, price, shop = 'Shop A', {ago = 9999, key = type, ...more} = {}) => listing(price, 'preorder', shop, {key, name: 'Flowing Fists ' + key, type, set: 'Flowing Fists', since: NOW / 1000 - ago * 60, ...more});
+const ASKED = {kind: 'release', term: 'Flowing Fists', since: NOW / 1000}, known = ['Shop A', 'Shop B', 'Shop C'].map(s => listing(1, 'sold', s, {key: 'old', since: 1})); // these shops have been read for years
+const asks = (steps, more) => several([ASKED], steps.map(s => Array.isArray(s) ? [...known, ...s] : {...s, items: [...known, ...s.items]}), more);
+test('a release: an email when its pre-orders open, and one for each other kind of product', () => {
+  const box = fists('Booster Box', 250), etb = fists('Elite Trainer Box', 90, 'Shop B');
+  deepEqual(asks([[], [box], [box], [box, fists('Booster Box', 240, 'Shop B')], [box, etb], [box, etb]]), ['', 'pre 250 Shop A, Flowing Fists', '', '', 'pre 90 Shop B, Flowing Fists', ''], 'not for another shop, or twice');
+  deepEqual(asks([[], [box, etb]]), ['', 'pre 250 Shop A, Flowing Fists; pre 90 Shop B, Flowing Fists'], 'two kinds at once are one email');
+  const silent = {case: fists(CASES, 2500), 'sold out': fists('Booster Box', 250, 'Shop B', {status: 'sold'}), 'another set': listing(5, 'preorder', 'Shop C', {key: 'Y'}), 'another language': fists('Booster Box', 99, 'Shop C', {lang: 'Japanese'})};
+  for (const [what, one] of Object.entries(silent)) deepEqual(asks([[], [one]]), ['', ''], what);
+  deepEqual(asks([[], [fists('Blister', 20, 'Shop A', {key: 'one'}), fists('Blister', 26, 'Shop B', {key: 'two'}), fists('Blister', 27, 'Shop C', {key: 'two'})]]), ['', 'pre 26 Shop B, Flowing Fists'], 'of several designs, the one most shops have');
+});
+test('a release: what was open before they asked isn’t news, and what opened since is', () => {
+  const first = more => asks([[fists('Booster Box', 250, 'Shop A', more)]])[0];
+  equal(first({}), '');
+  equal(first({since: 0}), '', 'nor is one we can’t date');
+  equal(first({ago: 40}), '');
+  equal(first({ago: 20}), 'pre 250 Shop A, Flowing Fists', 'the page they asked on can be a little old');
+  equal(first({ago: -5}), 'pre 250 Shop A, Flowing Fists');
+  equal(asks([[fists('Booster Box', 250), fists('Booster Box', 240, 'Shop B', {ago: -5})]])[0], '', 'another shop had it open all along');
+  equal(asks([[fists('Blister', 20, 'Shop A', {key: 'one'}), fists('Blister', 26, 'Shop B', {key: 'two', ago: -5})]])[0], '', 'and so had another design of the same kind');
+  deepEqual(asks([[fists('Booster Box', 250)], [fists('Booster Box', 250), fists('Tin', 30)]]), ['', 'pre 30 Shop A, Flowing Fists'], 'and other kinds are still news');
+  equal(several([{...ASKED, since: undefined}], [[...known, fists('Booster Box', 250, 'Shop A', {ago: -5})]])[0], '', 'without the time they asked, nothing on the first look is');
+});
+test('a release: opening and closing sends one email in 3 hours', () => {
+  const box = [fists('Booster Box', 250)];
+  equal(asks([[], box, [], box, [], box]).filter(Boolean).length, 1);
+  equal(asks([[], box, [], {items: box, wait: 3 * H}]).filter(Boolean).length, 2);
+});
+test('a release: only shops that answered lately count', () => {
+  const box = fists('Booster Box', 250), late = now => ({'Shop A': {last_ok: (now - 7 * H) / 1000}}), then = now => now < NOW + H ? late(now) : {};
+  deepEqual(asks([[], [box], {items: [box], wait: H}], {stores: then}), ['', '', 'pre 250 Shop A, Flowing Fists'], 'it’s news once the shop answers');
+  deepEqual(asks([[], [box, fists('Booster Box', 260, 'Shop B')]], {stores: late}), ['', 'pre 260 Shop B, Flowing Fists']);
+  deepEqual(asks([[box], {items: [box], wait: H}], {stores: then}), ['', ''], 'but not if it was open before they asked');
+});
+test('a release: nothing once it’s out, off the calendar, or while emails are off', () => {
+  const box = [fists('Booster Box', 250)], tomorrow = [{...FISTS, date: '2027-01-14'}];
+  deepEqual(asks([[], {items: box, wait: 11 * H}], {releases: tomorrow}), ['', 'pre 250 Shop A, Flowing Fists'], '11:30 pm in Brisbane');
+  deepEqual(asks([[], {items: box, wait: 12 * H}], {releases: tomorrow}), ['', ''], 'midnight');
+  deepEqual(asks([[], box], {releases: []}), ['', '']);
+  deepEqual(plan({seen: {1: {open: ['Tin']}}, watches: [watch(ASKED)]}, facts(box, NOW, {}, []), NOW).seen, {1: {open: ['Tin']}}, 'it carries on if the date comes back');
+  deepEqual(asks([[], box], {settings: {email_on: false}}), ['', '']);
+  deepEqual(plan({seen: {}, settings: {...SET, email_on: false}, watches: [watch(ASKED)]}, facts(box), NOW).seen, {1: {open: ['Booster Box']}}, 'and it doesn’t pile up');
+  deepEqual(asks([[], box], {settings: {preorders: false}}), ['', 'pre 250 Shop A, Flowing Fists'], 'the general setting is for watched products');
+});
+test('a release and a watched product: one event is one line, sent once', () => {
+  const box = [...known, fists('Booster Box', 250)], own = {term: 'Booster Box', alert: 'stock'}, none = [...known, fists('Booster Box', 250, 'Shop A', {status: 'sold'})];
+  deepEqual(several([ASKED, own], [none, box, box]), ['', 'pre 250 Shop A, Flowing Fists', '']);
+  deepEqual(several([own, ASKED, {...own, shop_id: 'shop-a'}], [none, box, box]), ['', 'pre 250 Shop A (all shops, Shop A), Flowing Fists', '']);
+  deepEqual(several([ASKED, {...own, shop_id: 'shop-a'}], [none, box, box]), ['', 'pre 250 Shop A (Shop A), Flowing Fists', ''], 'a release isn’t a watch of every shop');
+  deepEqual(several([ASKED, {...own, alert: 'target', target: 260, count_preorders: true}], [none, box]), ['', 'target 250 Shop A + pre 250 Shop A, Flowing Fists']);
+});
+test('a product with a date of its own isn’t part of its set’s release', () => {
+  const early = {name: 'Flowing Fists Build & Battle', date: '2027-01-23', from: '', lang: 'English', keys: ['Build & Battle']}, releases = [FISTS, early], open = [...known, fists('Build & Battle', 45)];
+  deepEqual(several([ASKED], [known, open], {releases}), ['', '']);
+  deepEqual(several([{...ASKED, term: early.name}], [known, open], {releases}), ['', 'pre 45 Shop A, Flowing Fists Build & Battle']);
+});
+
 test('several changes: the most useful first', () => {
   const items = ['a', 'b', 'c', 'd'].map((key, n) => listing([90, 50, 70, 10][n], 'in', 'Shop A', {key, name: key}));
   const seen = Object.fromEntries([100, 100, 100, 10].map((p, n) => [n + 1, {price: p, told: p, stock: n === 3 ? 'sold' : 'in', pre: false, rule: ''}]));
@@ -239,6 +299,12 @@ test('summaries go out from 7 am in Sydney, once', () => {
   ok(summaryDue(who('daily', {summary_at: new Date(sunday).toISOString()}), sunday + DAY - H / 12));
   ok(summaryDue({settings: null, weekly: true}, sunday) && !summaryDue({settings: null, weekly: false}, sunday), 'the tick box when signing up');
   equal(sydney(Date.parse('2027-07-03T21:05Z')).hour, 7, 'winter time too');
+});
+test('a release has no place in a summary', () => {
+  const about = (watches, seen = {}) => summary({settings: {...SET, summary: 'weekly'}, seen, watches}, facts([listing(30), fists('Tin', 30)]), NOW);
+  deepEqual(about([watch(ASKED)]), {detail: null, prices: {}});
+  const both = about([watch(ASKED), watch({id: 2})], {2: {last: {price: 40, at: NOW - 7 * 24 * H}}});
+  deepEqual([both.detail.items.map(i => i.name), Object.keys(both.prices)], [['X Tin'], ['2']], 'nor beside a watched product');
 });
 const ago = n => new Date(Date.now() - n * DAY).toISOString().slice(0, 10);
 test('a summary only goes out when something changed', () => {
@@ -301,6 +367,23 @@ test('a target met by a pre-order says it’s a pre-order', () => {
   match(mail([item({why: 'stock', watching: ['Shop B'], also: [{why: 'target', target: 85, store: 'Shop B', price: 80, status: 'preorder'}]})]).text, /It also reached your target of \$85\.00 on pre-order at Shop B, for \$80\.00\./);
   match(mail([item({status: 'preorder', watching: ['Shop A'], also: [{why: 'pre', same: true, store: 'Shop A', price: 79, status: 'preorder'}]})]).text, /Pre-orders have just opened there\. You watch Shop A\./);
 });
+test('emails about a release', () => {
+  const box = item({why: 'pre', status: 'preorder', target: undefined, name: 'Flowing Fists Booster Box', slug: 'box', release: 'Flowing Fists'}), etb = {...box, name: 'Flowing Fists Elite Trainer Box', slug: 'etb', price: 109}, asked = 'You asked about Flowing Fists pre-orders.', again = ' We’ll email you again when other kinds of product open.';
+  const one = mail([box]), two = mail([box, etb]), mixed = mail([etb, item({why: 'drop', was: 90}), {...box, release: '30th <b>Party'}]), times = (e, words) => e.text.split(words).length - 1;
+  equal(one.subject, 'Pre-orders are open for Flowing Fists Booster Box');
+  match(one.text, /On pre-order at Shop A when we checked/);
+  equal(times(one, asked + again), 1);
+  equal(two.subject, 'Pre-orders are open for Flowing Fists');
+  equal(times(two, asked + again), 1);
+  equal(times(two, asked), 1, 'once, not on every line');
+  match(two.html, /<h1[^>]*>Pre-orders are open for Flowing Fists<\/h1>[^]*product\/box[^]*product\/etb[^]*href="https:\/\/s\.example\/releases"[^>]*>See who has pre-orders/);
+  match(two.text, /https:\/\/s\.example\/releases\n/);
+  equal(mixed.subject, '3 changes on your watchlist');
+  deepEqual([times(mixed, asked), times(mixed, again)], [1, 0], 'and briefly beside other news');
+  match(mixed.html, /You asked about 30th &#60;b&#62;Party pre-orders/);
+  match(mail([{...box, name: 'Valentine’s Box', release: 'Valentine’s Box'}]).text, /You asked to hear about its pre-orders\.\n/, 'one box has no other kinds');
+  equal(mail([{...box, release: undefined}, {...etb, release: undefined}]).subject, '2 changes on your watchlist', 'two watched products aren’t a release');
+});
 test('shop wording can’t break out of an email', () => {
   const bad = '<img src=x onerror=alert(1)>"\'&\r\nBcc: x', e = mail([item({name: bad, store: bad, image: 'javascript:alert(1)'})]), many = mail([item({name: bad, store: bad}), item({why: 'drop', name: bad, was: 90})]);
   for (const m of [e, many]) { doesNotMatch(m.html, /<img src=x|javascript:/); doesNotMatch(m.subject, /[\r\n]/); }
@@ -358,6 +441,16 @@ test('everyone gets their own email, a page of people at a time', async () => {
   equal(w.log.mail.length, 5, 'and only once');
   await go(w, 80, {addresses: {names: {X: 'x-tin-english'}}, now: NOW + 25 * H});
   match(w.log.mail.at(-1).html, /https:\/\/s\.example\/product\/x-tin-english"/, 'with a link to the product’s own page');
+});
+test('a release’s pre-orders reach the people who asked, once', async () => {
+  const w = pretend([{id: 'a', watches: [watch(ASKED)]}, {id: 'b'}, {id: 'c', watches: [watch(ASKED)], settings: {...SET, email_on: false}}]), box = fists('Booster Box', 250), at = (items, now) => run({...facts([...known, ...items], now), site: 'https://s.example/', contact: 'c@s.example', pause: 0, ...w, now});
+  await at([], NOW);
+  await at([box], NOW + H);
+  deepEqual(w.log.mail.map(m => [m.to, m.subject]), [['a@example.com', 'Pre-orders are open for Flowing Fists Booster Box']]);
+  const saved = w.log.records.length;
+  await at([box], NOW + 2 * H);
+  equal(w.log.mail.length, 1);
+  equal(w.log.records.length, saved, 'nothing changed, so nothing is saved');
 });
 test('two watches and one drop: one email with one line, and nothing the next day', async () => {
   const w = pretend([{id: 'a', watches: [watch(), watch({id: 2, shop_id: 'shop-a'})]}, {id: 'b', watches: [watch({shop_id: 'shop-a'})], settings: {...SET, email_on: false}}]);

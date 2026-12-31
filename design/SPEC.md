@@ -30,6 +30,7 @@ All values are in `pages/pokeprice.css` and `screenshots/desktop/style-guide.png
 | Browse | Everyone | 1 |
 | Product | Everyone | 1 |
 | Shops we check, and a page for each shop | Everyone | Growth 3a |
+| Release calendar | Everyone | Growth 3c |
 | Log in, Create account, Reset password | Logged out | 2 |
 | Dashboard, Watchlist, Settings | Logged in | 2 |
 | Alerts and emails | Logged in | 3 |
@@ -39,7 +40,7 @@ Header, desktop: logo, Browse, search, then Log in and Create account. Logged in
 
 Phone tab bar: Home, Browse, Watchlist, Alerts, Account. In phase 1 show only Home and Browse.
 
-Footer: "Prices don't include postage. Confirm the price and stock on the shop's own page before you pay.", a line saying the site isn't affiliated with The Pokémon Company or any shop, and links to Shops we check, the privacy policy and the terms. Drop the words "Design concept: ... sample data".
+Footer: "Prices don't include postage. Confirm the price and stock on the shop's own page before you pay.", a line saying the site isn't affiliated with The Pokémon Company or any shop, and links to the Release calendar, Shops we check, the privacy policy and the terms. Drop the words "Design concept: ... sample data".
 
 ## Browse: the most important page
 
@@ -85,6 +86,7 @@ Screens: `browse-logged-out`, `browse-compare-open`, `browse-filters-open` (phon
 - Search box and shortcuts to booster boxes, Elite Trainer Boxes, tins and booster bundles. They must open Browse with that search or type already applied.
 - "Current Popular Products": one real product at a time, changing every 5 seconds, with previous, pause and next. It mixes the products most shops have in stock with upcoming ones on pre-order. It waits while someone is using it, and starts paused for people who ask for less motion.
 - Newest sets: the six newest with something in stock or on pre-order. Each opens Browse with that set.
+- Coming out soon: the next four releases, each with its date, how many shops have pre-orders and the days left. Hide it when there are none.
 - More pre-orders: four that aren't already in the panel above.
 - Biggest price drops this week: needs a week of history. Hide it until at least four products qualify.
 - Back in stock: from `since`, newest first, in stock only.
@@ -95,6 +97,7 @@ Screens: `browse-logged-out`, `browse-compare-open`, `browse-filters-open` (phon
 
 - **In one column** (phones and tablets, up to 1,040 px) the order is: a small photo with the name and cheapest price beside it, Buy and Watch, typical price, Compare shops, Email me when, price history, details. Wider screens have the photo on the left with buying, the alert and the details beside it, then the history and the shops across the page.
 - Name, type, set, language, best in-stock price and its shop.
+- **Release date**, if we know it, in the details. Until that day it's under the name too, with the days left.
 - **Typical price:** the middle price across the shops with it in stock, each counted once at its cheapest. Only with 5 or more shops. It says how much less the cheapest is, and how many shops it comes from.
 - Change since last week: only with at least 7 days of history.
 - Good-price bar (90-day low to high): only with at least 30 days of history and more than one price. Label it with the real number of days until 90 exist.
@@ -127,6 +130,16 @@ Screens: `browse-logged-out`, `browse-compare-open`, `browse-filters-open` (phon
 - A shop's page, `/shop/ID`, starts with the same counts, when that shop was last checked, See pre-orders if it has any, and Visit the shop. Choosing one shop in Browse shows the same.
 - If the last check of a shop failed, both say so, with the time its prices are from.
 
+## Release calendar
+
+- `/releases` shows what's still to come, the next one first, then "Out now", newest first. The dates are Pokémon's own, and each release still to come links to the page its date is from. Never use a leak or a shop's guess. With nothing coming, it says so.
+- Each release still to come has its name, which opens its set or product, the day, the days left, and how many shops have pre-orders. Below that are up to six products, the ones most shops have on pre-order first, with their lowest price. The shops with pre-orders are folded away, each opening its own pre-orders. Then come the kinds of product nobody has on pre-order.
+- A set's page, and Browse with that set chosen, say when it comes out until it does.
+- **Email me when pre-orders open** covers a whole release. It sends an email when a kind of product, such as the booster box, goes on pre-order anywhere, and another for each other kind. If some are open already, the button says "Email me when more open", and those aren't sent again. Cases don't count. Nothing is sent once the release is out.
+- One product that already has pre-orders gets the usual Watch button instead.
+- What someone asked for is on their watchlist under "Pre-order emails", and with their alerts on single items. Either place can remove it.
+- The button needs accounts and alert emails to be on. Without them, the page has everything else.
+
 ## Phase 2 as built
 
 Accounts are in the code but switched off until `docs/config.js` is filled in. What differs from the sections below:
@@ -144,7 +157,7 @@ Accounts are in the code but switched off until `docs/config.js` is filled in. W
 Built on the `redesign` branch and not switched on. What differs from the sections below, or wasn't decided there:
 - **Email me when** has one choice per item. It's on the product page, and opens in a window from the watchlist and the Alerts page. Choosing something other than a price clears the target.
 - **After a target email** that alert is off and the general settings apply to the item again. The "Target price reached" switch turns off all target emails.
-- **Products only.** Watched searches don't send emails, and the page says so.
+- **Products and releases only.** Watched searches don't send emails, and the page says so. Releases came with growth phase 3c.
 - **Every product counts once.** Alerts are about the lowest in-stock price and whether any shop has it, not about each shop.
 - **One email a day** covers prices. It holds everything that changed since the last one, and an item that was just in a target or stock email waits its own day.
 - **Shops that flick in and out of stock** cause at most one of each stock email per item every 3 hours. Prices from a shop that hasn't answered for 6 hours cause none.
@@ -199,6 +212,6 @@ Screens: `email-target-reached`, `email-weekly-summary`. Light background, one m
 Rules:
 - A target alert sends once, then switches off.
 - An alert on one item beats the general setting.
-- Several changes at once go in one email.
+- Several changes at once go in one email. When they're all pre-orders for one release, its name is the heading.
 - Price and percentage alerts: at most one email a day unless changed. Target and stock alerts go straight away.
 - Nothing is sent to an unconfirmed address.

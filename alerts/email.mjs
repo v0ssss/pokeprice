@@ -49,8 +49,11 @@ function reasons(i) {
     if (a.why === 'pre') return a.same ? 'Pre-orders have just opened there.' : `Pre-orders are also open ${of}.`;
     return a.why === 'listed' ? `It’s also listed again at ${a.store}, so check the stock with them.` : `It’s ${a.status === 'sold' ? 'sold out' : 'not in stock any more'} at ${a.store}.`;
   };
-  return (listing(i) + (i.also || []).map(a => ` ${also(a)}${listing(a)}`).join('') + (i.watching ? ` You watch ${and(i.watching)}.` : '')).trim();
+  return (listing(i) + (i.also || []).map(a => ` ${also(a)}${listing(a)}`).join('') + (i.watching ? ` You watch ${and(i.watching)}.` : '') + (i.release ? ` ${asked(i)}` : '')).trim();
 }
+// They tapped "Email me when pre-orders open" on a release. A set has many kinds of product, and an email about nothing else says there can be more.
+const asked = i => i.release === i.name ? 'You asked to hear about its pre-orders.' : `You asked about ${i.release} pre-orders.`;
+const again = i => i.release && i.release !== i.name ? ' We’ll email you again when other kinds of product open.' : '';
 const PRICES = ['drop', 'rise', 'percent'];
 
 // ---------- parts ----------
@@ -79,7 +82,7 @@ ${p(link(site, 'PokePrice', 'font-size:20px;font-weight:bold;text-decoration:non
 ${body}
 </td></tr></table>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;font:13px/1.6 Figtree,Arial,sans-serif;color:${MUT}"><tr><td align="center" style="padding:20px 12px 0">
-${why ? esc(why) : `You get this because you watch products on PokePrice. ${link(site + 'alerts', 'Change alerts')} or ${link(unsubscribe, 'unsubscribe')}. Prices don’t include postage.`}${contact ? `<br>Sent by PokePrice${runBy ? `, run by ${esc(runBy)}` : ''}. Questions? ${link('mailto:' + contact, esc(contact))}` : ''}
+${why ? esc(why) : `You get this because of what you watch on PokePrice. ${link(site + 'alerts', 'Change alerts')} or ${link(unsubscribe, 'unsubscribe')}. Prices don’t include postage.`}${contact ? `<br>Sent by PokePrice${runBy ? `, run by ${esc(runBy)}` : ''}. Questions? ${link('mailto:' + contact, esc(contact))}` : ''}
 </td></tr></table>
 </td></tr></table>
 </body></html>`;
@@ -90,7 +93,7 @@ function news({items}, site) {
   const at = i => i.slug ? `${site}product/${i.slug}` : `${site}product?${new URLSearchParams({id: i.key})}`, [heading, subject] = NEWS[items[0].why](items[0]);
   const off = items.filter(i => i.why === 'target');
   if (items.length === 1) {
-    const [i] = items, m = move(i.price, i.was), test = i.why === 'now', more = reasons(i);
+    const [i] = items, m = move(i.price, i.was), test = i.why === 'now', more = reasons(i) + again(i);
     const body = (test ? p('This is a test. An alert looks like this, with one of the products you watch:') : '')
       + `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 0 20px"><tr>${photo(i, 110)}<td valign="middle"><strong>${esc(i.name)}</strong>`
       + (i.why === 'sold' ? '' : `<div style="font-size:34px;font-weight:bold;line-height:1.2">${money(i.price)}</div>`)
@@ -99,18 +102,19 @@ function news({items}, site) {
       + (off.length ? p(`This alert is now off so you don’t get repeats. ${link(at(i), 'Set a new target')}`, `font-size:14px;color:${MUT};`) : '');
     return {heading, subject, body, text: [...(test ? ['This is a test.'] : []), i.name + (i.why === 'sold' ? '' : `: ${money(i.price)}${m ? ` (${m.text}, was ${money(i.was)})` : ''}`), sentence(i), ...(more ? [more] : []), at(i), ...(off.length ? ['This alert is now off so you don’t get repeats.'] : [])]};
   }
-  const title = `${items.length} changes on your watchlist`, shown = items.slice(0, SHOWN), left = items.length - shown.length;
+  const set = items.every(i => i.why === 'pre' && i.release === items[0].release) && items[0].release, title = set ? `Pre-orders are open for ${set}` : `${items.length} changes on your watchlist`;
+  const shown = items.slice(0, SHOWN), left = items.length - shown.length, to = set ? 'releases' : 'watchlist';
   // "Was $110.00, at CardLabs. You watch all shops and CardLabs."
-  const why = i => { const more = reasons(i); return NEWS[i.why](i)[2] + (i.why === 'sold' && !i.one ? '' : `, at ${i.store}`) + (more ? `. ${more}` : ''); };
+  const why = i => { const more = reasons(set ? {...i, release: ''} : i); return NEWS[i.why](i)[2] + (i.why === 'sold' && !i.one ? '' : `, at ${i.store}`) + (more ? `. ${more}` : ''); };
   const rows = shown.map(i => {
     const m = i.why === 'sold' ? null : move(i.price, i.was);
     return row([[`${link(at(i), esc(i.name), `color:${INK};font-weight:bold`)}<div style="font-size:14px;color:${MUT}">${esc(why(i))}</div>`],
       [i.why === 'sold' ? '' : money(i.price) + (m ? `<div style="font-size:14px;color:${m.colour}">${m.text}</div>` : ''), RIGHT]]);
   });
   return {heading: title, subject: off.length ? `${subject}, and ${plural(items.length - 1, 'more change')}` : title,
-    body: table(rows) + (left ? p(`And ${left} more on your watchlist.`) : '') + button(site + 'watchlist', 'Open your watchlist')
+    body: table(rows) + (left ? p(`And ${left} more on your watchlist.`) : '') + (set ? p(esc(asked(items[0]) + again(items[0]))) : '') + button(site + to, set ? 'See who has pre-orders' : 'Open your watchlist')
       + p(`Checked at ${esc(time(Math.min(...items.map(i => i.at))))} or later.${off.length ? ' The target alerts above are now off so you don’t get repeats.' : ''}`, `font-size:14px;color:${MUT};`),
-    text: [...shown.map(i => `${i.name}: ${i.why === 'sold' ? '' : `${money(i.price)}. `}${why(i)}`), ...(left ? [`And ${left} more.`] : []), site + 'watchlist']};
+    text: [...shown.map(i => `${i.name}: ${i.why === 'sold' ? '' : `${money(i.price)}. `}${why(i)}`), ...(left ? [`And ${left} more.`] : []), ...(set ? [asked(items[0]) + again(items[0])] : []), site + to]};
 }
 
 function digest({period, at, items}, site) {

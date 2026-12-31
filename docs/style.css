@@ -236,6 +236,9 @@ details[open]>summary .shut,details:not([open])>summary .opened{display:none}
 .shops a{text-decoration-color:var(--field)}
 .shops a::after{content:"";position:absolute;inset:0}
 .about{padding:16px 20px}
+/* the release calendar */
+.plain{display:inline-block;padding:8px 0;margin:-8px 0;color:inherit;text-decoration-color:var(--field)}
+.panel>details{margin-top:-8px}.panel>details .shops{margin-top:8px}
 
 /* compare: a dialog on wide screens, a sheet from the bottom on phones */
 dialog{width:min(620px,calc(100vw - 32px));max-height:min(86vh,860px);padding:0;border:1px solid var(--line);border-radius:20px;background:var(--panel);color:var(--ink)}
@@ -263,6 +266,7 @@ dialog::backdrop{background:rgba(8,9,22,.72)}
 .w8[aria-pressed=true]{color:var(--acc);border-color:var(--acc);background:var(--tint)}
 .w8[aria-pressed=true] svg{fill:currentColor}
 .b.w8[aria-pressed=true]{color:var(--ink);border-color:var(--acc)}.b.w8[aria-pressed=true] svg{color:var(--acc)}
+.w8.mail[aria-pressed=true] svg{fill:none}
 .every{display:inline-flex;align-items:center;gap:6px;color:var(--acc);font-size:14px;font-weight:600}
 .every svg{width:16px;height:16px;fill:currentColor}
 .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}

@@ -3,8 +3,8 @@
 // `shell` is docs/index.html as build.mjs published it. `read` gives one of the small files split.mjs made, as text, or null if there's no such file.
 import {html, esc} from './html.mjs'; // must come first: the site's display code needs it
 import {h, money, plural, productLink} from '../docs/ui.js';
-import {fromFile, typeOf} from '../docs/data.js';
-import {productView, productHead, listHead, tile, compareWords, preNote, shopsView, shopPanel, SHOPS} from '../docs/views.js';
+import {fromFile, typeOf, isOut} from '../docs/data.js';
+import {productView, productHead, listHead, tile, compareWords, preNote, shopsView, shopPanel, SHOPS, releasesView, comingPanel, RELEASES} from '../docs/views.js';
 
 const SITE = 'https://pokeprice.org', MANY = 5; // the same as in split.mjs: search engines are asked to list a product once this many shops sell it
 // the pages docs/app.js draws by itself. Search engines are asked to leave out the ones about someone's account
@@ -54,18 +54,23 @@ export async function answer(path, search, {shell, read}) {
   if (['set', 'type', 'shop'].includes(first) && name) {
     const text = tidy && await read(`${first}/${name}.json`);
     if (!text) return nothing();
-    const {name: about, checked: at, count, pre, products, shop} = JSON.parse(text), info = listHead(first, first === 'type' ? typeOf[name] : about);
+    const {name: about, checked: at, count, pre, products, shop, release} = JSON.parse(text), info = listHead(first, first === 'type' ? typeOf[name] : about);
     // laid out like the finished page, so the products don't jump when the search and filters arrive
     return {status: 200, page: build(shell, {...info, path, index: first !== 'shop'}, [h('h1', {class: 'mid', tabindex: -1}, info.name), h('div', {class: 'side'},
       h('div', {class: 'bar-top'}, h('p', {class: 'count'}, h('strong', null, plural(count, 'product')), ' ', h('span', {class: 'mut'}, checked(at)()))),
       h('div', {class: 'filt'}, h('a', {class: 'see', href: '/browse'}, 'All products')),
-      h('div', {class: 'res col'}, shop && shopPanel(shop, {checked: checked(at), when: clock}), preNote(pre, count), h('div', {class: 'tiles'}, products.map(g => tile(g, {...g.best, price: g.best.price ?? Infinity}, {from: first === 'shop' ? 'At ' + g.best.store : '', button: h('a', {class: 'b', href: productLink(g)}, compareWords(g))}))),
+      h('div', {class: 'res col'}, shop && shopPanel(shop, {checked: checked(at), when: clock}), release && !isOut(release) && comingPanel(release), preNote(pre, count), h('div', {class: 'tiles'}, products.map(g => tile(g, {...g.best, price: g.best.price ?? Infinity}, {from: first === 'shop' ? 'At ' + g.best.store : '', button: h('a', {class: 'b', href: productLink(g)}, compareWords(g))}))),
         count > products.length && h('p', {class: 'mut'}, `These are the first ${products.length}.`)))])};
   }
 
   if (first === 'shops' && !name) { // app.js makes this list for itself while there's no file, before the first check with a new split.mjs
     const text = await read('shops.json'), {checked: at, shops} = text ? JSON.parse(text) : {};
     return {status: 200, page: build(shell, {...SHOPS, path: '/shops', index: true}, shops ? shopsView(shops, {checked: checked(at), when: clock}) : [loading()])};
+  }
+
+  if (first === 'releases' && !name) { // the same goes for this one
+    const text = await read('releases.json'), {checked: at, releases} = text ? JSON.parse(text) : {};
+    return {status: 200, page: build(shell, {...RELEASES, path: '/releases', index: true}, releases ? releasesView(releases, {checked: checked(at)}) : [loading()])};
   }
 
   if (first === 'browse' && !name) {

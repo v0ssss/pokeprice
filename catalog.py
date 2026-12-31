@@ -45,8 +45,7 @@ SETS = {
     "XY Evolutions": "xy evolutions", "Pokémon 151": "\\b151\\b", "Pokémon GO": "pokemon go\\b", "Celebrations": "celebrations|25th anniversary",
 }
 SET_RE = {k: re.compile(v if v.startswith("\\b") else r"\b(?:" + v + ")") for k, v in SETS.items()}
-# sets not out yet: anything buyable is really a pre-order
-RELEASES = {"Flowing Fists": date(2027, 2, 6)}
+SERIES = ("Mega Evolution", "Scarlet & Violet", "Sword & Shield", "Sun & Moon")  # each one's first set has the same name
 JAPANESE = set(list(SETS)[list(SETS).index("Mega Dream ex"):list(SETS).index("XY Evolutions")]) - {"Terastal Gathering"}
 
 GRADED = re.compile(r"\b(?:psa|bgs|cgc|ark|ace grading|tag)\b.{0,14}\b\d{1,2}\b|\bpsa ?\d{0,2}\b|^(?:19|20)\d\d pokemon .*\btcg \d|\bcgc auth", re.I)
@@ -261,8 +260,7 @@ def work_out(title):
     if kind in PER_SET and not promo:
         left = [w for w in words if w not in set("booster elite trainer bundle build battle display sleeved 36 30 center centre tcg".split())]
         if not set_ and not [w for w in left if not re.fullmatch(r"\d{1,2}|me\d+|sv\d+|swsh\d+", w)]:
-            set_ = ("Mega Evolution" if "mega evolution" in t else "Scarlet & Violet" if "scarlet" in t
-                    else "Sword & Shield" if "sword" in t else "Sun & Moon" if "sun " in t else "")
+            set_ = next((name for name, said in zip(SERIES, ("mega evolution", "scarlet", "sword", "sun ")) if said in t), "")
         # half-size boxes are a different product
         if kind == "Booster Box" and re.search(r"\bhalf\b|enhanced|\b18 (?:pack|booster)|18 packs", t):
             return dict(kind="sealed", type=kind, set=set_, lang=lang, key=f"{lang}|{kind}|{set_}|half", name=f"{set_} Half Booster Box")
@@ -273,3 +271,43 @@ def work_out(title):
             return dict(kind="sealed", type=kind, set=set_, lang=lang, key=f"{lang}|{kind}|{set_}", name=f"{set_} {kind}")
     ident = " ".join(sorted(wording(title, set_, kind)))
     return dict(kind="sealed", type=kind, set=set_, lang=lang, key=f"{lang}|{kind}|{ident}" if ident else "", name="")
+
+
+# ---------- when things come out ----------
+# releases.json has the dates, from Pokémon's own announcements. README.md says how to add one. An entry is a set, or a product written the way
+# a shop would. A product's entry covers its designs and cases too: everything of its type, or a case, whose key has all of its words.
+
+def key_words(key):
+    return set(re.findall(r"[a-z0-9]+", key.split("|", 2)[-1].lower()))
+
+
+def dates(entries):
+    """The entries in releases.json, each with its language, and its `set` or its `type` and `words`. A mistake stops here, so a test finds it."""
+    found = []
+    for r in entries:
+        date.fromisoformat(r["date"])
+        if r["name"] in SETS or r["name"] in SERIES:
+            about = {"set": r["name"]}
+        else:
+            c = work_out(r["name"])
+            if not c or not c["key"]:
+                raise ValueError(f"releases.json: {r['name']} isn't a set, and no product would match it")
+            about = {"type": c["type"], "words": key_words(c["key"])}
+        found.append({**r, "lang": language(r["name"]), **about})
+    return found
+
+
+RELEASES = dates(json.loads((Path(__file__).parent / "releases.json").read_text(encoding="utf8")))
+
+
+def covers(r, c):
+    """Is this listing part of that release?"""
+    if c["lang"] != r["lang"]:
+        return False
+    return c["set"] == r["set"] if "set" in r else c["type"] in (r["type"], "Case / multi-buy") and r["words"] <= key_words(c["key"])
+
+
+def release(c):
+    """The release this listing is part of, if we know its date. A product's own date beats its set's. releaseOf() in docs/data.js does the same."""
+    found = [r for r in RELEASES if covers(r, c)]
+    return min(found, key=lambda r: "set" in r, default=None)

@@ -1,9 +1,10 @@
 // Log in, Create account, Reset, Dashboard, Watchlist and Settings.
 import * as account from './account.js';
 import {h, put, svg, tick, cross, letter, money, amount, plural, picture, productLink, status} from './ui.js';
-import {inStock, atShops, meets, shops, weekChange, line, readFilters, results, STOCK} from './data.js';
+import {inStock, atShops, meets, shops, weekChange, line, readFilters, results, isOut, STOCK} from './data.js';
+import {dateOf, releaseLink} from './views.js';
 import {form, field, stop} from './forms.js';
-import {edit, menu, recent, says} from './alert-pages.js';
+import {edit, going, menu, recent, says} from './alert-pages.js';
 import {guard} from './guard.js';
 
 let site; // the parts of the site these pages use: see the end of app.js
@@ -22,7 +23,7 @@ const LONG = 'At least 12 characters. A few random words work well.';
 
 const waitingItem = text => {
   const w = account.waiting.get(), g = w && w.kind === 'product' && site.known(w.term);
-  return w && h('div', {class: 'note item-wait'}, g && picture(g, 's'), h('div', null, h('strong', null, w.kind === 'search' ? `Search: ${w.label}` : w.label), h('p', {class: 'mut sm'}, w.shop_id && `At ${w.shop}. `, text)));
+  return w && h('div', {class: 'note item-wait'}, g && picture(g, 's'), h('div', null, h('strong', null, {search: `Search: ${w.label}`, release: `${w.label} pre-orders`}[w.kind] || w.label), h('p', {class: 'mut sm'}, w.shop_id && `At ${w.shop}. `, text)));
 };
 const why = (heading, points) => h('aside', {class: 'panel why col g20'}, h('h2', null, heading),
   h('ul', {class: 'col g20'}, points.map(([t, d]) => h('li', null, tick(), h('div', null, h('h3', null, t), h('p', {class: 'mut sm'}, d))))));
@@ -251,8 +252,8 @@ function card(i) {
 export function watchlist() {
   if (!ready('Watchlist')) return;
   title('Watchlist');
-  const list = items(), searches = account.watches.filter(w => w.kind === 'search');
-  if (!list.length && !searches.length) {
+  const list = items(), searches = account.watches.filter(w => w.kind === 'search'), releases = account.watches.filter(w => w.kind === 'release'), dates = site.releases(releases.map(w => w.term));
+  if (!list.length && !searches.length && !releases.length) {
     put(site.main, h('div', {class: 'panel col empty'}, h1('Nothing on your watchlist yet', true), h('p', {class: 'mut'}, 'Watch a product, at every shop or just one, and its price shows up here.'), h('a', {class: 'b', href: '/browse'}, 'Browse products')));
     return;
   }
@@ -266,6 +267,11 @@ export function watchlist() {
       h('div', {class: 'row sp'}, h('div', {class: 'row g8', role: 'group', 'aria-label': 'Show'}, TABS.map(([id, name, fits]) => h('button', {class: 'chip', type: 'button', id: 'wl-' + id, 'aria-pressed': String(id === tab), onclick: () => { tab = id; again('wl-' + id); }}, `${name} (${list.filter(fits).length})`))),
         h('label', {class: 'sort'}, h('span', {class: 'mut sm'}, 'Sort'), order)),
       shown.length ? h('ul', {class: 'col'}, shown.map(card)) : h('p', {class: 'panel mut'}, NONE[tab])),
+    releases.length > 0 && h('section', {class: 'panel'}, h('h2', null, 'Pre-order emails'), h('ul', {class: 'lines'}, releases.map(w => {
+      const r = dates.find(r => r.name === w.term);
+      return h('li', null, h('div', {class: 'grow'}, h('h3', null, w.label), h('p', {class: 'mut sm'}, r && [isOut(r) ? 'Came out on ' : 'Comes out on ', dateOf(r), '. '], `${going(r)}.`)),
+        h('div', {class: 'row'}, h('a', {class: 'b q', href: r && releaseLink(r) || '/releases'}, 'View', h('span', {class: 'hide'}, ` ${w.label}`)), h('button', {class: 'b q ic', type: 'button', 'aria-label': `Remove ${w.label} pre-orders`, onclick: () => site.unwatch(w)}, cross())));
+    }))),
     searches.length > 0 && h('section', {class: 'panel'}, h('h2', null, 'Watched searches'), h('ul', {class: 'lines'}, searches.map(w => {
       const {found: {length: n}, pre} = results(site.groups, readFilters(new URLSearchParams(w.term)), site.data.sets);
       return h('li', null, h('div', {class: 'grow'}, h('h3', null, w.label), h('p', {class: 'mut sm'}, n ? pre === n ? `${plural(n, 'product')} on pre-order, none in stock` : `${plural(n, 'product')} ${n === 1 ? 'matches' : 'match'} now${pre ? ', none in stock' : ''}` : 'Nothing matches now')),
@@ -376,8 +382,8 @@ async function download() {
   const all = new Map(items().flatMap(i => i.lines.map(l => [l.w.id, {...l, g: i.g}]))), at = location.origin;
   const rows = account.watches.map(w => {
     const i = all.get(w.id), b = i?.best;
-    return [w.kind === 'search' ? 'Search' : 'Product', w.label, w.kind === 'search' ? '' : i.shop || 'All shops', b && (b.price < Infinity ? b.price.toFixed(2) : ''), b && b.store, i?.paused ? 'Paused, we no longer check this shop' : b && STOCK[b.status], w.target && Number(w.target).toFixed(2), says(w), new Date(w.created_at).toLocaleDateString('en-AU'),
-      at + (w.kind === 'search' ? '/browse?' + w.term : productLink(i.g || {key: w.term}))];
+    return [{search: 'Search', release: 'Release'}[w.kind] || 'Product', w.label, w.kind === 'product' ? i.shop || 'All shops' : '', b && (b.price < Infinity ? b.price.toFixed(2) : ''), b && b.store, i?.paused ? 'Paused, we no longer check this shop' : b && STOCK[b.status], w.target && Number(w.target).toFixed(2), says(w), new Date(w.created_at).toLocaleDateString('en-AU'),
+      at + (w.kind === 'search' ? '/browse?' + w.term : w.kind === 'release' ? '/releases' : productLink(i.g || {key: w.term}))];
   });
   const csv = [['Kind', 'Name', 'Watching', 'Best price', 'Shop', 'Stock', 'Target', 'Email me when', 'Added', 'Link'], ...rows].map(r => r.map(safe).join(',')).join('\r\n');
   const a = h('a', {href: URL.createObjectURL(new Blob(['\ufeff' + csv], {type: 'text/csv'})), download: 'pokeprice-watchlist.csv'});
