@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en-AU">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Letters and shapes for the share pictures</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400..900&display=swap">
+<style>body{font:18px/1.5 Figtree,sans-serif;max-width:640px;margin:40px auto;padding:0 20px}button{font:inherit;padding:12px 20px}</style>
+<h1>Letters and shapes for the share pictures</h1>
+<p>This makes <code>cloudflare/letters.mjs</code>. <code>cloudflare/picture.mjs</code> uses it to draw the picture shown with a shared link, because Cloudflare has no fonts and little time to draw. You only need it after changing a size, a letter or a shape below: press the button, then replace that file with the one it saves.</p>
+<p><button>Save letters.mjs</button></p>
+<script type="module">
+const PLAIN = Array.from({length: 95}, (_, i) => String.fromCharCode(32 + i)).join(''), MORE = 'ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÑÒÓÔÕÖØÙÚÛÜÝßàáâãäåæçèéêëìíîïñòóôõöøùúûüýÿ‘’“”–—…×·•®™°½″';
+const BACK = [16, 17, 35], INKS = {ink: [240, 241, 255], quiet: [173, 177, 214], bright: [177, 188, 250]}, css = c => `rgb(${c.join()})`; // the dark theme's
+// how heavy, how tall in dots, how much closer together the letters sit, their colour, and which letters. A name uses the first size if it fits on two lines
+const FONTS = {name: [800, 62, -.02, 'ink', PLAIN + MORE], long: [800, 46, -.02, 'ink', PLAIN + MORE], price: [800, 124, -.03, 'ink', '$,.0123456789Soldut '], shop: [600, 34, 0, 'ink', PLAIN + MORE], small: [500, 30, 0, 'quiet', PLAIN + MORE]};
+const TAG = 'M3 5a3 3 0 0 1 3-3h8.5a3 3 0 0 1 2.1.9l8.5 8.5a3 3 0 0 1 0 4.2l-9.5 9.5a3 3 0 0 1-4.2 0L3.9 16.6A3 3 0 0 1 3 14.5zM6.6 8a2.4 2.4 0 0 0 4.8 0a2.4 2.4 0 0 0-4.8 0z';
+
+const SIDE = 700, X = 60, Y = 300, canvas = Object.assign(document.createElement('canvas'), {width: SIDE, height: SIDE}), pen = canvas.getContext('2d', {willReadFrequently: true});
+let bytes = [];
+// Saves a letter or shape so that picture.mjs can copy its rows as they are. First, for each row, how many dots to skip and how many there are up to
+// the last one that isn't blank, in two bytes each. Then the dots. Each is its place in COLOURS, where this colour starts after `first`.
+function rows(dots, width, first) {
+  const from = bytes.length, all = [];
+  for (let at = 0; at < dots.length; at += width) {
+    const row = dots.slice(at, at + width), skip = Math.max(0, row.findIndex(v => v)), n = row.findLastIndex(v => v) + 1 - skip;
+    bytes.push(skip & 255, skip >> 8, n & 255, n >> 8);
+    all.push(...row.slice(skip, skip + n).map(v => v && first + v));
+  }
+  bytes.push(...all);
+  if (bytes.length % 2) bytes.push(0); // the next one has to start on an even byte
+  return from;
+}
+// whatever `draw` draws, in one of the inks: how far it is from the starting point, how many rows it has, and where they start
+function trace(draw, ink) {
+  const INK = INKS.ink; // how strong each dot is comes out the same for every ink
+  pen.reset(); pen.fillStyle = css(BACK); pen.fillRect(0, 0, SIDE, SIDE); pen.fillStyle = css(INK); draw();
+  const {data} = pen.getImageData(0, 0, SIDE, SIDE), at = (x, y) => Math.min(15, Math.max(0, Math.round((data[(y * SIDE + x) * 4 + 1] - BACK[1]) / (INK[1] - BACK[1]) * 15)));
+  let left = SIDE, top = SIDE, right = 0, bottom = 0;
+  for (let y = 0; y < SIDE; y++) for (let x = 0; x < SIDE; x++) if (at(x, y)) { left = Math.min(left, x); right = Math.max(right, x + 1); top = Math.min(top, y); bottom = Math.max(bottom, y + 1); }
+  const w = Math.max(0, right - left), h = Math.max(0, bottom - top), dots = Array.from({length: w * h}, (_, i) => at(left + i % w, top + (i / w | 0)));
+  return w ? [left - X, top - Y, h, rows(dots, w, Object.keys(INKS).indexOf(ink) * 15)] : [0, 0, 0, 0];
+}
+async function pack() { // everything saved so far, in as few characters as it can be
+  const small = new Uint8Array(await new Response(new Blob([new Uint8Array(bytes)]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer()), done = {bytes: bytes.length, rows: btoa(small.reduce((s, v) => s + String.fromCharCode(v), ''))};
+  bytes = [];
+  return done;
+}
+
+// The site's drawn boxes, the same as .th in docs/style.css: how wide and tall each is, its corners, and its diamond's size and height
+const BOX = [300, 236, 26], SHAPES = {box: [198, 116, 10, 40, .46], etb: [156, 144, 10, 53, .6], pack: [102, 170, 5, 35, .46], tin: [132, 153, 32, 45, .46]}, OWN = ['7f8df0', 'e58a6a', '4fa58f', 'c9a03e', 'b779c9', '5b9bd0'].map(hex => [0, 2, 4].map(i => parseInt(hex.slice(i, i + 2), 16)));
+// Their 16 shades. Each is a fixed colour and a share of the product's own, so one drawing does for all six colours.
+const mix = (a, b, t) => a.map((v, i) => v * (1 - t) + b[i] * t), white = (s, t) => mix(s, [255, 255, 255, 0], t), black = (s, t) => mix(s, [0, 0, 0, 0], t);
+const back = [...BACK, 0], own = [0, 0, 0, 1], tile = mix([36, 41, 73, 0], own, .2), edge = white(own, .28), gem = white(own, .72);
+const SHADES = [back, tile, own, edge, black(edge, .24), black(own, .24), gem, white(own, .35), mix(back, tile, 1 / 3), mix(back, tile, 2 / 3), mix(tile, edge, 1 / 3), mix(tile, edge, 2 / 3), mix(own, gem, 1 / 3), mix(own, gem, 2 / 3), mix(edge, own, .5), mix(tile, black(edge, .24), .5)];
+const inside = ([r, g, b, k], c) => [r + k * c[0], g + k * c[1], b + k * c[2]];
+function box([w, h, corner, side, high], id) {
+  const [W, H, R] = BOX, x = (W - w) / 2, y = (H - h) / 2, miss = Array.from({length: W * H}, () => new Float64Array(16));
+  for (const c of OWN) {
+    const round = (...a) => { pen.beginPath(); pen.roundRect(...a); };
+    pen.reset(); pen.fillStyle = css(BACK); pen.fillRect(0, 0, W, H);
+    pen.fillStyle = css(inside(tile, c)); round(0, 0, W, H, R); pen.fill();
+    pen.save(); round(x, y, w, h, corner); pen.fillStyle = css(c); pen.fill(); pen.clip();
+    if (id === 'pack') { pen.fillStyle = 'rgba(255,255,255,.35)'; pen.fillRect(x, y, w, 20); pen.fillRect(x, y + h - 20, w, 20); } else { round(x, y, w, h, corner); pen.roundRect(x + 7, y + 7, w - 14, h - 14, Math.max(0, corner - 7)); pen.fillStyle = 'rgba(255,255,255,.28)'; pen.fill('evenodd'); }
+    if (id === 'etb') { pen.fillStyle = 'rgba(0,0,0,.24)'; pen.fillRect(x, y, w, Math.round(h * .24)); }
+    pen.restore(); pen.translate(W / 2, y + h * high); pen.rotate(Math.PI / 4); pen.fillStyle = 'rgba(255,255,255,.72)'; round(-side / 2, -side / 2, side, side, 7); pen.fill(); pen.resetTransform();
+    const {data} = pen.getImageData(0, 0, W, H), shades = SHADES.map(s => inside(s, c));
+    miss.forEach((m, i) => shades.forEach((s, n) => { for (let k = 0; k < 3; k++) m[n] += (data[i * 4 + k] - s[k]) ** 2; }));
+  }
+  return rows(miss.map(m => m.indexOf(Math.min(...m))), W, 45); // after the three inks
+}
+
+export async function make() {
+  await Promise.all([500, 600, 700, 800].map(w => document.fonts.load(`${w} 40px Figtree`, 'Aé—')));
+  if (!document.fonts.check('800 40px Figtree')) throw new Error('The font didn’t load');
+  bytes = [];
+  const fonts = {}, pairs = {}, r = n => Math.round(n * 100) / 100, wide = text => pen.measureText(text).width;
+  for (const [id, [weight, size, closer, ink, letters]] of Object.entries(FONTS)) {
+    const font = `${weight} ${size}px Figtree`, list = [...new Set(letters)];
+    fonts[id] = {pairs: weight === 800 ? 'heavy' : 'plain', size, letters: list.join(''), about: list.flatMap(c => { const shape = trace(() => { pen.font = font; pen.fillText(c, X, Y); }, ink); pen.font = font; return [r(wide(c) + closer * size), ...shape]; }), ...await pack()};
+  }
+  // letters that sit closer together or further apart beside each other, such as To and AV, in thousandths of the size
+  for (const [id, weight] of [['heavy', 800], ['plain', 600]]) {
+    pen.font = `${weight} 1000px Figtree`; const all = [...PLAIN + MORE], one = Object.fromEntries(all.map(c => [c, wide(c)])), by = pairs[id] = {};
+    for (const a of all) for (const b of all) { const k = Math.round(wide(a + b) - one[a] - one[b]); if (Math.abs(k) >= 8) by[a + b] = k; }
+  }
+  const words = (text, font, closer, ink) => trace(() => { pen.font = font; pen.letterSpacing = closer + 'px'; pen.fillText(text, X, Y); }, ink);
+  const about = {logo: trace(() => { pen.translate(X, Y); pen.scale(48 / 28, 48 / 28); pen.fill(new Path2D(TAG), 'evenodd'); }, 'bright'), brand: words('PokePrice', '800 36px Figtree', -.72, 'ink'), address: words('pokeprice.org', '700 34px Figtree', 0, 'bright')};
+  const ours = {about, ...await pack()}, boxes = {};
+  for (const [id, sizes] of Object.entries(SHAPES)) boxes[id] = {about: [0, 0, BOX[1], box(sizes, id)], ...await pack()};
+  const shades = [[...BACK, 0], ...Object.values(INKS).flatMap(ink => Array.from({length: 15}, (_, n) => [...mix(BACK, ink, (n + 1) / 15), 0])), ...SHADES.slice(1)].map(s => s.map((v, i) => Math.round(v * (i < 3 ? 10 : 1000)) / (i < 3 ? 10 : 1000)));
+  return `// Ready-made letters and shapes for picture.mjs, made by design/letters.html. Change that page, not this file.
+// The letters are Figtree. Copyright 2022 The Figtree Project Authors, https://github.com/erikdkennedy/figtree. Their licence is in letters-licence.txt.
+// For each letter, \`about\` has how far to move on, how far right and down its first dot is, how many rows it has, and where they start in \`rows\`.
+export const FONTS = ${JSON.stringify(fonts)};
+// how much further apart some letters sit when they're side by side, in thousandths of their size. Below 0 is closer together
+export const PAIRS = ${JSON.stringify(pairs)};
+// our logo, name and address, then the boxes the site draws when there's no photo
+export const OURS = ${JSON.stringify(ours)};
+export const BOXES = ${JSON.stringify(boxes)};
+// What a dot can be: red, green, blue, and how much of the product's own colour to add. Then the six colours a product can have.
+export const COLOURS = ${JSON.stringify(shades)};
+export const OWN = ${JSON.stringify(OWN)};
+`;
+}
+window.make = make;
+document.querySelector('button').onclick = async () => Object.assign(document.createElement('a'), {download: 'letters.mjs', href: URL.createObjectURL(new Blob([await make()], {type: 'text/javascript'}))}).click();
+</script>

@@ -17,6 +17,7 @@ The same booster box can be sold by dozens of shops, each with its own price, st
 - **Sorting.** Most shops, just restocked, cheapest or dearest.
 - **Homepage.** Popular and upcoming products take turns, with the newest sets, the next releases and open pre-orders below. Popular means the most shops have it.
 - **Product pages.** The cheapest price, every shop, price history and details. Phones show the first five shops until you ask for the rest, and sold-out shops are folded away behind a count.
+- **Share a product.** The Share button on a product's page copies its link or opens your phone's share window. Most chats and groups show the link with a picture that has the name, the cheapest price and who has it, the date and our address. You can save the picture too. It needs no account.
 - **Report a wrong match.** Tap the flag beside a shop's listing to tell us it's a different product, amount or language, or that its price or stock is wrong. It needs no account, and nothing is kept about who sent it.
 - **Typical price.** The middle price across the shops with a product in stock, beside the cheapest, so you can see how good the cheapest is. It shows when 5 or more shops have it in stock.
 - **Price history.** A chart of the cheapest and typical price each day, over 30 days, 90 days, 1 year or all of it, with gaps for days when nothing was in stock. Point, touch or use the arrow keys to read a day, or show it as a table. Tracking began on 28 December 2026, and about two years are kept.
@@ -50,7 +51,7 @@ flowchart LR
 3. `check.py` adds the day to each product's record: the cheapest price and its shop, the typical price, and how many shops have stock.
 4. `split.mjs` gives each product an address that lasts and makes the small files the website reads: one for each product, a light index for searching, the list of shops and the release calendar. If better matching changes a product, its old address leads to the new one.
 5. All of it is saved to the `data` branch.
-6. Cloudflare sends each page with its prices already in it. From then on the browser reads the small files itself.
+6. Cloudflare sends each page with its prices already in it, and draws the picture that goes with a shared link. From then on the browser reads the small files itself.
 
 Built with Python, plain HTML, CSS and JavaScript, GitHub Actions and Cloudflare.
 
@@ -82,6 +83,7 @@ Built with Python, plain HTML, CSS and JavaScript, GitHub Actions and Cloudflare
 | `docs/ui.js` | Small parts the pages share, such as buttons and pictures |
 | `docs/account.js`, `docs/account-pages.js`, `docs/alert-pages.js`, `docs/forms.js` | Accounts, watchlists and alert settings |
 | `docs/wrong-match.js` | The flag beside each listing, and the window for reporting a wrong match |
+| `docs/pass-on.js` | The Share button on a product's page, and its window |
 | `docs/count.js` | Sends each page view and shop click to be added to the day's totals |
 | `docs/guard.js`, `docs/legal.js` | The bot check on account forms, and the privacy policy and terms |
 | `alerts/` | Decides who to email, writes the emails and sends them, and passes reports on to the owner |
@@ -89,10 +91,10 @@ Built with Python, plain HTML, CSS and JavaScript, GitHub Actions and Cloudflare
 | `docs/vendor/supabase.js` | [Supabase's](https://github.com/supabase/supabase-js) login library, only loaded when someone uses an account |
 | `supabase/` | The database for accounts, visitor counts and reports of wrong matches: its tables, access rules, tests and email wording |
 | `preview.py` | Previews the site, with or without accounts |
-| `wrangler.jsonc`, `cloudflare/` | Publishes the live site to Cloudflare, and makes the pages it sends first |
-| `docs/robots.txt`, `docs/share.png` | Where search engines find the list of pages, and the picture shown with a shared link |
+| `wrangler.jsonc`, `cloudflare/` | Publishes the live site to Cloudflare, and makes the pages it sends first and the pictures for shared products |
+| `docs/robots.txt`, `docs/share.png` | Where search engines find the list of pages, and the picture shown with a link to any other page |
 | `docs/theme.js`, `docs/style.css` | Light and dark themes, and the look |
-| `design/` | The design the website is built from |
+| `design/` | The design the website is built from, and the page that makes the letters for the share pictures |
 | `.github/workflows/check.yml`, `.github/workflows/prices.yml` | Start each check, then read the shops and save the prices |
 | `.github/workflows/test.yml` | Runs the tests on the `redesign` branch |
 
@@ -116,7 +118,7 @@ python3 preview.py
 
 It prints the address to open. Emails aren't really sent: read them at `/_mail` on the same address. That page also has buttons that pretend prices or stock changed, to see the alert emails.
 
-**Run the tests.** The first checks how the price checker treats shops, titles and prices, and needs `pip install -r requirements.txt`. The second checks the rules for alert emails, the product addresses, the pages Cloudflare sends and the visitor counts. The third checks the database's access rules, and needs the preview's database running.
+**Run the tests.** The first checks how the price checker treats shops, titles and prices, and needs `pip install -r requirements.txt`. The second checks the rules for alert emails, the product addresses, the pages and pictures Cloudflare sends and the visitor counts. The third checks the database's access rules, and needs the preview's database running.
 
 ```bash
 python3 test_check.py
@@ -236,4 +238,4 @@ Each check starts the next one, and GitHub's schedule is a backup.
 
 ## Disclaimer
 
-PokePrice is an independent project. It isn't affiliated with, endorsed by or sponsored by Nintendo, The Pokémon Company or any shop listed. Product names and images belong to their owners.
+PokePrice is an independent project. It isn't affiliated with, endorsed by or sponsored by Nintendo, The Pokémon Company or any shop listed. Product names and images belong to their owners. The letters in the share pictures are [Figtree](https://github.com/erikdkennedy/figtree), under [its own licence](cloudflare/letters-licence.txt).

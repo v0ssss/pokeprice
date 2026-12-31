@@ -3,6 +3,7 @@
   "$schema": "https://unpkg.com/wrangler/config-schema.json",
   "name": "pokeprice",
   "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],  // cloudflare/picture.mjs packs pictures with node:zlib
   "build": {"command": "ALERTS=on node cloudflare/build.mjs"},  // ALERTS=on: the site says alert emails are being sent
   "main": "cloudflare/worker.mjs",  // only runs for addresses that aren't a file
   "assets": {"directory": "./.site", "binding": "ASSETS"},

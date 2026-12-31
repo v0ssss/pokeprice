@@ -139,7 +139,7 @@ To switch it off, turn it off in Supabase first.
 
 ### Addresses and small files
 
-- **Pages:** `/`, `/browse?…`, `/product/NAME`, `/set/NAME`, `/type/NAME`, `/shop/ID`, `/shops`, `/releases` and the account pages. `browseLink()` and `pageFilters()` in `docs/data.js` turn filters into addresses and back. One set, type or shop with nothing else chosen has a page of its own; anything more is a `/browse` address.
+- **Pages:** `/`, `/browse?…`, `/product/NAME`, `/set/NAME`, `/type/NAME`, `/shop/ID`, `/shops`, `/releases` and the account pages. `/picture/NAME.png` is a product's share picture. `browseLink()` and `pageFilters()` in `docs/data.js` turn filters into addresses and back. One set, type or shop with nothing else chosen has a page of its own; anything more is a `/browse` address.
 - **Names:** `split.mjs` names a product from its words and language, and adds a number if another product has that name. `names.json` on the `data` branch is the record. **Never delete it.** A name is never given to a different product. When better matching gives a product a new key, the old key points to wherever most of its listings went. Its old address then redirects, and watches and older emails follow it too.
 - **Files on the `data` branch:** `product/NAME.json` (one product, or `{"to": NAME}` for an old address), `search.json.gz` (every product, without listing titles or links), `set/`, `type/` and `shop/` (the first 48 products), `shops.json` (every shop and how much it has), `releases.json` (the release calendar), `browse.json`, `sitemap.xml` and `names.json`. `data.json`, `data.json.gz`, `history.json` and `days.json.gz` stay for the next check, the alert emails, and as the site's fallback.
 - **The first page** comes from `cloudflare/worker.mjs` and `pages.mjs`, for every address that isn't a file. They run the site's own `docs/views.js` through `html.mjs`, which escapes everything, so the browser and Cloudflare can't show different things. A product page carries its own small file inside it, so `app.js` can take over without asking for anything. The worker keeps the last copy of each file for a day in case GitHub doesn't answer. Without one it sends an empty page with status 503, and the browser tries for itself.
@@ -190,6 +190,19 @@ To switch it off, turn it off in Supabase first.
 - **Asking for an email** saves a row in `watches` with the kind `release` and the `name` from `releases.json`, which is why a name can't change. If a release leaves the file, its rows stay and say nothing.
 - **The rules** are in `opened()` in `alerts/plan.mjs`. It remembers which kinds of product had pre-orders open, and a kind that wasn't open last time is news. The first look has nothing to compare with, so it goes by when each shop's listing last changed. Half an hour before they asked still counts as new, because the page they asked on can be that old. Each kind is sent at most once every 3 hours, and shops that haven't answered for 6 hours don't count. If they also watch the product, it's one line in one email.
 - **To go live:** apply `20261231060000_releases.sql`, then merge. The site and the alerts before it aren't affected. Without it the button can't save, and says so.
+
+### Share pictures
+
+- **What a picture says** comes from `pictureWords()` in `docs/views.js`. The page's tags, the Share button and the picture all use it, so they agree. It only names the shop with the cheapest price.
+- **Drawing it:** `/picture/NAME.png` goes to `worker.mjs`, and `draw()` in `cloudflare/picture.mjs` makes a PNG. Cloudflare has no fonts and little time for drawing, so `letters.mjs` has every letter and box ready-made, and built-in functions copy and pack them. On the computer this was written on, a new copy of the worker took 10 to 15 ms of computing for its first picture, then about 5 ms for each. Its first product page took 30 ms there, and those run well on the live site.
+- **The limit is 10 ms.** Cloudflare lets a worker go over now and then, not all the time. If pictures fail with error 1102, look at the worker's CPU time in Cloudflare. The paid plan allows more.
+- **To change how it looks,** edit `draw()`. For a size, letter or box, edit `design/letters.html`, open it in a browser, press its button, and replace `cloudflare/letters.mjs` with the file it saves. A test checks that the colours match `docs/style.css`.
+- **The address changes when the words do.** `pictureLink()` adds a short code made from them, because apps keep the picture they got from an address for a long time. Any code gets today's picture. A link posted last week usually keeps last week's, which has its date on it. Cloudflare keeps each one it draws for a day.
+- **If a picture can't be made,** its address leads to `share.png`. The Share window works without one.
+- **`nodejs_compat`** in `wrangler.jsonc` switches on Cloudflare's Node library. Only `picture.mjs` needs it, for `node:zlib`.
+- **The name:** the button's file is `pass-on.js` because blockers of social buttons stop names like `share.js`, and a missing file would stop the whole site from starting.
+- **The letters** are Figtree, the site's own font. Its licence has to stay beside them, in `cloudflare/letters-licence.txt`.
+- **To go live:** merge. There's nothing to change in the database.
 
 ### Watching one shop
 

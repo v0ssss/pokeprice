@@ -123,6 +123,16 @@ Screens: `browse-logged-out`, `browse-compare-open`, `browse-filters-open` (phon
 - After sending, a short message says thanks, the flag is filled in, and the window closes to where they were. If it can't be sent, it says why and keeps what they typed.
 - With accounts switched off there are no flags, because reports are kept in the same database.
 
+## Share a product
+
+- A Share button under the photo, on the product page only. It needs no account, and nothing tells us who shared what.
+- Its window shows the picture people will see, then Share link (where the phone or browser has a share window), Copy link, Save picture (Share picture on phones, which can also save it) and Close. Copying closes the window and says "Link copied." A browser that won't copy shows the link, selected.
+- **The picture** is 1200 by 630, always in the dark colours: our logo, the date of the check, the product's name, the cheapest price and who has it, one more line, "Postage not included", the site's drawn box and pokeprice.org. The extra line says the price may be out of date, or when it comes out, or the typical price if 5 or more shops have it, in that order. If it's sold out everywhere, it says so and shows no price.
+- Name only the shop with the cheapest price, never a dearer one. Say what the price is, never whether to buy.
+- Only our own artwork: no shop photos, official art or logos.
+- The same words are in the picture's description, for people who can't see it.
+- Links to every other page show one picture for the whole site, `docs/share.png`.
+
 ## Shops we check, and shop pages
 
 - `/shops` lists every shop A to Z with how much it has in stock, to check and on pre-order. The whole block opens the shop's page.

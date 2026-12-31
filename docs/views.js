@@ -1,7 +1,7 @@
 // Parts of a page that are the same in the browser and in the page Cloudflare sends first. cloudflare/html.mjs runs them there,
 // so nothing in here may look at the browser: no window, no location, no waiting. Shop titles only ever go in as text.
 import {STOCK, PLURAL, LANGS, shops, slug, today, dayOf, isOut, weekChange, goodPrice, typical, newFilters, browseLink} from './data.js';
-import {h, money, amount, plural, day, productLink, status, picture, shopLink, flag} from './ui.js';
+import {h, money, amount, plural, day, productLink, status, picture, look, shopLink, flag} from './ui.js';
 import {historyPanel} from './chart.js';
 
 // ---------- what a page is called, in the tab, in search results and in shared links ----------
@@ -11,6 +11,23 @@ export function productHead(g) {
     : best.status === 'listed' ? `Listed at ${best.store} for ${money(best.price)}.` : 'Sold out at every shop we check.';
   return {title: `${named(g)} price in Australia${g.total > 1 ? `: compare ${g.total} shops` : ''} | PokePrice`,
     description: `${now} ${g.total > 1 ? `Compare prices and stock for ${named(g)} at ${g.total} Australian shops.` : `See the price and stock for ${named(g)} in Australia.`}`};
+}
+// Where the best price is. If it's sold out everywhere, there isn't one.
+const bestAt = ({total, items: [{status, store}]}) => ({in: `${total > 1 ? 'Cheapest in stock, at' : 'In stock at'} ${store}`, listed: `Check stock with ${store}`, preorder: `Pre-order at ${store}`})[status];
+const every = g => g.total === 2 ? 'both' : `all ${g.total}`;
+// What the picture that goes with a shared link says. cloudflare/picture.mjs draws it. `at` is the time of the last check.
+export function pictureWords(g, at) {
+  const {release, items: [best]} = g, sold = best.status === 'sold', usual = typical(g);
+  return {name: named(g), price: sold ? 'Sold out' : money(best.price), where: bestAt(g) || (g.total > 1 ? `At ${every(g)} shops that list it` : `At ${best.store}`),
+    more: best.late && !sold ? 'This price may be out of date' : release && !isOut(release) ? `Comes out on ${day(dayOf(release.date), true)}` : usual ? `Typical price ${money(usual.price)} across ${plural(usual.shops, 'shop')}` : '',
+    small: sold ? '' : 'Postage not included', date: day(today(at * 1000), true), ...look(g)};
+}
+export const pictureAlt = ({name, price, where, more, small, date}) => [`${name}, ${price}`, where, more, small, date].filter(Boolean).join('. ');
+// Its address changes when the words do, because the apps that show it keep each address's picture for a long time.
+export function pictureLink(g, words) {
+  let n = 0;
+  for (const c of JSON.stringify(words)) n = Math.imul(n, 31) + c.codePointAt(0) | 0;
+  return `/picture/${g.slug}.png?${(n >>> 0).toString(36)}`;
 }
 // `kind` is set, type or shop, and `name` is what the page is about
 export function listHead(kind, name) {
@@ -112,18 +129,17 @@ export const compareWords = g => [g.total > 1 ? `Compare ${g.total} shops` : 'Se
 // ---------- the product page ----------
 // `hist` is history.json's prices, `at` the time of the last check, and `checked` the words for it.
 // `still` is the page Cloudflare sends: nothing in it needs a script. The rest is only in the browser:
-// `watch` is the button for every shop, `watching` says when it's on, and `bookmark` and `report` make the buttons to watch and to report one
-// shop's listing. `open` remembers which lists they've opened, so new prices don't close them. `release` is when it comes out, if we know.
+// `share` is the Share button, `watch` the one for every shop, `watching` says when it's on, and `bookmark` and `report` make the buttons to watch
+// and to report one shop's listing. `open` remembers which lists they've opened, so new prices don't close them. `release` is when it comes out, if we know.
 // The parts are in the order one column shows them: arrange() in app.js has the other.
-export function productView(g, {hist = [], at = Date.now() / 1000, checked, notice, watch, watching, bookmark, report, alert, open = {}, release = g.release, still}) {
+export function productView(g, {hist = [], at = Date.now() / 1000, checked, notice, share, watch, watching, bookmark, report, alert, open = {}, release = g.release, still}) {
   const best = g.items[0], change = weekChange(g, hist), good = !still && goodPrice(g, hist), usual = typical(g);
-  const where = {in: `${g.total > 1 ? 'Cheapest in stock, at' : 'In stock at'} ${best.store}`, listed: `Check stock with ${best.store}`, preorder: `Pre-order at ${best.store}`,
-    sold: g.total > 1 ? `Sold out at ${g.total === 2 ? 'both' : `all ${g.total}`} shops.` + (best.price < Infinity ? ` Lowest last price, at ${best.store}` : '')
-      : best.price < Infinity ? `Sold out. Last price at ${best.store}` : `Sold out at ${best.store}`}[best.status];
+  const where = bestAt(g) || (g.total > 1 ? `Sold out at ${every(g)} shops.` + (best.price < Infinity ? ` Lowest last price, at ${best.store}` : '')
+    : best.price < Infinity ? `Sold out. Last price at ${best.store}` : `Sold out at ${best.store}`);
   const fact = (k, v, href) => v && h('div', null, h('dt', {class: 'mut'}, k), h('dd', null, href ? h('a', {href}, v) : v));
   return [
     h('div', {class: 'item'},
-      h('div', {class: 'pic'}, picture(g, 'l')),
+      h('div', {class: 'pic'}, picture(g, 'l'), share),
       h('div', {class: 'info col g24'},
         h('div', {class: 'head col g24'}, h('div', {class: 'col g8'}, h('p', {class: 'mut'}, [g.type, g.set, g.lang].filter(Boolean).join(' · ')), h('h1', {tabindex: -1}, g.name),
             release && !isOut(release) && h('p', null, 'Comes out on ', dateOf(release), `. ${countdown(release)}.`)),

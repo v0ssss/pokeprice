@@ -4,7 +4,7 @@
 import {html, esc} from './html.mjs'; // must come first: the site's display code needs it
 import {h, money, plural, productLink} from '../docs/ui.js';
 import {fromFile, typeOf, isOut} from '../docs/data.js';
-import {productView, productHead, listHead, tile, compareWords, preNote, shopsView, shopPanel, SHOPS, releasesView, comingPanel, RELEASES} from '../docs/views.js';
+import {productView, productHead, listHead, pictureWords, pictureLink, pictureAlt, tile, compareWords, preNote, shopsView, shopPanel, SHOPS, releasesView, comingPanel, RELEASES} from '../docs/views.js';
 
 const SITE = 'https://pokeprice.org', MANY = 5; // the same as in split.mjs: search engines are asked to list a product once this many shops sell it
 // the pages docs/app.js draws by itself. Search engines are asked to leave out the ones about someone's account
@@ -17,12 +17,17 @@ const swap = (page, name, text) => { // the parts between <!-- name --> and <!--
   if (from < 0 || to < from) throw new Error(`docs/index.html has no ${name} part`);
   return page.slice(0, from) + text + page.slice(to + name.length + 10);
 };
-const head = ({title, description = 'Compare sealed Pokémon TCG prices and stock across Australian shops.', path, index}) => `<title>${esc(title)}</title>
+const PICTURE = {src: '/share.png', alt: 'PokePrice: compare Pokémon TCG prices across Australian shops'}; // what a shared link shows, unless it's for a product
+const head = ({title, description = 'Compare sealed Pokémon TCG prices and stock across Australian shops.', path, index, picture = PICTURE}) => `<title>${esc(title)}</title>
 <meta name="description" content="${esc(description)}">
 <link rel="canonical" href="${SITE}${esc(path)}">
 <meta property="og:title" content="${esc(title.replace(' | PokePrice', ''))}">
 <meta property="og:description" content="${esc(description)}">
-<meta property="og:url" content="${SITE}${esc(path)}">${index ? '' : '\n<meta name="robots" content="noindex">'}`;
+<meta property="og:url" content="${SITE}${esc(path)}">
+<meta property="og:image" content="${SITE}${esc(picture.src)}">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="${esc(picture.alt)}">${index ? '' : '\n<meta name="robots" content="noindex">'}`;
 // Someone reading without JavaScript sees when the prices were read. app.js changes it to "checked 5 minutes ago".
 const sydney = (seconds, how) => new Date(seconds * 1000).toLocaleString('en-AU', {timeZone: 'Australia/Sydney', ...how});
 const clock = seconds => `${sydney(seconds, {hour: 'numeric', minute: '2-digit'})} on ${sydney(seconds, {day: 'numeric', month: 'long', year: 'numeric'})} (Sydney time)`;
@@ -45,9 +50,9 @@ export async function answer(path, search, {shell, read}) {
     if (!text) return nothing('We can’t find that product', 'No shop we check lists it any more, or the link is incomplete.');
     const g = JSON.parse(text);
     if (g.to) return {to: '/product/' + g.to};
-    fromFile(g);
+    const words = pictureWords(fromFile(g), g.checked);
     // app.js reads the same file from the page, so it doesn't have to ask for it again. Text in a script like this never runs.
-    return {status: 200, page: build(shell, {...productHead(g), path: productLink(g), index: g.total >= MANY}, productView(g, {hist: g.history, at: g.checked, checked: checked(g.checked), still: true}),
+    return {status: 200, page: build(shell, {...productHead(g), path: productLink(g), index: g.total >= MANY, picture: {src: pictureLink(g, words), alt: pictureAlt(words)}}, productView(g, {hist: g.history, at: g.checked, checked: checked(g.checked), still: true}),
       `<script type="application/json" id="first">${text.replace(/</g, '\\u003c')}</script>`)};
   }
 
@@ -85,6 +90,14 @@ export async function answer(path, search, {shell, read}) {
     return {status: 200, page: build(shell, {title: `${APP[first] || PRIVATE[first]}, PokePrice`, path: '/' + first, index: first in APP}, [loading(), h('noscript', null, h('p', null, 'This page needs JavaScript.'))])};
   }
   return nothing();
+}
+
+// What a product's picture says and its address, {to: another product's}, or null if there's no such product.
+export async function pictured(name, read) {
+  const g = JSON.parse(await read(`product/${name}.json`));
+  if (!g || g.to) return g && {to: `/picture/${g.to}.png`};
+  const words = pictureWords(fromFile(g), g.checked);
+  return {words, link: pictureLink(g, words)};
 }
 
 // If the prices can't be read, the page still opens and app.js tries for itself. The status asks search engines to come back.

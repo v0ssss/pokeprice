@@ -24,7 +24,8 @@ export function privacy() {
     part('If you don’t have an account',
       p('We don’t ask for your details. Other companies send parts of the site to your browser. As with any website, each one sees your IP address and which browser you use:'),
       list('Cloudflare sends the site itself.', 'GitHub sends the prices.', 'Google sends the font.', 'The shops, and the companies that host their sites, send the product photos.'),
-      p('When you follow a link to a shop, that shop’s own privacy policy applies.')),
+      p('When you follow a link to a shop, that shop’s own privacy policy applies.'),
+      p('The Share button copies a product’s link or hands it to an app you choose. We don’t find out who you send it to.')),
     part('What we count',
       p('We keep totals for each day, so we know which pages are useful and how often people go on to a shop:'),
       list('How many times each page was opened. A search counts as Browse, without the words you typed or the filters you chose.', 'How many visits there were. A visit starts when someone comes from another site or opens ours directly.',
@@ -58,7 +59,7 @@ export function privacy() {
 export function terms() {
   page('Terms of use', '31 December 2026',
     part('What PokePrice does', p('PokePrice lists prices and stock for sealed Pokémon TCG products from Australian shops, so you can compare them. We don’t sell anything. When you buy, you buy from the shop, and its terms, delivery and refunds apply.')),
-    part('Prices and stock can be wrong', p('A computer reads the shops’ websites, about every half hour at best. Prices and stock can change between checks, and products can be matched to the wrong listing. If you see one, tap the flag beside it to tell us. Prices don’t include postage. Check the shop’s own page before you pay.'),
+    part('Prices and stock can be wrong', p('A computer reads the shops’ websites, about every half hour at best. Prices and stock can change between checks, and products can be matched to the wrong listing. If you see one, tap the flag beside it to tell us. Prices don’t include postage. A shared picture keeps the price from the date written on it. Check the shop’s own page before you pay.'),
       p('We try to leave out other card games, loose cards, empty boxes, and stock a shop says is opened or damaged. When a sold-out item’s last price can’t be right, we show “No price”. A computer does this too, so it can miss things or leave out something it shouldn’t.')),
     part('Release dates', p('The dates in the release calendar come from Pokémon’s own announcements, and they can change. Shops can get their stock later, and can cancel or cut back pre-orders. Check with the shop before you count on one.')),
     part('Alerts', p('Alerts rely on those checks and on email. They can arrive late, or not at all, so don’t rely on them for something you can’t afford to miss.')),
