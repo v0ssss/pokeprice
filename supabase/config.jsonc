@@ -31,6 +31,7 @@
       "otp_expiry": 1800,
       "template": {
         "confirmation": {"subject": "Confirm your PokePrice account", "content_path": "./supabase/templates/confirm.html"},
+        "magic_link": {"subject": "Your PokePrice login link", "content_path": "./supabase/templates/login.html"},
         "recovery": {"subject": "Reset your PokePrice password", "content_path": "./supabase/templates/reset.html"},
         "email_change": {"subject": "Confirm your new email for PokePrice", "content_path": "./supabase/templates/email-change.html"}
       },

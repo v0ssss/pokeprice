@@ -1,14 +1,14 @@
 -- Can anyone reach a list that isn't theirs? Run with: npx supabase@3.8.0 test db
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(26);
+select plan(30);
 
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-00000000000a', 'a@example.com'), ('00000000-0000-0000-0000-00000000000b', 'b@example.com');
-create function pg_temp.act_as(who text, signed_in_ago int default 0) returns void language sql as $$
+create function pg_temp.act_as(who text, signed_in_ago int default 0, how text default 'password') returns void language sql as $$
   select set_config('role', case when who = '' then 'anon' else 'authenticated' end, true),
     set_config('request.jwt.claims', case when who = '' then '{"role":"anon"}' else json_build_object('role', 'authenticated', 'sub', '00000000-0000-0000-0000-00000000000' || who,
-      'amr', json_build_array(json_build_object('method', 'password', 'timestamp', extract(epoch from now())::bigint - signed_in_ago)))::text end, true);
+      'amr', json_build_array(json_build_object('method', how, 'timestamp', extract(epoch from now())::bigint - signed_in_ago)))::text end, true);
 $$;
 
 select pg_temp.act_as('a');
@@ -44,10 +44,19 @@ insert into watches (kind, term, label) select 'product', 'n' || n, 'N' from gen
 select throws_ok($$insert into watches (kind, term, label) values ('product', 'one more', 'N')$$, 'PT409', 'watchlist full', 'the list stops at 300');
 
 select pg_temp.act_as('b', 600);
-select throws_ok('select delete_my_account()', 'PT403', 'password needed', 'an old login cannot delete the account');
+select throws_ok('select delete_my_account()', 'PT403', 'log in again first', 'an old login cannot delete the account');
+select pg_temp.act_as('b', 600, 'otp');
+select throws_ok('select delete_my_account()', 'PT403', 'log in again first', 'nor can one from an old emailed link');
+select pg_temp.act_as('b', 10, 'token_refresh');
+select throws_ok('select delete_my_account()', 'PT403', 'log in again first', 'nor can anything that isn''t a password or a link');
 select pg_temp.act_as('b', 10);
 select lives_ok('select delete_my_account()', 'a fresh one can');
 reset role;
+insert into auth.users (id, email) values ('00000000-0000-0000-0000-00000000000c', 'c@example.com');
+select pg_temp.act_as('c', 10, 'otp');
+select lives_ok('select delete_my_account()', 'so can someone who just opened an emailed link');
+reset role;
+select is((select count(*)::int from auth.users where email = 'c@example.com'), 0, 'and then their login is gone');
 select is((select count(*)::int from auth.users where email like '_@example.com'), 1, 'only B''s login is gone');
 select is((select array_agg(user_id::text) from watches where user_id::text in ('00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-00000000000b')), array['00000000-0000-0000-0000-00000000000a'], 'and only B''s list');
 select is((select count(*)::int from pg_tables t where schemaname = 'public' and not exists (select 1 from pg_class c where c.oid = format('%I.%I', t.schemaname, t.tablename)::regclass and c.relrowsecurity)), 0, 'every public table has access rules on');
