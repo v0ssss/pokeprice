@@ -1,9 +1,13 @@
 // How many booster packs are in a product, so prices can be compared by the pack. Never guess a count: a product that isn't covered here shows no price
-// per pack. If there are no sets in here at all, the site leaves out everything to do with packs.
+// per pack.
+
+// Has the owner checked the numbers below? Until this is true the site leaves out everything to do with packs.
+const CHECKED = false;
+
 // The numbers are for the booster box, the Elite Trainer Box, Pokémon Center's own Elite Trainer Box and the booster bundle, in that order. They come
 // from Pokémon's product pages. 0 means the set has none, or that its count hasn't been checked.
 const TYPES = ['Booster Box', 'Elite Trainer Box', 'Pokémon Center ETB', 'Booster Bundle'];
-export const COUNTS = new Map([
+export const TABLE = new Map([
   [[36, 9, 11, 6], 'Flowing Fists', 'Delta Reign', 'Pitch Black', 'Chaos Rising', 'Perfect Order', 'Phantasmal Flames', 'Destined Rivals', 'Journey Together', 'Surging Sparks',
     'Stellar Crown', 'Twilight Masquerade', 'Temporal Forces', 'Paradox Rift', 'Obsidian Flames'],
   [[36, 9, 11, 0], 'Paldea Evolved'],
@@ -14,6 +18,7 @@ export const COUNTS = new Map([
   [[0, 10, 12, 0], 'Pokémon GO'],
   [[0, 10, 0, 0], 'Shining Fates', "Champion's Path", 'Hidden Fates'],
 ].flatMap(([counts, ...sets]) => sets.map(set => [set, counts])));
+export const COUNTS = new Map(CHECKED ? TABLE : []);
 // an unusual version of a product that has a count of its own, by its key
 const ALSO = {'English|Booster Box|booster enhanced journey together': 36};
 

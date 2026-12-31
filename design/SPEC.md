@@ -51,7 +51,7 @@ All of them are at the top of `docs/style.css`.
 **Price per pack**
 
 - The best price divided by the packs inside, to compare products of different sizes. Only for counts in `docs/packs.js`, which come from Pokémon's own pages. Never guess one: without a count, nothing is shown. That leaves out other languages, tins and collections.
-- With no counts in that file, everything about packs disappears: this figure, the sort, the budget tool and the strip on a set's page.
+- The owner checks the counts first. Until `CHECKED` in that file is `true`, everything about packs stays off: this figure, the sort, the budget tool and the strip on a set's page.
 
 **Shelves**
 

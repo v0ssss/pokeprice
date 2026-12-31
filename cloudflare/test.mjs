@@ -5,7 +5,9 @@ import {crc32, gunzipSync, inflateSync} from 'node:zlib';
 import {addresses, split, websites} from '../split.mjs';
 import {group, fromIndex, fromFile, towards, search, results, firstLook, newFilters, browseLink, pageFilters, readFilters, slug, PLURAL, TYPES, GROUPS, ACCESSORIES, groupOf, faces, alike, coverDeal, picks, packBuys, newestSets, setFacts, showcase, stockStep, sortShops, findShops, justIn, drops, sorts, writeFilters, typeOf, typical, limitRange, shopsWithin, priceLimits, listingNotes, today, stretches, shopList, releaseList, releaseOf, releaseMonths, dayOf, WRONG} from '../docs/data.js';
 
-import {COUNTS, packsInside, perPack, bestBuy} from '../docs/packs.js';
+import {COUNTS, TABLE, packsInside, perPack, bestBuy} from '../docs/packs.js';
+
+for (const [set, n] of TABLE) COUNTS.set(set, n); // prices per pack are tested whether or not the site shows them yet
 
 const NOW = Math.floor(Date.now() / 1000);
 let n = 0;
