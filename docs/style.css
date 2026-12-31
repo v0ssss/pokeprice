@@ -168,8 +168,10 @@ summary::-webkit-details-marker{display:none}
 .bay-info>a:hover :is(h2,h3){text-decoration:underline}
 .bay-info>a span{display:block;margin-top:3px;color:var(--text-muted)}
 .bay-info .st{color:var(--text)}
+.bay-info .per-pack{margin-top:auto;padding-top:7px;color:var(--accent);font-weight:750}
 .bay-info .b{position:relative;z-index:1;width:100%;min-height:44px;margin-top:auto;padding:0 4px;font-size:15px}
 .bay-info>:nth-last-child(2){margin-bottom:9px}
+.per-pack+.b{margin-top:0}
 /* the tag hangs from the edge of the shelf, with a hole punched in it. It comes after the name when it's read out */
 .price-tag{order:-1;position:relative;z-index:1;align-self:flex-start;display:flex;align-items:center;min-height:48px;margin:-10px 0 5px;padding:10px 13px 9px 29px;pointer-events:none;background:radial-gradient(circle at 14px 50%,var(--tag-hole) 0 4px,transparent 4.5px) var(--tag);color:var(--tag-text);clip-path:polygon(10px 0,100% 0,100% 100%,10px 100%,0 calc(100% - 10px),0 10px);transform-origin:14px 0}
 .price-tag .price{font-size:36px}
@@ -205,7 +207,7 @@ summary::-webkit-details-marker{display:none}
 .strip label{position:relative;display:block;background:var(--field);color:var(--ink);line-height:1}
 .strip label>span:first-child{position:absolute;z-index:1;left:14px;top:9px;font-size:13px;font-weight:650;pointer-events:none}
 .strip .in{display:block;min-height:62px;padding-top:23px;padding-bottom:3px;line-height:36px;white-space:nowrap;overflow:hidden}
-.strip :is(select,.pick){background-position:right 12px bottom 12px}
+.strip :is(select,.pick){padding-right:34px;background-position:right 12px bottom 12px;font-stretch:88%}
 .space .in:not(.pick){color:#5a608f}
 .pills{display:flex;flex-wrap:wrap;gap:8px 22px;margin:4px 0 22px}
 .pills>div{display:flex;flex-wrap:wrap;gap:4px}
@@ -283,6 +285,20 @@ summary::-webkit-details-marker{display:none}
 .set-index b{display:block;font-size:17px;color:var(--text)}
 .set-index a:hover{background:var(--lilac)}
 .set-index a:hover :is(strong,span,b){color:var(--ink)}
+/* what a budget buys, with a block for every pack */
+.budget{--line:#aeb6e6;background:var(--pale);color:var(--ink)}
+.budget-grid{display:grid;grid-template-columns:minmax(250px,1fr) 2.3fr;align-items:start;gap:28px 56px}
+.budget label{font-weight:700}
+.sum{margin:6px 0 14px;line-height:0}
+.sum .price{font-size:clamp(110px,15vw,196px)}
+.budget li{border-top:2px solid}
+.budget li a{display:grid;grid-template-columns:118px minmax(0,1fr);align-content:center;align-items:center;gap:7px 22px;min-height:72px;padding:13px 0;font-size:15px;line-height:1.35;text-decoration:none}
+.budget li a:hover>span{text-decoration:underline}
+.budget .display{grid-row:span 2;font-size:44px}
+.budget small{font-size:17px;font-weight:750;font-stretch:90%;letter-spacing:0}
+.pack-blocks{display:flex;flex-wrap:wrap;gap:3px;color:#7c5fd0}
+.pack-blocks i{width:11px;height:17px;background:currentColor}
+.type-box .pack-blocks{color:#4c59cf}.type-blister .pack-blocks{color:#23925a}.type-bundle .pack-blocks{color:var(--ink)}.type-etb .pack-blocks{color:#b8407c}
 .pitch{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:20px 48px;background:var(--pink);color:var(--ink)}
 .pitch p{max-width:46ch;margin-top:12px}
 @media (max-width:1000px){
@@ -299,6 +315,9 @@ summary::-webkit-details-marker{display:none}
   .cover-text{padding-block:28px 0}
   .cover-text>p{margin:12px 0 18px;font-size:18px}
   .short{gap:0 14px;font-size:14px;font-stretch:84%}
+  .budget-grid{grid-template-columns:minmax(0,1fr)}
+  .budget li a{grid-template-columns:86px minmax(0,1fr)}
+  .budget .display{font-size:36px}
 }
 @media (max-width:700px){
   .restock a{grid-template-columns:minmax(0,1fr) auto}
@@ -330,6 +349,7 @@ summary::-webkit-details-marker{display:none}
 .tile p{margin-top:4px;font-size:14px;line-height:1.35;font-weight:500;text-wrap:balance}
 .tile-pic{position:relative;align-self:flex-end;width:74%;aspect-ratio:1;margin:auto -4% -2% 0}
 .tile-pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:50% 100%;transform-origin:50% 100%}
+.tile .tile-per-pack{position:absolute;left:18px;bottom:16px;max-width:4.5em;margin:0;font-size:15px;line-height:1.1;font-weight:800}
 .tile .corner{top:0}
 .tile .corner:focus-visible{outline-color:currentColor;outline-offset:-6px} /* inside, because the tile cuts off what's outside it */
 .tile.long:not(.tile-wide,.tile-xl) .price{font-size:clamp(38px,4.6vw,66px)}
@@ -340,6 +360,7 @@ summary::-webkit-details-marker{display:none}
 .tile-xl .price{font-size:clamp(100px,14vw,200px)}
 .tile-xl h3{font-size:clamp(22px,2.4vw,32px)}
 .tile-xl p{font-size:16px}
+.tile-xl .tile-per-pack{left:28px;bottom:26px;font-size:20px}
 .tab{align-self:flex-start;margin-top:10px;padding:6px 9px;background:#fff;color:var(--ink);font-size:14px;line-height:1;font-weight:700}
 /* a dark tile. Its photo sits inside a white disc, because on the dark colour it would turn dark too. At 70% even a square one keeps its corners in */
 .deep{--type:#0d4a5c;color:#fff}
@@ -353,7 +374,9 @@ summary::-webkit-details-marker{display:none}
 .days~p{margin-bottom:12px}
 .of-1{grid-template-columns:minmax(0,1fr)}.of-2{grid-template-columns:repeat(2,minmax(0,1fr))}.of-3{grid-template-columns:repeat(3,minmax(0,1fr))}
 @media (max-width:980px){.mosaic:not(.of-1){grid-template-columns:repeat(2,minmax(0,1fr))}.of-3>:last-child{grid-column:1/-1}}
-@media (max-width:600px){.tile{min-height:322px;padding:14px 14px 0}.tile h3{font-size:16px}.tile-xl{min-height:460px;padding:20px 20px 0}.tile-xl h3{font-size:22px}}
+@media (max-width:600px){.tile{min-height:322px;padding:14px 14px 0}.tile h3{font-size:16px}.tile-xl{min-height:460px;padding:20px 20px 0}.tile-xl h3{font-size:22px}
+  .tile .tile-per-pack{left:14px;bottom:12px;font-size:14px}.tile-xl .tile-per-pack{left:20px;bottom:20px;font-size:18px}
+  .tile:not(.tile-wide,.tile-xl) .tile-per-pack~.tile-pic{width:68%;margin-right:-10%}} /* room for the words beside it */
 /* the big one is as wide as a tablet, so its picture goes beside the words */
 @media (min-width:601px) and (max-width:980px){.tile-xl{min-height:430px}.tile-xl>:not(.tile-pic,.corner){max-width:47%}.tile-xl .tile-pic{position:absolute;right:-5%;bottom:-13%;width:58%;margin:0}}
 
@@ -397,15 +420,17 @@ summary::-webkit-details-marker{display:none}
 .ruler .rail,.ruler .fill{stroke-width:10}
 .ruler .rail{stroke:#8a95e6}
 .ruler text{fill:var(--ink);font-size:14px;font-weight:700}
-.ruler input{appearance:none;-webkit-appearance:none;position:absolute;left:0;bottom:0;width:100%;height:44px;margin:0;padding:0;background:none;cursor:pointer}
-.ruler input::-webkit-slider-runnable-track{height:10px;background:none}
-.ruler input::-moz-range-track{height:10px;background:none}
-.ruler input::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:38px;margin-top:-14px;border:0;border-radius:0;background:var(--ink)}
-.ruler input::-moz-range-thumb{width:26px;height:38px;border:0;border-radius:0;background:var(--ink)}
+/* a slider: this one's line is drawn above, and the one on Home fills its own */
+[type=range]{appearance:none;-webkit-appearance:none;display:block;width:100%;height:44px;margin:0;padding:0;background:none;cursor:pointer}
+[type=range]::-webkit-slider-runnable-track{height:10px;background:linear-gradient(var(--ink),var(--ink)) 0/var(--fill,0) 100% no-repeat var(--line,none)}
+[type=range]::-moz-range-track{height:10px;background:linear-gradient(var(--ink),var(--ink)) 0/var(--fill,0) 100% no-repeat var(--line,none)}
+[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:38px;margin-top:-14px;border:0;border-radius:0;background:var(--ink)}
+[type=range]::-moz-range-thumb{width:26px;height:38px;border:0;border-radius:0;background:var(--ink)}
 /* the ring goes around the thumb, not the whole line */
-.ruler input:focus-visible{outline:0;box-shadow:none!important}
-.ruler input:focus-visible::-webkit-slider-thumb{outline:3px solid #fff;outline-offset:2px;box-shadow:0 0 0 6px var(--ink)}
-.ruler input:focus-visible::-moz-range-thumb{outline:3px solid #fff;outline-offset:2px;box-shadow:0 0 0 6px var(--ink)}
+[type=range]:focus-visible{outline:0;box-shadow:none!important}
+[type=range]:focus-visible::-webkit-slider-thumb{outline:3px solid #fff;outline-offset:2px;box-shadow:0 0 0 6px var(--ink)}
+[type=range]:focus-visible::-moz-range-thumb{outline:3px solid #fff;outline-offset:2px;box-shadow:0 0 0 6px var(--ink)}
+.ruler input{position:absolute;left:0;bottom:0}
 .limit-band>.sm{margin-top:6px;font-weight:600}
 @media (scripting:none){.ruler :is(input,.rail,.fill){display:none}.ruler .over{stroke:var(--ink)}.ruler svg{height:128px}}
 /* Rows the slider will hide are in the page Cloudflare sends, for people without JavaScript. theme.js takes .still off if our scripts can't run,
@@ -698,6 +723,7 @@ dialog::backdrop{background:#0b0c19cc}
   .pr.big{font-size:52px}
   dialog{width:100%;max-width:none;max-height:88vh;max-height:88dvh;margin:auto 0 0}
 }
+@media (max-width:380px){.strip :is(select,.pick){font-stretch:80%}}
 @media (max-width:370px){.alert-band.hold{min-height:497px}.cover-deal{min-height:372px}}
 @media (max-width:560px){
   #compare{width:100%;height:100vh;height:100dvh;max-height:none;margin:0}

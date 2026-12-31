@@ -1,8 +1,8 @@
-import {STOCK, LANGS, TYPES, GROUPS, groupOf, faces, alike, group, fromIndex, fromFile, shops, search, results, newFilters, noFilters, readFilters, writeFilters, maxPrice,
+import {STOCK, LANGS, TYPES, GROUPS, groupOf, faces, alike, group, fromIndex, fromFile, shops, search, results, newFilters, noFilters, readFilters, writeFilters, sorts, maxPrice,
   pageFilters, browseLink, firstLook, inStock, shopList, releaseList, releaseOf, isOut, coverDeal} from './data.js';
 import {h, put, cross, mark, letter, tick, lens, money, plural, ago, productLink, photo, picture, shopLink} from './ui.js';
 import {homePage} from './home.js';
-import {productView, productHead, listHead, bay as lit, shelf, darkShelf, kinds, field, SORTS, compareWords, parts, shopRows, preNote, secondHand, named, shopsView, shopPanel, SHOPS,
+import {productView, productHead, listHead, bay as lit, shelf, darkShelf, kinds, field, compareWords, parts, shopRows, preNote, secondHand, named, shopsView, shopPanel, SHOPS,
   releasesView, comingPanel, RELEASES} from './views.js';
 import {reportButton} from './wrong-match.js';
 import {shareButton} from './pass-on.js';
@@ -239,7 +239,7 @@ function browse() {
   // phones have the list below all of this, so searching from the keyboard goes down to it
   const strip = h('form', {class: 'strip', role: 'search', onsubmit: e => { e.preventDefault(); document.activeElement.blur(); if (count.getBoundingClientRect().top > innerHeight * .6) count.scrollIntoView(); }},
     field('Search', q, true), pick('Product type', 'type', [['', 'All product types'], ...same(Object.keys(TYPES))]), pick('Set', 'set', [['', 'All sets'], ...same((data.sets || []).filter(s => used.has(s)))]),
-    pick('Shop', 'store', [['', 'All shops'], ...same(Object.keys(data.stores).sort((a, b) => a.localeCompare(b)))]), pick('Sort', 'sort', SORTS), field('Highest price', max));
+    pick('Shop', 'store', [['', 'All shops'], ...same(Object.keys(data.stores).sort((a, b) => a.localeCompare(b)))]), pick('Sort', 'sort', sorts()), field('Highest price', max));
   const chip = (label, is, fn) => {
     const b = h('button', {class: 'chip', type: 'button', onclick: () => change(fn)}, label);
     b.sync = () => b.setAttribute('aria-pressed', is());

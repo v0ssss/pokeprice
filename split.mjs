@@ -79,7 +79,7 @@ export function split({data, past = {}, days = {}, before = [], old = {}, sites 
 
   const list = (path, f, name) => {
     const {found, pre} = firstLook(groups, f, sets), shop = f.store && shops.find(s => s.name === f.store);
-    if (found.length) add(path + '.json', {name, checked: data.checked, count: found.length, ...(pre ? {pre} : {}), ...(shop ? {shop} : {}), ...(f.set ? dated((data.releases || []).find(r => r.set === f.set)) : {}), products: found.slice(0, FIRST).map(({g, best}) => ({slug: g.slug, name: g.name, type: g.type, set: g.set, lang: g.lang, image: g.image, dark: g.dark, total: g.total,
+    if (found.length) add(path + '.json', {name, checked: data.checked, count: found.length, ...(pre ? {pre} : {}), ...(shop ? {shop} : {}), ...(f.set ? dated((data.releases || []).find(r => r.set === f.set)) : {}), products: found.slice(0, FIRST).map(({g, best}) => ({key: g.key, slug: g.slug, name: g.name, type: g.type, set: g.set, lang: g.lang, image: g.image, dark: g.dark, total: g.total,
       best: {store: best.store, status: best.status, price: best.price < Infinity ? best.price : null}})), ...buttons});
     return found.length;
   };

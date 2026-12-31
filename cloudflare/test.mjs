@@ -3,7 +3,9 @@ import test from 'node:test';
 import {deepEqual, equal, match, doesNotMatch, ok} from 'node:assert/strict';
 import {crc32, gunzipSync, inflateSync} from 'node:zlib';
 import {addresses, split, websites} from '../split.mjs';
-import {group, fromIndex, fromFile, search, results, firstLook, newFilters, browseLink, pageFilters, readFilters, slug, PLURAL, TYPES, GROUPS, ACCESSORIES, groupOf, faces, alike, coverDeal, picks, newestSets, justIn, drops, typeOf, typical, limitRange, shopsWithin, priceLimits, listingNotes, today, stretches, shopList, releaseList, releaseOf, WRONG} from '../docs/data.js';
+import {group, fromIndex, fromFile, search, results, firstLook, newFilters, browseLink, pageFilters, readFilters, slug, PLURAL, TYPES, GROUPS, ACCESSORIES, groupOf, faces, alike, coverDeal, picks, packBuys, newestSets, justIn, drops, sorts, writeFilters, typeOf, typical, limitRange, shopsWithin, priceLimits, listingNotes, today, stretches, shopList, releaseList, releaseOf, WRONG} from '../docs/data.js';
+
+import {COUNTS, packsInside, perPack, bestBuy} from '../docs/packs.js';
 
 const NOW = Math.floor(Date.now() / 1000);
 let n = 0;
@@ -170,7 +172,7 @@ test('every type and set has an address that leads back to it', () => {
 Object.assign(process.env, {SUPABASE_URL: 'https://abcdefgh.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test'}); // made up. Nothing here goes further than a stand-in for fetch()
 await import('./build.mjs');
 const {default: worker} = await import('./worker.mjs');
-const {readFileSync} = await import('node:fs'), {pictureWords, pictureLink, productView, shelf, darkShelf} = await import('../docs/views.js'), {h, splitPrice, price, photo} = await import('../docs/ui.js'), {homePage} = await import('../docs/home.js'), {drawing, pattern} = await import('../docs/art.js'), {html} = await import('./html.mjs'), {draw} = await import('./picture.mjs'), {FONTS, PAIRS, OWN, COLOURS} = structuredClone(await import('./letters.mjs').then(m => ({...m})));
+const {readFileSync} = await import('node:fs'), {pictureWords, pictureLink, productView, bay, tile, shelf, darkShelf} = await import('../docs/views.js'), {h, splitPrice, price, photo} = await import('../docs/ui.js'), {homePage, budgetRows, buyRow} = await import('../docs/home.js'), {drawing, pattern} = await import('../docs/art.js'), {html} = await import('./html.mjs'), {draw} = await import('./picture.mjs'), {FONTS, PAIRS, OWN, COLOURS} = structuredClone(await import('./letters.mjs').then(m => ({...m})));
 const shell = readFileSync(new URL('../.site/index.html', import.meta.url), 'utf8'), real = globalThis.fetch;
 const NASTY = '<img src=x onerror=alert(1)></script><script>alert(2)</script>"\'&';
 const five = ['A', 'B', 'C', 'D', 'E'].map((s, n) => listing({store: 'Shop ' + s, price: 300 + n, title: s === 'B' ? NASTY : undefined, ...(s === 'E' ? {status: 'sold', price: null} : {})}));
@@ -594,8 +596,8 @@ test('the week’s biggest price drops need a week of prices and four real drops
   deepEqual([drops(groups, was(['A', 'B', 'C', 'D'])), drops(groups, was(['A', 'B', 'C', 'D', 'E'], -6)), drops(groups, {})], [[], [], []], 'three drops, six days, and nothing yet');
 });
 const HOME = [sold('Booster Box', 'Flowing Fists', same(4, 299), {status: 'preorder'}), sold('Booster Box', 'Delta Reign', [1240.5, ...same(11, 1550)]), sold('Elite Trainer Box', 'A', same(11)), sold('Booster Pack', 'B', same(10, 7.95)), sold('Booster Bundle', 'C', same(9)), sold('Blister', 'D', same(8)), sold('Tin', 'E', same(7)), sold('Booster Box', 'F', same(6), {lang: 'Japanese'}), listing({store: 'Binder Shop', type: ACCESSORIES, kind: 'accessory', key: 'binder', name: 'Binder'})].flat();
-function front(items, {past = {}, sets, ...tools} = {}, releases = []) { // from the search index, as the browser does it
-  const made = {...world(items), releases}, data = JSON.parse(gunzipSync(split({data: {...made, sets: sets || made.sets}}).get('search.json.gz'))), groups = fromIndex(data), page = homePage();
+function front(items, {past = {}, sets, search, ...tools} = {}, releases = []) { // from the search index, as the browser does it
+  const made = {...world(items), releases}, data = JSON.parse(gunzipSync(split({data: {...made, sets: sets || made.sets}}).get('search.json.gz'))), groups = fromIndex(data), page = homePage(search);
   page.fill({data, groups, past, deal: data.deal && {...data.deal, g: groups.get(data.deal.key)}}, {corner: () => null, checked: () => 'Prices checked just now', ...tools});
   return html([page.box]);
 }
@@ -643,6 +645,91 @@ test('one of Home’s newest sets: when it comes out, or how many shops have it 
   const page = front([...sold('Tin', 'One', same(3), {status: 'preorder'}), ...sold('Tin', 'Two', same(2), {status: 'preorder'}), ...sold('Tin', 'Three', same(1)), ...sold('Tin', 'Four', same(4))], {sets: ['One', 'Two', 'Three', 'Four']}, [release('One', 5), release('Two', 1), release('Three', -200)]);
   const rows = [...page.split('Newest sets')[1].split('</section>')[0].matchAll(/<li><a href="\/set\/(\w+)">.*?<\/li>/g)].map(m => [m[1], m[0].replace(/<img[^>]*>/, '').replace(/<[^>]*>/g, '|').replace(/\|+/g, '|')]);
   deepEqual(rows, [['one', '|One|in 5 days|3 shops| with pre-orders|'], ['two', '|Two|tomorrow|2 shops| with pre-orders|'], ['three', `|Three|1 shop| with it in stock|${new Date((today() - 200) * 864e5).toLocaleDateString('en-AU', {month: 'short', year: 'numeric', timeZone: 'UTC'})}|`], ['four', '|Four|4 shops| with it in stock|']]);
+});
+
+// ---------- the price of a pack ----------
+const inside = (type, set, more) => packsInside({lang: 'English', type, set, key: `English|${type}|${set}`, name: `${set} ${type}`, ...more});
+// what the site is like before anyone has checked the counts
+function uncounted(look) { const all = [...COUNTS]; COUNTS.clear(); try { return look(); } finally { for (const [set, n] of all) COUNTS.set(set, n); } }
+test('the packs in a product: only a count we know, for the plain English one', () => {
+  const kinds = ['Booster Box', 'Elite Trainer Box', 'Pokémon Center ETB', 'Booster Bundle', 'Booster Pack', 'Sleeved Pack'], counts = set => kinds.map(type => inside(type, set));
+  deepEqual([counts('Delta Reign'), counts('Ascended Heroes'), counts('Evolving Skies'), counts('Crown Zenith')], [[36, 9, 11, 6, 1, 1], [0, 9, 11, 6, 1, 1], [36, 8, 10, 0, 1, 1], [0, 10, 12, 6, 1, 1]]);
+  equal(inside('Booster Box', 'Journey Together', {key: 'English|Booster Box|booster enhanced journey together'}), 36, 'the Enhanced box');
+  for (const [type, set, more, why] of [['Tin', 'Delta Reign', {}, 'tins differ'], ['Build & Battle', 'Delta Reign', {}, 'no count for these'], ['Case / multi-buy', 'Delta Reign', {}, 'a case'], ['Booster Box', 'Team Up', {}, 'a set we haven’t checked'], ['Booster Box', '', {}, 'no set'],
+    ['Booster Box', 'Delta Reign', {lang: 'Japanese', key: 'Japanese|Booster Box|Delta Reign'}, 'Japanese'], ['Booster Box', 'Delta Reign', {key: 'English|Booster Box|Delta Reign|half'}, 'half a box'], ['Booster Box', 'Journey Together', {key: 'English|Booster Box|booster enhanced journey together topper'}, 'an unusual box'],
+    ['Booster Pack', 'Perfect Order', {key: 'English|Booster Pack|fun perfect'}, 'a small pack'], ['Booster Box', 'Delta Reign', {key: undefined}, 'a file from before it had the key']]) equal(inside(type, set, more), 0, why);
+  const blister = name => inside('Blister', 'Pitch Black', {key: 'x', name});
+  deepEqual(['Pitch Black Three-Booster Blister', 'Pitch Black 3 Pack Blister Binacle', '2-Pack Blister [Zarude]', 'Mega Evolutions 5 Pitch Black Three Booster Blister', 'Three Pack Booster Blister (2. Jolteon)', 'Pin Blister (2. Inteleon)', 'Checklane Blister', '13 Pack Blister', undefined].map(blister), [3, 3, 2, 3, 3, 0, 0, 0, 0]);
+  equal(inside('Blister', 'Pitch Black', {name: '3-Pack Blister', lang: 'Korean'}), 0);
+});
+test('every set with a count is spelt the way the catalogue spells it', () => {
+  const known = readFileSync(new URL('../catalog.py', import.meta.url), 'utf8').split('SETS = {')[1];
+  for (const [set, counts] of COUNTS) { ok(known.includes(`"${set}": "`), set); ok(counts.length === 4 && counts.every(n => [0, 6, 8, 9, 10, 11, 12, 36].includes(n)), set); }
+});
+test('the best buy: the most packs, then the lower total, then the lower price', () => {
+  equal(perPack(259.95, 36).toFixed(2), '7.22'); equal(perPack(259.95, 0), null);
+  const p = (name, price, packs) => ({name, price, packs}), best = (list, budget) => { const b = bestBuy(list, budget); return b && [b.product.name, b.units, b.packs, Number(b.total.toFixed(2))]; };
+  deepEqual(best([p('box', 260, 36), p('bundle', 55, 6), p('pack', 7.5, 1)], 300), ['pack', 40, 40, 300], 'to the cent');
+  deepEqual(best([p('box', 260, 36), p('bundle', 55, 6)], 259.99), ['bundle', 4, 24, 220]);
+  deepEqual(best([p('a', 50, 6), p('b', 45, 6)], 100), ['b', 2, 12, 90], 'the same packs for less');
+  deepEqual(best([p('one', 10, 1), p('two', 19, 2)], 20), ['two', 1, 2, 19], 'the same packs for less, though each costs more');
+  deepEqual(best([p('two', 20, 2), p('one', 10, 1)], 20), ['one', 2, 2, 20], 'the same packs for the same, to the cent');
+  deepEqual([best([p('a', 100, 9)], 100), best([p('a', .1, 1)], .3)], [['a', 1, 9, 100], ['a', 3, 3, .3]], 'all of it, and adding cents up');
+  deepEqual([best([p('a', 20, 0)], 100), best([p('a', 101, 9)], 100), best([], 100)], [null, null, null]);
+});
+test('Cheapest per pack: a way to sort, with what we can’t count last', () => {
+  const items = [sold('Booster Box', 'Delta Reign', [288]), sold('Booster Pack', 'Delta Reign', [7.95, 9]), sold('Booster Bundle', 'Delta Reign', [60]), sold('Tin', 'Delta Reign', [5]), sold('Tin', 'Flowing Fists', [6, 7])].flat(), look = sort => search(group(world(items)), {...newFilters(), sort}).map(x => x.g.name);
+  deepEqual(look('pack'), ['Delta Reign Booster Pack', 'Delta Reign Booster Box', 'Delta Reign Booster Bundle', 'Flowing Fists Tin', 'Delta Reign Tin']);
+  const f = readFilters(new URLSearchParams('sort=pack')); equal(f.sort, 'pack'); equal(writeFilters(f), 'sort=pack');
+  deepEqual(sorts().map(([, label]) => label), ['Most shops first', 'Just restocked', 'Cheapest first', 'Cheapest per pack', 'Dearest first']);
+  uncounted(() => { equal(readFilters(new URLSearchParams('sort=pack')).sort, 'shops'); equal(sorts().length, 4); });
+  equal(readFilters(new URLSearchParams('sort=low')).sort, 'low'); equal(readFilters(new URLSearchParams('sort=x')).sort, 'shops');
+});
+test('what each pack comes to, on a shelf, a tile and the product’s page', async () => {
+  const best = (type, more) => { const [g] = group(world(sold(type, 'Delta Reign', [299], more))).values(); return [g, g.items[0]]; }, shown = (...a) => [html([bay(...best(...a))]), html([tile(...best(...a))])].map(s => /class="(?:tile-)?per-pack">([^<]*)</.exec(s)?.[1]);
+  deepEqual(shown('Booster Box'), ['$8.31 a pack', '$8.31 a pack']);
+  deepEqual([shown('Booster Box', {status: 'preorder'})[0], shown('Booster Box', {status: 'listed'})[0]], ['$8.31 a pack', '$8.31 a pack']);
+  for (const [why, ...a] of [['one pack', 'Booster Pack'], ['sold out', 'Booster Box', {status: 'sold'}], ['no price', 'Booster Box', {status: 'sold', price: null}], ['unknown', 'Tin']]) deepEqual(shown(...a), [undefined, undefined], why);
+  match((await open('/product/delta-reign-booster-box-english')).main, /<dl class="facts"><div><dt>Each of 36 packs<\/dt><dd>\$8\.33<\/dd><\/div><div><dt>Compared at/);
+  match((await open('/type/booster-boxes')).main, /<span class="per-pack">\$8\.33 a pack<\/span><a class="b q"/, 'it’s in the page as sent');
+  uncounted(() => { deepEqual(shown('Booster Box'), [undefined, undefined]); doesNotMatch(html(productView(best('Booster Box')[0], {still: true, checked: () => ''})), /Each of/); });
+});
+test('what a budget can buy: only prices more than one shop backs up', () => {
+  const buys = (...lists) => packBuys(group(world(lists.flat()))).map(b => [b.g.name, b.packs, b.price, b.pre]), box = (prices, more) => sold('Booster Box', 'Delta Reign', prices, more), first = (list, more) => { Object.assign(list[0], more); return list; };
+  deepEqual(buys(box([299, 310, 320])), [['Delta Reign Booster Box', 36, 299, false]]);
+  deepEqual(buys(box([299, 310, 320], {status: 'preorder'})), [['Delta Reign Booster Box', 36, 299, true]]);
+  deepEqual(buys(first(box([320, 299, 310], {status: 'preorder'}), {status: 'in'})), [['Delta Reign Booster Box', 36, 320, false]], 'in stock before pre-orders');
+  deepEqual(buys(box([299, 310])), [], 'two shops');
+  deepEqual(buys(first(box([299, 310, 320]), {store: 'Shop 2'})), [], 'two shops, one with it twice');
+  deepEqual(buys(box([299, 310, 320], {status: 'listed'})), [], 'the shop doesn’t say it has any');
+  deepEqual(buys(first(box([299, 310, 320]), {status: 'sold'})), [], 'one of the three is sold out');
+  deepEqual([buys(box([180, 300, 320])).length, buys(box([179, 300, 320])).length], [1, 0], 'over 40% under the middle price is more likely a wrong match');
+  deepEqual(buys(first(box([250, 300, 310, 320]), {store: 'Shop C'})), [['Delta Reign Booster Box', 36, 300, false]], 'its shop didn’t answer last time');
+  deepEqual(buys(sold('Tin', 'Delta Reign', same(5))), [], 'nobody knows how many packs');
+});
+test('what a budget buys, in words, with the most packs first', () => {
+  const things = [sold('Booster Pack', 'Chaos Rising', same(3, 7.15)), sold('Sleeved Pack', 'Chaos Rising', same(3, 7.95)), sold('Booster Box', 'Delta Reign', same(3, 299)), sold('Booster Box', 'Perfect Order', same(3, 259.95)), sold('Blister', 'Flowing Fists', same(3, 26), {status: 'preorder', name: 'Flowing Fists Three-Booster Blister'}),
+    sold('Booster Bundle', 'Pitch Black', same(3, 54.99)), sold('Elite Trainer Box', 'Flowing Fists', same(3, 109.9), {status: 'preorder'}), sold('Pokémon Center ETB', 'Pitch Black', same(3, 90))].flat(), buys = packBuys(group(world(things)));
+  const rows = (amount, from = buys) => budgetRows(from, amount).map(r => plain(html([buyRow(r)])).slice(1, -1));
+  deepEqual(rows(300), ['41| packs|41 single packs of Chaos Rising, $293.15 all up', '36| packs|1 booster box of Perfect Order, $259.95 all up', '33| packs|11 three-pack blisters of Flowing Fists on pre-order, $286.00 all up',
+    '30| packs|5 booster bundles of Pitch Black, $274.95 all up', '18| packs|2 Elite Trainer Boxes of Flowing Fists on pre-order, $219.80 all up']);
+  deepEqual(rows(20), ['2| packs|2 single packs of Chaos Rising, $14.30 all up', '0| packs|Three-pack blisters start at $26.00, for Flowing Fists on pre-order', '0| packs|Booster bundles start at $54.99, for Pitch Black',
+    '0| packs|Elite Trainer Boxes start at $109.90, for Flowing Fists on pre-order', '0| packs|Booster boxes start at $259.95, for Perfect Order']);
+  equal(rows(10)[0], '1| pack|1 single pack of Chaos Rising, $7.15 all up');
+  const [pack] = rows(30, packBuys(group(world([...sold('Sleeved Pack', 'Chaos Rising', same(3, 6.95)), ...sold('Booster Pack', 'Chaos Rising', same(3, 7.15))])))); equal(pack, '4| packs|4 sleeved packs of Chaos Rising, $27.80 all up');
+  equal(rows(30, packBuys(group(world(sold('Blister', 'Prismatic Evolutions', same(3, 12), {name: 'Two-Booster Blister'})))))[0], '4| packs|2 two-pack blisters of Prismatic Evolutions, $24.00 all up');
+  const row = html([buyRow(budgetRows(buys, 300)[1])]); match(row, /^<li class="type-box"><a href="\/product\?id=English%7CBooster\+Box%7CPerfect\+Order">/); equal(row.match(/<i><\/i>/g).length, 36, 'a block for each pack'); match(row, /<span class="pack-blocks" aria-hidden="true">/);
+  doesNotMatch(html([buyRow(budgetRows(buys, 20)[4])]), /pack-blocks/);
+});
+test('the budget tool on Home: only in the browser, and only when there’s something to buy', () => {
+  const items = [...sold('Booster Pack', 'Chaos Rising', same(3, 7.15)), ...sold('Booster Box', 'Perfect Order', same(3, 259.95))], find = {search: h('form')};
+  const tool = front(items, find);
+  match(tool, /<section class="band budget"[^>]*><div class="section-head"><h2>What does your money get\?<\/h2><p>The best English set for each kind of product, if the shop lets you buy that many\. Postage is extra\.<\/p>/);
+  match(tool, /<label for="budget">Your budget<\/label><p class="sum" aria-hidden="true"><span class="price">.*?<input type="range" id="budget" min="20" max="600" step="10" value="300" autocomplete="off" aria-valuetext="\$300, up to 41 packs">/);
+  ok(tool.indexOf('Popular products') < tool.indexOf('What does your money get'), 'it’s under the tiles');
+  doesNotMatch(front(items), /class="band budget"/, 'not in the page as sent'); doesNotMatch(shell, /What does your money get/);
+  const page = homePage(find.search), box = page.box.children.find(c => c.attributes.class === 'band budget'), fill = items => { const data = world(items); page.fill({data, groups: group(data), past: {}}, {corner: () => null, checked: () => ''}); return box.hidden; };
+  deepEqual([fill(items), fill(sold('Tin', 'Delta Reign', same(4))), fill(items), uncounted(() => fill(items))], [false, true, false, true]);
 });
 test('the three newest sets are at the foot of every page', () => {
   const links = [.../Newest sets<\/h2><ul>(.*?)<\/ul>/.exec(shell)[1].matchAll(/<li><a href="\/set\/([^"]+)">([^<]+)<\/a><\/li>/g)], known = readFileSync(new URL('../catalog.py', import.meta.url), 'utf8').split('SETS = {')[1];

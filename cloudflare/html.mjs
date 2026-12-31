@@ -4,7 +4,7 @@ export const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)}
 const EMPTY = new Set(['img', 'input', 'br']); // these have no end tag
 
 class Element {
-  constructor(tag) { this.tag = tag; this.attributes = {}; this.children = []; this.style = {}; }
+  constructor(tag) { this.tag = tag; this.attributes = {}; this.children = []; this.style = {setProperty() { /* styles are for the browser */ }}; }
   setAttribute(name, value) { this.attributes[name] = value; }
   append(...children) { this.children.push(...children); }
   replaceChildren(...children) { this.children = children; }

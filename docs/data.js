@@ -1,4 +1,5 @@
 // Turns the shops' listings into products. No page code in here.
+import {COUNTS, packsInside, perPack} from './packs.js';
 
 export const STOCK = {in: 'In stock', listed: 'Check with shop', preorder: 'Pre-order', sold: 'Sold out'};
 export const LANGS = ['English', 'Japanese', 'Chinese', 'Korean'];
@@ -179,13 +180,16 @@ export const noFilters = () => ({stock: [], lang: [], group: '', type: '', set: 
 export const newFilters = () => ({q: '', sort: 'shops', ...noFilters(), stock: [...DEFAULT_STOCK]});
 export const maxPrice = f => { const n = parseFloat(String(f.max).replace(/[$,\s]/g, '')); return n > 0 ? n : 0; };
 
+// the ways to sort a list. The price per pack is only there when we know what's in some products
+export const sorts = () => [['shops', 'Most shops first'], ['new', 'Just restocked'], ['low', 'Cheapest first'], ...(COUNTS.size ? [['pack', 'Cheapest per pack']] : []), ['high', 'Dearest first']];
+
 export function readFilters(params) {
   const f = newFilters(), list = (name, ok) => (params.get(name) || '').split(',').filter(v => ok.includes(v));
   for (const k of ['q', 'type', 'set', 'store', 'max']) f[k] = params.get(k) || '';
   if (!f.type && Object.hasOwn(GROUPS, params.get('group') || '')) f.group = params.get('group'); // a type says more than its kind
   if (params.has('stock')) f.stock = list('stock', Object.keys(STOCK));
   f.lang = list('lang', LANGS);
-  if (['new', 'low', 'high'].includes(params.get('sort'))) f.sort = params.get('sort');
+  if (sorts().some(([k]) => k === params.get('sort'))) f.sort = params.get('sort');
   return f;
 }
 export function writeFilters(f) {
@@ -208,8 +212,8 @@ export function search(groups, f, sets = []) {
     found.push({g, best: fits[0], n: shops(fits), changed: Math.max(...fits.map(i => i.status === 'sold' ? 0 : i.changed))});
   }
   const most = (a, b) => b.g.total - a.g.total || b.n - a.n || newest(a.g.set) - newest(b.g.set) || a.best.price - b.best.price;
-  const dear = x => x.best.price < Infinity ? x.best.price : 0;
-  return found.sort({shops: most, new: (a, b) => b.changed - a.changed || most(a, b),
+  const dear = x => x.best.price < Infinity ? x.best.price : 0, each = x => perPack(x.best.price, packsInside(x.g)) ?? Infinity;
+  return found.sort({shops: most, new: (a, b) => b.changed - a.changed || most(a, b), pack: (a, b) => each(a) - each(b) || most(a, b),
     low: (a, b) => a.best.price - b.best.price || most(a, b), high: (a, b) => dear(b) - dear(a) || most(a, b)}[f.sort]);
 }
 
@@ -315,6 +319,18 @@ export function newestSets({sets = [], releases = []}, groups, most = 6) {
     if (n && list.length < most) list.push({set, shops: n, pre: !now, face: standsFor(all), release: releases.find(r => r.set === set)});
   }
   return list;
+}
+// What Home's budget tool chooses from: each product we know the packs in, at the lowest price someone can buy or pre-order it for. The tool looks for the
+// very cheapest, so a wrong match would win every time. That's why three shops or more must have it, and the price can't be over 40% under the middle one.
+export function packBuys(groups) {
+  const buys = [];
+  for (const g of groups.values()) {
+    const packs = packsInside(g), all = packs ? g.items.filter(i => ['in', 'preorder'].includes(i.status) && i.price < Infinity && !i.late) : [], by = new Map();
+    for (const {store, price} of all) by.set(store, Math.min(price, by.get(store) ?? Infinity));
+    const prices = [...by.values()].sort((a, b) => a - b);
+    if (prices.length > 2 && all[0].price >= .6 * prices[prices.length >> 1]) buys.push({g, packs, price: all[0].price, pre: all[0].status === 'preorder'});
+  }
+  return buys;
 }
 // What came into stock in the last week, newest first, with the listing that did. A shop may have had it before, or only just added it.
 export function justIn(groups, most = 6, now = Date.now() / 1000) {

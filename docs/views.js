@@ -1,7 +1,8 @@
 // Parts of a page that are the same in the browser and in the page Cloudflare sends first. cloudflare/html.mjs runs them there,
 // so nothing in here may look at the browser: no window, no location, no waiting. Shop titles only ever go in as text.
-import {STOCK, PLURAL, LANGS, GROUPS, groupOf, shops, slug, today, dayOf, isOut, weekChange, goodPrice, typical, listingNotes, priceLimits, shopsWithin, newFilters, browseLink} from './data.js';
-import {h, put, svg, shape, money, price, plural, day, productLink, status, photo, face, picture, look, shopLink, flag, cross, mark, send} from './ui.js';
+import {STOCK, PLURAL, LANGS, GROUPS, groupOf, shops, slug, today, dayOf, isOut, weekChange, goodPrice, typical, listingNotes, priceLimits, shopsWithin, newFilters, sorts, browseLink} from './data.js';
+import {packsInside, perPack} from './packs.js';
+import {h, put, svg, shape, slider, money, price, plural, day, productLink, status, photo, face, picture, look, shopLink, flag, cross, mark, send} from './ui.js';
 import {historyPanel} from './chart.js';
 
 // ---------- what a page is called, in the tab, in search results and in shared links ----------
@@ -118,14 +119,18 @@ function comingOut(r, button) {
 // above the products on the page of a set that's still to come out
 export const comingPanel = (r, button) => h('div', {class: 'panel row sp about'}, h('div', {class: 'col g8'}, h('p', null, h('strong', null, 'Comes out on ', dateOf(r, true))), h('p', {class: 'mut sm'}, countdown(r) + '. ', h('a', {class: 'see', href: '/releases'}, 'See the release calendar'))), button);
 
+// What each pack comes to, when there's more than one and we know how many. A last price at a shop that's sold out doesn't count.
+const eachPack = (g, {price, status}) => packsInside(g) > 1 && price < Infinity && status !== 'sold' && money(perPack(price, packsInside(g)));
+
 // ---------- shelves. Any full list of products goes on one ----------
 // A product in its bay, lit in the colour of its kind. `corner` is the watch button, `button` the way to compare, and `from` who has this price, if
 // that's one shop. The name comes before the price in here, because that's the order to hear them in.
 const bestShop = (g, {status, price, store}) => `${g.total < 2 || price === Infinity ? 'At' : status === 'sold' ? 'Last price at' : 'Best at'} ${store}`;
 export function bay(g, best, {level = 'h3', from, extra, corner, button} = {}) {
+  const each = eachPack(g, best);
   return h('article', {class: `bay type-${groupOf(g.type)}`}, h('div', {class: 'bay-light'}, photo(g)), corner, h('div', {class: 'shelf-edge'}),
     h('div', {class: 'bay-info'}, h('a', {href: productLink(g)}, h(level, null, g.name), g.lang && g.lang !== LANGS[0] && h('span', null, g.lang)),
-      h('div', {class: 'price-tag' + (best.status === 'preorder' ? ' pre' : '')}, price(best.price)), extra || status(best.status), h('span', null, from || bestShop(g, best)), button));
+      h('div', {class: 'price-tag' + (best.status === 'preorder' ? ' pre' : '')}, price(best.price)), extra || status(best.status), h('span', null, from || bestShop(g, best)), each && h('span', {class: 'per-pack'}, `${each} a pack`), button));
 }
 // Unlit bays fill the last row when it's short. How many that takes depends on how many fit across, so each is marked with where it shows: n4 is
 // for when there are four columns. style.css has the widths. This way it's right before any script runs, and when the window changes.
@@ -142,11 +147,10 @@ export const compareWords = g => [g.total > 1 ? `Compare ${g.total} shops` : 'Se
 // Cloudflare sends. The photos come from faces() in data.js.
 export const kinds = (photos, make) => h('div', {class: 'types', role: 'group', 'aria-label': 'Kind of product'}, ['', ...Object.keys(GROUPS)].map(k => make(k, face(photos?.[k]), h('span', null, k ? GROUPS[k].label : 'Everything'))));
 export const field = (label, control, wide) => h('label', {class: wide && 'wide'}, h('span', null, label), control);
-export const SORTS = [['shops', 'Most shops first'], ['new', 'Just restocked'], ['low', 'Cheapest first'], ['high', 'Dearest first']];
 // The filters need a script. The page Cloudflare sends only keeps their place, so nothing moves when they arrive. `f` is what the page is about.
 export function filterSpace(f) {
   const cell = (label, value, cls = 'pick') => field(label, h('span', {class: 'in ' + cls}, value), cls === 'wide'), chip = (label, on) => h('span', {class: 'chip', 'aria-pressed': String(on)}, label), about = [f.type, f.set, f.store].filter(Boolean);
-  return h('div', {class: 'space', 'aria-hidden': 'true'}, h('div', {class: 'strip'}, cell('Search', 'Product, set or type', 'wide'), cell('Product type', f.type || 'All product types'), cell('Set', f.set || 'All sets'), cell('Shop', f.store || 'All shops'), cell('Sort', SORTS[0][1]), cell('Highest price', 'Max $', '')),
+  return h('div', {class: 'space', 'aria-hidden': 'true'}, h('div', {class: 'strip'}, cell('Search', 'Product, set or type', 'wide'), cell('Product type', f.type || 'All product types'), cell('Set', f.set || 'All sets'), cell('Shop', f.store || 'All shops'), cell('Sort', sorts()[0][1]), cell('Highest price', 'Max $', '')),
     h('div', {class: 'pills'}, h('div', null, ['All languages', ...LANGS].map((l, n) => chip(l, !n))), h('div', null, Object.entries(STOCK).map(([s, label]) => chip(label, f.stock.includes(s)))), h('span', {class: 'link'}, 'Clear all filters'),
       about.length > 0 && h('div', null, about.map(label => h('span', {class: 'chip act'}, label, cross())))));
 }
@@ -170,9 +174,9 @@ export const shopRows = (g, {s, items}, tools = {}) => [h('h3', {class: 'part'},
 // One product on a block in the colour of its kind, with its price first. `corner` is the watch button. As in a bay, the name is first in here.
 // `cls` is for a bigger one, and `extra` goes under the shop.
 export function tile(g, best, {corner, cls = '', extra} = {}) {
-  const at = {in: 'In stock at', listed: 'Check stock with', preorder: 'Pre-order at', sold: 'Last price at'}[best.status];
+  const at = {in: 'In stock at', listed: 'Check stock with', preorder: 'Pre-order at', sold: 'Last price at'}[best.status], each = eachPack(g, best);
   return h('article', {class: ['tile type-' + groupOf(g.type), cls, best.price >= 1000 && best.price < Infinity && 'long'].filter(Boolean).join(' ')}, h('h3', null, h('a', {href: productLink(g)}, named(g))), price(best.price), h('p', null, `${at} ${best.store}${g.total > 1 ? `, best of ${g.total}` : ''}`), extra,
-    h('div', {class: 'tile-pic'}, photo(g, cls.includes('tile-xl') ? 'l' : '')), corner);
+    each && h('p', {class: 'tile-per-pack'}, `${each} a pack`), h('div', {class: 'tile-pic'}, photo(g, cls.includes('tile-xl') ? 'l' : '')), corner);
 }
 
 // ---------- the product page ----------
@@ -200,7 +204,7 @@ export function productView(g, {hist = [], at = Date.now() / 1000, checked, noti
         change && h('p', {class: 'mut sm'}, change.percent ? [h('span', {class: change.percent < 0 ? 'dn' : 'up'}, `${change.percent < 0 ? '▼' : '▲'} ${Math.abs(change.percent)}%`), ` since last week, was ${money(change.was)}.`] : 'About the same as last week.'),
         best.late && lateNote(), notice,
         h('div', {class: 'buy'}, shopLink(best, true), watch || still && hold('b q', mark(), 'Watch'), share || still && hold('b q', send(), 'Share')),
-        h('dl', {class: 'facts'}, fact(g.total > 1 ? 'Compared at' : 'Sold by', plural(g.total, 'shop')), fact('Release date', release && dateOf(release), '/releases')),
+        h('dl', {class: 'facts'}, fact(`Each of ${packsInside(g)} packs`, eachPack(g, best)), fact(g.total > 1 ? 'Compared at' : 'Sold by', plural(g.total, 'shop')), fact('Release date', release && dateOf(release), '/releases')),
         good && goodBar(good))),
     compareShops(g, {checked, watching, bookmark, report, open, still, usual}),
     alert || still && h('div', {class: 'alert-band hold', 'aria-hidden': 'true'}),
@@ -271,19 +275,17 @@ function limitBand(r, usual, {still, value, set}) {
   const x = p => ((p - r.min) / (r.max - r.min) * 100).toFixed(2) + '%', most = Math.max(...r.bars.map(b => b.shops)), tall = n => most > 3 ? 44 + 40 * (n - 1) / (most - 1) : 24 + 20 * n;
   const bars = r.bars.map(b => [b.at, shape('line', {x1: x(b.at), x2: x(b.at), y1: BASE - tall(b.shops), y2: BASE})]), fill = shape('line', {class: 'fill', x1: 0, y1: 150, y2: 150});
   const at = usual && x(usual.price), left = parseFloat(at) > 70, words = {x: at, dx: left ? -9 : 9, ...(left ? {'text-anchor': 'end'} : {})};
-  let was; // a finger that's only scrolling past moves the slider first, and that isn't a choice
-  const title = h('h2'), slider = h('input', {type: 'range', min: r.min, max: r.max, step: r.step, value, autocomplete: 'off', disabled: still, 'aria-label': 'Highest price',
-    oninput: () => set(Number(slider.value)), onpointerdown: () => { was = Number(slider.value); }, onpointercancel: () => set(was)});
+  const title = h('h2'), bar = slider({min: r.min, max: r.max, step: r.step, value, disabled: still, 'aria-label': 'Highest price'}, set);
   return {box: h('section', {class: 'limit-band band'}, h('div', {class: 'section-head'}, title, h('p', null, h('span', {class: 'js'}, 'Drag to your limit and the list below follows. '), 'Each bar is a price, and taller means more shops charge it.')),
       h('div', {class: 'ruler'}, svg({'aria-hidden': 'true'}, ...bars.map(b => b[1]), ...(usual ? [shape('line', {class: 'usually', x1: at, x2: at, y1: 0, y2: BASE}), shape('text', {...words, y: 13}, 'Typical'), shape('text', {...words, y: 30}, money(usual.price))] : []),
-        shape('line', {class: 'rail', x1: 0, x2: '100%', y1: 150, y2: 150}), fill), slider),
+        shape('line', {class: 'rail', x1: 0, x2: '100%', y1: 150, y2: 150}), fill), bar),
       h('p', {class: 'sm'}, `${round(r.low)} to ${round(r.high)}.`, r.far > 0 && ` ${NUMBER[r.far] || r.far} dearer ${r.far > 1 ? 'shops aren’t' : 'shop isn’t'} drawn.`)),
     show(limit, n, lines) {
       const any = limit >= r.max, says = any ? 'any price' : `${round(limit)} or less`;
       put(title, h('span', {class: 'js'}, `${plural(n, 'shop')} at ${says}`), still && h('noscript', null, `${plural(shops(lines), 'shop')} from ${round(r.low)}`));
-      bars.forEach(([to, bar]) => bar.setAttribute('class', !any && to > limit ? 'over' : 'near'));
+      bars.forEach(([to, line]) => line.setAttribute('class', !any && to > limit ? 'over' : 'near'));
       fill.setAttribute('x2', x(limit));
-      slider.value = limit;
-      slider.setAttribute('aria-valuetext', `${says}, ${plural(n, 'shop')}`);
+      bar.value = limit;
+      bar.setAttribute('aria-valuetext', `${says}, ${plural(n, 'shop')}`);
     }};
 }
