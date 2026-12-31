@@ -10,7 +10,7 @@ window.ppTheme = {
   apply(mode = this.get()) {
     const h = new Date().getHours(), light = mode === 'auto' ? h >= 7 && h < 19 : mode === 'light';
     document.documentElement.classList.toggle('light', light);
-    document.querySelector('meta[name=theme-color]')?.setAttribute('content', light ? '#f5f6fd' : '#101123');
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', light ? '#f5f6ff' : '#101122');
   },
 };
 window.ppTheme.apply();

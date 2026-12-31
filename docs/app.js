@@ -590,6 +590,9 @@ addEventListener('hashchange', () => { if (location.hash.startsWith('#/')) show(
 function header() {
   document.querySelectorAll('[data-who]').forEach(e => { e.hidden = !account.on || !{in: account.user, out: !account.user, any: true}[e.dataset.who]; });
   if ($('avatar')) $('avatar').textContent = [...account.displayName()][0]?.toUpperCase() || '';
+  // how many products are on the watchlist, the same as its own page says
+  const n = account.user && account.state === 'ready' ? new Set(account.watches.filter(w => w.kind === 'product').map(w => w.term)).size : 0;
+  if ($('watching')) { $('watching').hidden = !n; put($('watching'), n, h('span', {class: 'hide'}, n === 1 ? ' product' : ' products')); }
 }
 // after logging in: save the item they were waiting to watch, then go back to where they were
 async function arrive() {
@@ -614,6 +617,7 @@ account.when('user', () => {
   scrollTo(0, y);
 });
 account.when('watches', () => {
+  header();
   mend();
   document.querySelectorAll('.w8').forEach(e => e.sync?.());
   if (LISTS[view] && drawn && account.user) { const y = scrollY; LISTS[view](); scrollTo(0, y); }

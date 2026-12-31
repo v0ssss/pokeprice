@@ -5,6 +5,7 @@
 // ALERTS is set to on once alert emails are really being sent, so the site stops saying they aren't.
 import {cpSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
+import {slug} from '../docs/data.js';
 import {HEADERS, PAGE} from './headers.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url)), out = root + '.site/';
@@ -29,6 +30,10 @@ swap('src="theme.js"', 'src="/theme.js"');
 swap('href="style.css"', 'href="/style.css"');
 swap('src="app.js"', 'src="/app.js"');
 for (const part of ['head', 'main']) for (const end of ['', '/']) swap(`<!-- ${end}${part} -->`, `<!-- ${end}${part} -->`); // pages.mjs fills these in
+// The newest sets, at the foot of every page. catalog.py has every set, newest first.
+const newest = [...readFileSync(root + 'catalog.py', 'utf8').split('\nSETS = {')[1].matchAll(/"([^"]+)": "/g)].slice(0, 3).map(m => m[1]);
+if (newest.length < 3) stop('Expected the sets in catalog.py.');
+swap(/<!-- sets -->[^]*<!-- \/sets -->/.exec(page)?.[0], newest.map(name => `<li><a href="/set/${slug(name)}">${name.replace(/[&<>]/g, c => `&#${c.charCodeAt()};`)}</a></li>`).join(''));
 if (url) {
   writeFileSync(out + 'config.js', Object.entries({API: url, KEY: key, ALERTS: alerts, COUNTS: 'on', BOT_KEY: bot, RUN_BY: by, CONTACT: contact, PRICES: ''}).map(([k, v]) => `export const ${k} = ${JSON.stringify(v)};\n`).join(''));
   swap('https://*.supabase.co', url); // the page may only talk to this one project
