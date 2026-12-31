@@ -1,8 +1,8 @@
 // Email alerts: the "Email me when" choices, the Alerts and emails page, recent alerts and unsubscribing.
 import * as account from './account.js';
 import * as config from './config.js';
-import {h, put, money, plural, day, productLink} from './ui.js';
-import {inStock, preorder, atShops, meets, isOut} from './data.js';
+import {h, put, svg, shape, money, price, plural, day, productLink} from './ui.js';
+import {inStock, preorder, atShops, meets, towards, isOut} from './data.js';
 import {form, field, stop} from './forms.js';
 
 let site; // the parts of the site these pages use: see the end of app.js
@@ -20,15 +20,16 @@ export const says = w => w.kind === 'release' ? 'Pre-orders open' : ({target: `$
 // how a release someone asked about is going
 export const going = r => !r ? 'It isn’t in the release calendar now' : isOut(r) ? 'Out now, so there are no more emails about it' : r.pre ? `Pre-orders at ${plural(r.pre, 'shop')}` : 'No pre-orders yet';
 
-// The form for one item. `item` is what to save when it isn't on the watchlist yet, and `done` runs after saving. With a `shop`, it's only about that shop.
+// The parts of the form for one item. `item` is what to save when it isn't on the watchlist yet, and `done` runs after saving. With a `shop`, it's
+// only about that shop. `about` says what the chosen kind does, and how it stands now.
+let forms = 0;
 function choices(g, item, done) {
   const shop = item.shop, w = account.find('product', item.term, item.shop_id), view = g && (item.shop_id ? atShops(g, [item.shop_id]) : g), now = view && inStock(view), pre = view && preorder(view), s = account.settings;
   let kind = w?.alert || 'target';
-  const target = field('Your price ($)', {name: 'target', inputmode: 'decimal', autocomplete: 'off', value: w?.target ? Number(w.target).toFixed(2) : null}, ' ');
-  const percent = field('Change of at least (%)', {name: 'percent', inputmode: 'decimal', autocomplete: 'off', value: w?.percent ? Number(w.percent) : 10}, ' ');
-  target.input.classList.add('num');
-  percent.input.classList.add('num');
-  const say = h('p', {class: 'mut sm'}), note = h('p', {class: 'sm warn'}), stock = now ? shop ? `It’s ${money(now.price)} there now.` : `The cheapest in stock now is ${money(now.price)} at ${now.store}.` : shop ? 'It isn’t in stock there right now.' : 'It isn’t in stock anywhere right now.';
+  const about = h('p', {class: 'says', id: 'alert-' + ++forms}), note = h('p', {class: 'sm warn'}), part = (label, more) => field(label, {inputmode: 'decimal', autocomplete: 'off', class: 'in num', 'aria-describedby': about.id, ...more});
+  const target = part('Your price ($)', {name: 'target', value: w?.target ? Number(w.target).toFixed(2) : null, placeholder: now && now.price >= 2 ? Math.floor(now.price * .9) : null});
+  const percent = part('Change of at least (%)', {name: 'percent', value: w?.percent ? Number(w.percent) : 10});
+  const stock = !g ? '' : now ? shop ? `It’s ${money(now.price)} there now.` : `The cheapest in stock now is ${money(now.price)} at ${now.store}.` : shop ? 'It isn’t in stock there right now.' : 'It isn’t in stock anywhere right now.';
   const too = h('input', {type: 'checkbox', autocomplete: 'off', checked: Boolean(w?.count_preorders), onchange: () => draw()}), count = h('label', {class: 'ck'}, too, 'Count pre-orders too');
   const chips = Object.entries(KINDS).map(([k, label]) => h('button', {class: 'chip', type: 'button', onclick: () => { kind = k; draw(); }}, label));
   function draw() {
@@ -37,11 +38,10 @@ function choices(g, item, done) {
     count.hidden = kind !== 'target';
     const t = number(target.input.value), p = number(percent.input.value), met = t > 0 && view && meets(view, {target: t, count_preorders: too.checked});
     const ahead = pre && (too.checked || !now) ? shop ? ` It’s ${money(pre.price)} there on pre-order.` : ` The cheapest pre-order is ${money(pre.price)} at ${pre.store}.` : '';
-    target.box.querySelector('p').textContent = met ? `It’s already ${money(met.price)}${met === pre ? ' on pre-order' : ''} at ${met.store}, so we’d email you straight away.`
-      : `We email you once, when ${shop || 'a shop'} has it in stock${too.checked ? ' or on pre-order' : ''} at ${t > 0 ? money(t) : 'your price'} or less. ${stock}${ahead}`;
-    percent.box.querySelector('p').textContent = `We email you when the ${shop ? `price at ${shop}` : 'lowest price'} moves ${p > 0 ? p + '%' : 'that much'} or more, up or down, since your last alert.`;
-    say.hidden = kind !== 'stock' && kind !== 'any';
-    say.textContent = kind === 'stock' ? `We email you when ${shop || 'a shop'} has it in stock or opens pre-orders. ${now ? 'It’s in stock now, so we’d only email after it sells out.' : pre ? `Pre-orders are open now${shop ? '' : ` at ${pre.store}`}, so we’d email when it’s in stock.` : ''}` : `We email you when the ${shop ? `price at ${shop}` : 'lowest price'} goes up or down, or it sells out, comes back or opens for pre-order${shop ? ' there' : ''}.`;
+    about.textContent = kind === 'target' ? met ? `It’s already ${money(met.price)}${met === pre ? ' on pre-order' : ''} at ${met.store}, so we’d email you straight away.`
+      : `We email you once, when ${shop || 'a shop'} has it in stock${too.checked ? ' or on pre-order' : ''} at ${t > 0 ? money(t) : 'your price'} or less. ${stock}${ahead}`
+      : kind === 'percent' ? `We email you when the ${shop ? `price at ${shop}` : 'lowest price'} moves ${p > 0 ? p + '%' : 'that much'} or more, up or down, since your last alert.`
+      : kind === 'stock' ? `We email you when ${shop || 'a shop'} has it in stock or opens pre-orders. ${now ? 'It’s in stock now, so we’d only email after it sells out.' : pre ? `Pre-orders are open now${shop ? '' : ` at ${pre.store}`}, so we’d email when it’s in stock.` : ''}` : `We email you when the ${shop ? `price at ${shop}` : 'lowest price'} goes up or down, or it sells out, comes back or opens for pre-order${shop ? ' there' : ''}.`;
     const off = !s || !account.user ? '' : !s.email_on ? 'Your email alerts are all off, so this won’t be sent. ' : kind === 'target' && !s.targets ? 'Target price emails are off in your settings, so this won’t be sent. ' : '';
     note.hidden = !off;
     put(note, off, off && h('a', {href: '/alerts'}, 'Turn them on'));
@@ -53,9 +53,9 @@ function choices(g, item, done) {
     const row = account.find('product', item.term, item.shop_id);
     if (row) await account.edit(row, change); else await account.add({...item, ...change});
   };
-  return [
-    h('div', {class: 'row g8', role: 'group', 'aria-label': 'Email me when'}, chips),
-    form('Save alert', async () => {
+  return {
+    about, chips: h('div', {class: 'chips', role: 'group', 'aria-label': 'Email me when'}, chips),
+    form: form('Save alert', async () => {
       const t = Math.round(number(target.input.value) * 100) / 100, p = Math.round(number(percent.input.value) * 10) / 10;
       if (kind === 'target' && !(t > 0 && t < 1e6)) throw stop('Type a price, such as 85 or 84.95.');
       if (kind === 'percent' && !(p >= 1 && p <= 90)) throw stop('Type a percentage from 1 to 90.');
@@ -64,41 +64,100 @@ function choices(g, item, done) {
       await save(change);
       done();
       site.toast(`Alert saved: ${says(change).toLowerCase()}${shop ? ` at ${shop}` : ''}.`);
-    }, target.box, count, percent.box, say, note, !sending && h('p', {class: 'warn sm'}, 'Alert emails aren’t switched on yet. Save your alert now, and it starts when they are.')),
-    w && (w.alert || w.target) && h('button', {class: 'b q full', type: 'button', onclick: async () => {
+    }, (save, problem) => [h('div', {class: 'alert-fields'}, target.box, percent.box, save), problem, count, note, !sending && h('p', {class: 'warn sm'}, 'Alert emails aren’t switched on yet. Save your alert now, and it starts when they are.')]),
+    remove: w && (w.alert || w.target) && h('button', {class: 'b q', type: 'button', onclick: async () => {
       try { await save({alert: null, target: null, percent: null, count_preorders: false}); } catch (e) { return site.toast(account.explain(e)); }
       done();
       site.toast('Alert removed. Your general settings apply to this item now.');
-    }}, 'Remove this alert')];
+    }}, 'Remove this alert')};
 }
 const state = w => !w ? null : w.alert ? `On now: ${says(w).toLowerCase()}.` : w.hit_at && w.target ? `We emailed you on ${dayOf(w.hit_at)}, when it reached ${money(Number(w.target))}, so this alert is off. Save it again to hear about the next time.`
   : ['Watching with your ', h('a', {href: '/alerts'}, 'general alert settings'), '. Choose something here to use that instead.'];
 
-// On the product page. In one column it's a single line until it's tapped, and saving folds it away again. `open` remembers that.
-export function panel(g, item, open = {}) {
+// on the product page
+export function panel(g, item) {
   const single = () => account.watches.some(w => w.kind === 'product' && w.term === g.key && w.shop_id);
-  const box = h('section', {class: 'panel col g20 w8 when'}), key = () => { const w = account.find('product', g.key); return JSON.stringify([account.user?.id, single(), w?.id, w?.alert, w?.target, w?.percent, w?.count_preorders, w?.hit_at, account.settings]); };
+  const box = h('section', {class: 'alert-band band w8'}), key = () => { const w = account.find('product', g.key); return JSON.stringify([account.user?.id, single(), w?.id, w?.alert, w?.target, w?.percent, w?.count_preorders, w?.hit_at, account.settings]); };
   let drawn;
   box.sync = again => {
     if (!again && (drawn === key() || drawn && box.contains(document.activeElement))) return; // leave a half-filled form alone
     drawn = key();
-    const w = account.find('product', g.key), now = state(w);
-    const line = h('button', {type: 'button', 'aria-expanded': String(Boolean(open.alert)), 'aria-controls': 'when-form', onclick: () => fold(!open.alert)}, h('span', null, 'Email me when'), h('span', {class: 'mut sm'}, w?.alert ? says(w) : w ? 'My general settings' : 'Choose an alert'));
-    const fold = on => { open.alert = on; box.classList.toggle('open', on); line.setAttribute('aria-expanded', on); };
-    fold(Boolean(open.alert));
-    put(box, h('h2', {class: 'line'}, line), h('div', {class: 'col g20', id: 'when-form'}, h('div', {class: 'col g8'}, h('h2', {class: 'sub2', tabindex: -1}, 'Email me when'), now && h('p', {class: 'mut sm'}, now),
-      single() && h('p', {class: 'mut sm'}, 'This is for all shops. Change an alert for one shop on ', h('a', {href: '/watchlist'}, 'your watchlist'), '.')), ...choices(g, item, () => { open.alert = false; box.sync(true); [...box.querySelectorAll('h2 button, h2.sub2')].find(e => e.offsetParent)?.focus({preventScroll: true}); })));
+    const now = state(account.find('product', g.key)), title = h('h2', {tabindex: -1}, inStock(g) ? 'Email me when it drops' : 'Email me when it changes');
+    const {about, chips, form, remove} = choices(g, item, () => { box.sync(true); box.querySelector('h2').focus({preventScroll: true}); });
+    put(box, h('div', null, title, about, now && h('p', {class: 'now-on'}, now), single() && h('p', {class: 'mut sm'}, 'This is for all shops. Change an alert for one shop on ', h('a', {href: '/watchlist'}, 'your watchlist'), '.')), h('div', null, chips, form, remove));
   };
   box.sync();
   return box;
 }
 // in a window, from the watchlist, the Alerts page and the message after watching something
-export function edit(w) {
-  const g = site.known(w.term), now = state(w), shop = w.shop_id && site.shopName(w.shop_id);
-  site.ask(shop ? `At ${shop}, email me when` : 'Email me when', h('p', {class: 'mut'}, w.label, now && h('span', {class: 'own'}, now)),
-    ...choices(g, {...w, shop}, () => { site.closeAsk(); document.querySelector(`[data-target="${w.id}"]`)?.focus({preventScroll: true}); }),
+export function edit(w, g = site.known(w.term)) {
+  const now = state(w), shop = w.shop_id && site.shopName(w.shop_id), {about, chips, form, remove} = choices(g, {...w, shop}, () => { site.closeAsk(); document.querySelector(`[data-target="${w.id}"]`)?.focus({preventScroll: true}); });
+  site.ask(shop ? `At ${shop}, email me when` : 'Email me when', h('p', {class: 'mut'}, w.label, now && h('span', {class: 'own'}, now)), chips, form, about, remove,
     h('button', {class: 'b q full bare', type: 'button', onclick: () => site.closeAsk()}, 'Cancel'),
     h('button', {class: 'b q full danger', type: 'button', onclick: () => { site.closeAsk(); site.unwatch(w); }}, 'Remove from watchlist'));
+}
+
+// ---------- on the watchlist ----------
+// What we email them about, from their settings
+export function hears(s = account.settings, on = sending) {
+  if (!s) return null;
+  if (!on) return 'Alert emails aren’t switched on yet.';
+  if (!s.email_on) return ['Your email alerts are all off. ', h('a', {href: '/alerts'}, 'Turn them on')];
+  const about = [s.drops && s.rises ? 'a price changes' : s.drops ? 'a price drops' : s.rises ? 'a price goes up' : s.percent_on && `a price moves by ${Number(s.percent)}%`, s.back_in_stock && 'something is back in stock', s.preorders && 'pre-orders open'].filter(Boolean);
+  return [about.length ? `We email you when ${new Intl.ListFormat('en-AU', {type: 'disjunction'}).format(about)}. ` : 'We only email you about the alerts you set here. ',
+    !s.targets && account.watches.some(w => w.alert === 'target') && 'Target price emails are off. ', h('a', {href: '/alerts'}, 'Change this')];
+}
+// A price to wait for, under a product on their shelf. It's saved when they leave the field or press Enter. Any other kind of alert is in words in its
+// place, and both lead to the window with every kind. `line` is one way they watch something: see items() in account-pages.js. sync() brings it up to
+// date, and leaves a price they're still typing alone.
+const NONE = {alert: null, target: null, percent: null, count_preorders: false};
+const typedAs = w => w.alert !== 'target' ? '' : Number(w.target) % 1 ? Number(w.target).toFixed(2) : String(Number(w.target));
+let saving = Promise.resolve(), drawing = false; // one save at a time, so two quick changes can't get mixed up
+export function redrawn(draw) { drawing = true; draw(); drawing = false; } // a field that's only being drawn again mustn't save what's in it
+export function priceAsk({w: {id}, shop}, name) {
+  const about = ` for ${name}${shop ? ` at ${shop}` : ''}`, mine = () => account.watches.find(w => w.id === id);
+  // someone looking at another app hasn't left the field: it still has the focus
+  const q = h('input', {class: 'in num', id: 'price-' + id, name: 'target', inputmode: 'decimal', autocomplete: 'off', enterkeyhint: 'done', placeholder: 'Not set', 'aria-describedby': 'goes-' + id, onblur: () => { if (!drawing && document.activeElement !== q) typed(); }});
+  const save = change => saving = saving.then(async () => {
+    const w = mine();
+    if (!w || w.alert === change.alert && typedAs(w) === typedAs(change)) return;
+    const {alert, target, percent, count_preorders} = w;
+    try { await account.edit(w, change); } catch (e) { if (document.activeElement !== q) q.value = typedAs(w); return site.toast(account.explain(e)); }
+    site.toast(change.alert ? `Alert saved: ${says(change).toLowerCase()}${shop ? ` at ${shop}` : ''}.` : 'Alert removed. Your general settings apply to this item now.', {label: 'Undo', run: () => save(alert ? {alert, target, percent, count_preorders} : NONE)});
+  });
+  function typed() {
+    const w = mine(), asked = q.value.trim(), t = Math.round(number(asked) * 100) / 100;
+    if (!w || !q.isConnected) return;
+    if (asked && !(t > 0 && t < 1e6)) { q.value = typedAs(w); return site.toast('Type a price, such as 85 or 84.95.'); }
+    const change = asked ? {alert: 'target', target: t, percent: null, count_preorders: w.count_preorders} : NONE;
+    q.value = typedAs(change);
+    save(change);
+  }
+  const open = (cls, ...inside) => h('button', {class: cls, type: 'button', 'aria-haspopup': 'dialog', 'data-target': id, onclick: async () => { typed(); await saving; if (mine()) edit(mine()); }}, ...inside);
+  const more = open('b q', 'More', h('span', {class: 'hide'}, ` alert choices${about}`)), words = h('div', {class: 'goes', id: 'goes-' + id});
+  const again = w => h('button', {class: 'link', type: 'button', onclick: async e => {
+    const here = document.activeElement === e.currentTarget;
+    await save({alert: 'target', target: Number(w.target), percent: null, count_preorders: w.count_preorders});
+    if (here) more.focus({preventScroll: true}); // this button has gone
+  }}, 'Turn it on again', h('span', {class: 'hide'}, about));
+  const box = h('form', {class: 'price-ask', onsubmit: e => { e.preventDefault(); typed(); if (matchMedia('(pointer:coarse)').matches) q.blur(); }}); // a phone's keyboard is over what it says next
+  let kind;
+  box.sync = ({w, view, best, met}) => {
+    const other = w.alert && w.alert !== 'target' ? says(w) : '', on = w.alert === 'target', way = on && view ? towards(view, w) : null;
+    if (kind !== other) {
+      kind = other;
+      put(box, other ? [h('span', {class: 'fld'}, 'Email me when'), open('in', h('span', null, other), h('b', null, 'Edit', h('span', {class: 'hide'}, ` the alert${about}`)))] : [h('label', {for: q.id}, 'Email me at ($)', h('span', {class: 'hide'}, about)), q, more, words]);
+    }
+    if (other) return;
+    if (document.activeElement !== q || number(q.value) === number(typedAs(w))) q.value = typedAs(w);
+    const from = i => i && i !== best && `${money(i.price)}${i.status === 'preorder' ? ' on pre-order' : ''} at ${i.store}`; // when the tag has another price on it
+    box.setAttribute('class', met ? 'price-ask is-hit' : 'price-ask');
+    put(words, (met || way) && h('div', {class: 'target-bar', 'aria-hidden': 'true'}, svg({}, shape('rect', {width: met ? '100%' : (way.share * 100).toFixed(1) + '%', height: '100%'}))),
+      met ? h('p', {class: 'to-go'}, 'At your price now') : way ? h('p', {class: 'to-go'}, price(way.left), ' to go') : on && h('p', {class: 'to-go'}, `Waiting for stock${w.count_preorders ? ' or a pre-order' : ''}`),
+      from(met || way?.best) && h('p', null, met ? '' : 'From ', from(met || way.best)),
+      on ? w.count_preorders && h('p', null, 'Pre-orders count too.') : w.hit_at && w.target ? [h('p', null, `We emailed you on ${dayOf(w.hit_at)}, when it reached ${money(Number(w.target))}, so this alert is off.`), again(w)] : h('p', null, 'Your general settings apply.'));
+  };
+  return box;
 }
 
 // ---------- the Alerts and emails page ----------
@@ -147,7 +206,7 @@ export function alerts() {
 
   const own = account.watches.filter(w => says(w)), dates = site.releases(own.filter(w => w.kind === 'release').map(w => w.term)), cell = (label, ...content) => h('td', {role: 'cell'}, h('span', {class: 'lab mut sm'}, label), ...content);
   const list = !own.length ? h('p', {class: 'mut'}, 'None yet. Open a product and use “Email me when” to ask for something different there.')
-    : h('table', {class: 'wl al', role: 'table', 'aria-label': 'Alerts on single items'}, h('thead', {role: 'rowgroup'}, h('tr', {role: 'row'}, ['Item', 'Email me when', 'Now'].map(t => h('th', {scope: 'col', role: 'columnheader'}, t)), h('th', {scope: 'col', role: 'columnheader', class: 'r'}, 'Alert'))),
+    : h('table', {class: 'wl', role: 'table', 'aria-label': 'Alerts on single items'}, h('thead', {role: 'rowgroup'}, h('tr', {role: 'row'}, ['Item', 'Email me when', 'Now'].map(t => h('th', {scope: 'col', role: 'columnheader'}, t)), h('th', {scope: 'col', role: 'columnheader', class: 'r'}, 'Alert'))),
       h('tbody', {role: 'rowgroup'}, own.map(w => {
         if (w.kind === 'release') return h('tr', {role: 'row'}, h('th', {scope: 'row', role: 'rowheader'}, h('a', {class: 'nm', href: '/releases'}, h('span', {class: 'ttl'}, w.label)), h('span', {class: 'own'}, 'Everything in this release')),
           cell('Email me when', says(w)), cell('Now', going(dates.find(r => r.name === w.term))),

@@ -1,34 +1,72 @@
 # PokePrice design spec
 
-Names, prices, dates and watcher counts in the screens are samples. Coloured shapes stand in for shop photos: use the real `image` when there is one, and the shape for that product type when there isn't.
+What each page has, and how it behaves. The look is the owner's second design, built in January 2027. `pages/`, `screenshots/` and `source/` show the first one, from before that. Where they differ, this file is right.
 
 ## Look
 
-All values are in `pages/pokeprice.css` and `screenshots/desktop/style-guide.png`.
+1. **Colour means the kind of product.** There are six kinds, each with a light colour of its own. It's the same in both themes, always with dark ink on it.
+2. **Tiles for picks, shelves for lists.** A few chosen products go on flat tiles. Any full list of products goes on shelves.
+3. **The price is the biggest thing.** A small $, big dollars, and raised cents that are left out when they're .00. Screen readers get it in full.
+4. **Flat and square.** No rounded corners, shadows, or borders around cards. The light inside a shelf's bay is the one exception.
+
+| Kind | Colour | Types in it |
+|---|---|---|
+| Booster box | `#b1bbfd` | Booster Box, Case / multi-buy |
+| Elite Trainer Box | `#e6e9ff` | Elite Trainer Box, Pokémon Center ETB |
+| Bundle | `#8f9bf0` | Booster Bundle, Build & Battle, Deck |
+| Pack | `#cdb9ff` | Booster Pack, Sleeved Pack |
+| Blister | `#9fe6bb` | Blister |
+| Collection | `#ffb8d6` | Collection Box, Ultra / Super Premium, Tin, Mini Tin, Accessories & merch |
 
 | | Dark | Light |
 |---|---|---|
-| Background | `#101123` | `#f5f6fd` |
-| Panel | `#1b1f3c` | `#ffffff` |
-| Accent | `#b1bcfa` | `#4351c0` |
-| Text | `#f0f1ff` | `#14162d` |
-| Quiet text | `#adb1d6` | `#555a80` |
-| Price down, in stock | `#6ad18a` | `#12703b` |
-| Price up, check stock | `#ffb27a` | `#a34708` |
+| Background | `#101122` | `#f5f6ff` |
+| Panel | `#1c2047` | `#ffffff` |
+| Lines between rows | `#2c3270` | `#c3caf6` |
+| Text | `#ffffff` | `#101122` |
+| Quiet text | `#b4bae0` | `#565b86` |
+| Accent | `#b1bbfd` | `#4450c4` |
+| Main button | `#ffffff` | `#4450c4` |
+| Price tag | `#ffffff` | `#101122` |
+| Pre-order price tag | `#b1bbfd` | `#4450c4` |
+| Price down, in stock | `#6fd695` | `#0e7540` |
+| Price up, check stock | `#ffb27a` | `#a8430d` |
+| Notes on a listing | `#ffb8d6` | `#a3195b` |
 
-- Font: Figtree. Prices use tabular figures.
+All of them are at the top of `docs/style.css`.
+
+- **Font:** Archivo, with its width axis. Headings are 72% wide and weight 900, prices 66% and 900, and product names 750 at 17 px or more. Body text is 16 px, and nothing is under 13 px. If headings look wide, the width axis isn't loading.
 - Price down is green with ▼, price up is orange with ▲. Never rely on colour alone.
-- Corners: 12 px controls, 20 px panels. Controls at least 44 px tall.
-- Themes: Auto, Light, Dark, switched from the header on every page. Today Auto means light from 7 am to 7 pm, saved as `pp-theme`. Keep that. Light uses the `.light` class in the CSS.
+- Controls are at least 44 px tall.
+- **Themes:** Auto, Light and Dark, switched at the foot of every page. Auto is light from 7 am to 7 pm. The choice is saved as `pp-theme`. Light uses the `.light` class.
 - The logo was drawn for the design and isn't final.
+
+**Photos**
+
+- Use the shops' own photos of the real product, loaded from the shops. Never copy, edit or keep one.
+- A photo's white background disappears into the colour behind it. On a dark or patterned place, the photo goes on a white disc.
+- Some shops' photos have a dark or busy background, or a logo. Another shop's photo of the same product comes first. If there's no other, a dark one fills its whole place.
+- Our own drawing is only for a product no shop has a photo of, or when the photo won't load. Never put a drawing at the top of a page.
+
+**Price per pack**
+
+- The best price divided by the packs inside, to compare products of different sizes. Only for counts in `docs/packs.js`, which come from Pokémon's own pages. Never guess one: without a count, nothing is shown. That leaves out other languages, tins and collections.
+- The owner checks the counts first. Until `CHECKED` in that file is `true`, everything about packs stays off: this figure, the sort, the budget tool and the strip on a set's page.
+
+**Shelves**
+
+- Each product has a bay: its photo in the light, the shelf's edge with a price tag hanging from it, then the name, the language if it isn't English, the stock, the shop, the price per pack and "Compare 5 shops". The bookmark in the corner watches it. Pressing anywhere else opens the product.
+- From 2 to 6 bays across, by width. Unlit bays fill a short last row, and two rows of them stand in while prices load. Screen readers skip them.
+- The shop reads "Best at Target", or "At Target" when only one shop has it.
 
 ## Site structure
 
 | Page | Who | Phase |
 |---|---|---|
 | Home | Everyone | 1 |
-| Browse | Everyone | 1 |
+| Browse, and a page for each product type | Everyone | 1 |
 | Product | Everyone | 1 |
+| A page for each set | Everyone | Growth 1 |
 | Shops we check, and a page for each shop | Everyone | Growth 3a |
 | Release calendar | Everyone | Growth 3c |
 | Log in, Create account, Reset password | Logged out | 2 |
@@ -36,21 +74,20 @@ All values are in `pages/pokeprice.css` and `screenshots/desktop/style-guide.png
 | Alerts and emails | Logged in | 3 |
 | Single cards | Not in version one | Later |
 
-Header, desktop: logo, Browse, search, then Log in and Create account. Logged in: Dashboard, Watchlist, bell and account replace those. Browse has its own search box, so the header one is hidden there.
+**Header:** logo, Browse, Releases, Shops and Watchlist, a search box, then Log in and Create account. Logged in, a Dashboard link, the bell and the account's letter replace those two, and Watchlist has a count. Home and Browse have their own search, so the header's is hidden there. On phones the four links are a second row, Create account is on Home and in the footer, and the search is on Home and Browse.
 
-Phone tab bar: Home, Browse, Watchlist, Alerts, Account. In phase 1 show only Home and Browse.
+**Footer:** the theme switch, links to Browse, the release calendar and the shops, the three newest sets, the account pages, the privacy policy and the terms. Then "Prices don't include postage. Confirm the price and stock on the shop's own page before you pay.", and a line saying the site isn't affiliated with The Pokémon Company or any shop.
 
-Footer: "Prices don't include postage. Confirm the price and stock on the shop's own page before you pay.", a line saying the site isn't affiliated with The Pokémon Company or any shop, and links to the Release calendar, Shops we check, the privacy policy and the terms. Drop the words "Design concept: ... sample data".
+"Skip to content" comes first on every page.
 
 ## Browse: the most important page
 
-Screens: `browse-logged-out`, `browse-compare-open`, `browse-filters-open` (phone), `browse-watch-prompt`.
-
 **Search** covers product name, set, type and shop wording. "etb" means "elite trainer box". Filter as people type, after about 150 ms.
 
-**Language** chips sit above the results at every width: All languages, English, Japanese, Chinese, Korean. Several can be on. On phones they wrap, so none is cut off.
+From the top: the heading, seven buttons for the kinds of product, the search and menus, then languages and availability, how many products there are, and the shelves.
 
-**Filters:**
+- **Kinds:** Everything, then one button for each of the six, with a photo of a real product. Choosing one clears a type chosen from the menu, and the other way round.
+- **Language** buttons are always in view: All languages, English, Japanese, Chinese, Korean. Several can be on.
 
 | Filter | Options |
 |---|---|
@@ -60,64 +97,67 @@ Screens: `browse-logged-out`, `browse-compare-open`, `browse-filters-open` (phon
 | Shop | Every shop, A to Z |
 | Highest price | Dollars |
 
-- The current site starts with In stock and Check with shop ticked. The design shows only In stock. Use the current site's default, so big-retailer listings aren't hidden.
-- No availability ticked means any availability.
-- Desktop: a column on the left. Phone: a Filters button with a count, which opens the panel above the results and ends in "Show 12 products".
-- Active filters show as pills that can be tapped off. Clear all filters resets everything except search and sort.
+- In stock and Check with shop start on. With none of the four on, any availability counts.
+- All of it is on the page at every width, phones too. Nothing is behind a button.
+- A set, shop, type or highest price that's in use also shows as a chip that can be tapped off. Clear all filters resets everything except the search and the sort.
 - Search and filters live in the page address.
+- On a phone the shelves start below all of this. Someone who comes with a search starts at the list, and so does someone who presses Search on the keyboard.
 
-**Sort:** Most shops first (default), Just restocked, Cheapest first, Dearest first.
+**Sort:** Most shops first (default), Just restocked, Cheapest first, Cheapest per pack, Dearest first.
 
-**Each result:** photo, name, language, "Best price, Target", price, availability, and "Compare 5 shops". With one shop, "At Target" and "See 1 shop".
-- The price shown is the best one that fits the filters. In stock beats check with shop, then pre-order, then sold out; cheapest wins within each.
-- "Compare 5 shops" counts every shop for that product.
-- The name opens the product page.
-- Show 48, then a Show more button.
-- **Nothing in stock:** when someone is looking for stock and nothing that matches has any, pre-orders that match are shown too, with a line that says so. The filters stay as they were. When everything that matches is sold out, it says that and offers to show them.
+**What the price means:** the best one that fits the filters. In stock beats check with shop, then pre-order, then sold out, and the cheapest wins within each. "Compare 5 shops" counts every shop for that product. With one shop it's "See 1 shop".
 
-**Compare** is a dialog on desktop and a bottom sheet on phones. It lists every shop, sold out included, in the same order. Each availability has its own heading, such as "In stock, 36 shops, cheapest first", because prices start again from the cheapest in each part. The product page does the same. Mark the first one Cheapest if it's in stock and there is more than one shop. Show the shop's own listing title, since shops word things differently. Buttons: Buy, Check stock, Pre-order, View. Links open in a new tab. If a shop's last check failed, say its price may be out of date. The list scrolls inside the window, with the product's name above it and the way to the product page below it, both always in view. The photo, the name and a "View product page and price history" button all open the product page. Closing returns to the same place in the results. Each shop has the flag from "Report a wrong match" below.
+Show 48, then a Show more button.
+
+**Nothing in stock:** when someone is looking for stock and nothing that matches has any, pre-orders that match are shown too, with a line that says so. The filters stay as they were. When everything that matches is sold out, it says that and offers to show them.
+
+**Compare** is a window, and fills the screen on phones. It lists every shop, sold out included, in the same order. Each availability has its own heading, such as "In stock, 36 shops, cheapest first", because prices start again from the cheapest in each part. The product page does the same. Mark the first one Cheapest if it's in stock and there is more than one shop. Show the shop's own listing title, since shops word things differently, with any note from it, such as "Pre-owned". Buttons: Buy, Check stock, Pre-order, View. Links open in a new tab. If a shop's last check failed, say its price may be out of date. The list scrolls inside the window, with the product's name above it and the way to the product page below it, both always in view. Closing returns to the same place in the results. Each shop has the bookmark to watch it there, and the flag from "Report a wrong match" below.
 
 **Nothing found:** name the filters in the way and offer Clear all filters.
 
 **Below the results:** Watch this search (phase 2), then eBay and Facebook Marketplace links that carry the search over.
 
+A type's page and a shop's page are this page with one filter chosen. A set has a page of its own: see "Set pages".
+
 ## Home
 
-- Search box and shortcuts to booster boxes, Elite Trainer Boxes, tins and booster bundles. They must open Browse with that search or type already applied.
-- "Current Popular Products": one real product at a time, changing every 5 seconds, with previous, pause and next. It mixes the products most shops have in stock with upcoming ones on pre-order. It waits while someone is using it, and starts paused for people who ask for less motion.
-- Newest sets: the six newest with something in stock or on pre-order. Each opens Browse with that set.
-- Coming out soon: the next four releases, each with its date, how many shops have pre-orders and the days left. Hide it when there are none.
-- More pre-orders: four that aren't already in the panel above.
-- Biggest price drops this week: needs a week of history. Hide it until at least four products qualify.
-- Back in stock: from `since`, newest first, in stock only.
-- Most watched: phase 2, once enough people use it.
-- Account pitch: phase 2.
+- **Top:** "Who's got it cheapest today?", the search box, and links to booster boxes, Elite Trainer Boxes, tins and booster bundles. Beside it is today's best deal, with a photo, the price, how far under the typical price it is, and a button to the shop.
+- **The deal** is the biggest percentage under the typical price, for something in stock at 10 or more shops. Over 40% is more likely a wrong match, so it doesn't count. Neither does a listing with a note, such as pre-owned, or one we couldn't check last time. With no deal it's the product at the most shops, and nothing is said about a saving.
+- **Eight tiles:** the newest set's booster box, twice as big, then the kinds of product most shops have in stock, each from a different set.
+- **What does your money get?** A slider from $20 to $600, starting at $300. For each kind of product, the English set that gives the most packs for that much, with a block for every pack. If it isn't enough for any, it says what they start at. A price counts when three or more shops have the product, and it isn't over 40% under the middle one.
+- **Biggest price drops this week:** needs a week of history. Hide it until at least four products qualify.
+- **Just in stock:** the last six from `since`, newest first, in stock only.
+- **Newest sets:** the six newest with something in stock or on pre-order. Each opens its set.
+- **Coming out soon:** the next four releases, each with the days left, its date and how many shops have pre-orders. Hide it when there are none.
+- **Create an account,** for people who aren't logged in.
+
+The top is in the page as sent, before any prices arrive, and it can be used straight away.
 
 ## Product
 
-- **In one column** (phones and tablets, up to 1,040 px) the order is: a small photo with the name and cheapest price beside it, Buy and Watch, typical price, Compare shops, Email me when, price history, details. Wider screens have the photo on the left with buying, the alert and the details beside it, then the history and the shops across the page.
-- Name, type, set, language, best in-stock price and its shop.
+- On wide screens the photo is on the left, on the kind's colour, with everything else beside it. On phones the photo comes first. After that every width has the same order: the slider, the shops, the alert, price history with second-hand links, then "More like this".
+- Name, type, set, language, the best in-stock price and its shop. How far under the typical price it is comes just under the price. Then Buy, Watch and Share.
 - **Release date**, if we know it, in the details. Until that day it's under the name too, with the days left.
-- **Typical price:** the middle price across the shops with it in stock, each counted once at its cheapest. Only with 5 or more shops. It says how much less the cheapest is, and how many shops it comes from.
+- **Typical price:** the middle price across the shops with it in stock, each counted once at its cheapest. Only with 5 or more shops.
 - Change since last week: only with at least 7 days of history.
 - Good-price bar (90-day low to high): only with at least 30 days of history and more than one price. Label it with the real number of days until 90 exist.
-- **Price history** starts the day after a product is first seen in stock. Until then it says when tracking started.
+- **The slider:** "37 shops at $230 or less", over a bar for each price, taller when more shops charge it. The list under it always shows what it says. It starts just under the typical price, or higher if that shows fewer than five shops. Prices over 1.4 times the typical one would squash the rest, so they aren't drawn, and the far end stands for every price. Hide it with fewer than five prices, or when they're all about the same. A finger that's only scrolling past mustn't move it.
+- **The shops:** the first twelve within the limit, then "Show all 37 shops", and "Show 15 dearer shops" for the ones over it. Sold-out shops are folded into "Show 16 sold-out shops", unless nobody has it. It says "listings" instead when a shop has more than one. What someone opened, and where they left the slider, stays when prices refresh and when they come back.
+- Each shop has its own title for the listing with a flag beside it, any note from that title, how far under or over the typical price it is, the price, a bookmark and Buy. See "Report a wrong match".
+- **Email me when** (phase 3): price reaches, in stock or pre-order opens, price moves by %, any change. Logged-out visitors can fill it in, then make an account to save it.
+- **Price history** starts once 14 days are saved. Until then one sentence says when tracking started.
   - The cheapest price is a solid stepped line, since shop prices jump. The typical price is a dashed one in another colour, on days when 5 or more shops had stock. Both stay open on days without stock.
   - Ranges are 30 days, 90 days, 1 year and All. Offer only those the record covers, and start with 90 days, or everything if there's less.
   - Pointing, touching or the arrow keys show one day: the date, the cheapest price and its shop, the typical price, and how many shops had stock. A touch stays until they touch somewhere else, and the page still scrolls from the chart.
   - "Show as table" has the same numbers, newest first, with days that didn't change put together.
   - The first days only have a price, and the note under the chart says so. Never fill in what wasn't saved.
-- Compare shops table. On phones each shop becomes a block. Leave out the "This week" column until per-shop history exists.
-- **First five:** one column shows five shops, then "Show all 18 shops". Focus moves to the sixth. Sold-out shops are folded into "Show 16 sold-out shops" at every width, unless nobody has it. It says "listings" instead when a shop has more than one. What someone opened stays open when prices refresh and when they come back.
-- **Email me when** is one line in one column until it's tapped, showing the alert that's on. Saving folds it away again.
-- Email me when (phase 3): price reaches, price moves by %, back in stock, any change. Logged-out visitors can fill it in, then make an account to save it.
-- Each shop's listing has a flag beside its stock. See "Report a wrong match".
+- **More like this:** four in-stock products, two from the same set and two of the same kind from other sets.
 - Watched by: phase 2.
 - An address that can be shared, and a clear message if the product no longer exists.
 
 ## Report a wrong match
 
-- A flag beside each shop's stock, on the product page and in Compare. It's 44 px to press, doesn't make its row taller, and is named for screen readers, such as "Report a wrong match: TITLE, at SHOP". A line under the table on the product page says what the flags are for.
+- A flag beside each shop's title for a listing, on the product page and in Compare. It's 44 px to press, doesn't make its row taller, and is named for screen readers, such as "Report a wrong match: TITLE, at SHOP". A line under the list on the product page says what the flags are for.
 - It opens a small window with the shop's title for the item, the product we have it as, and one question: "What's wrong with it?" The answers are a different product, another language, a different amount, the wrong price or stock, or something else, which needs a note. Choosing the price says that prices change between checks.
 - No account is needed, and it says that who sent it isn't kept.
 - After sending, a short message says thanks, the flag is filled in, and the window closes to where they were. If it can't be sent, it says why and keeps what they typed.
@@ -125,46 +165,71 @@ Screens: `browse-logged-out`, `browse-compare-open`, `browse-filters-open` (phon
 
 ## Share a product
 
-- A Share button under the photo, on the product page only. It needs no account, and nothing tells us who shared what.
+- A Share button beside Buy and Watch, on the product page only. It needs no account, and nothing tells us who shared what.
 - Its window shows the picture people will see, then Share link (where the phone or browser has a share window), Copy link, Save picture (Share picture on phones, which can also save it) and Close. Copying closes the window and says "Link copied." A browser that won't copy shows the link, selected.
-- **The picture** is 1200 by 630, always in the dark colours: our logo, the date of the check, the product's name, the cheapest price and who has it, one more line, "Postage not included", the site's drawn box and pokeprice.org. The extra line says the price may be out of date, or when it comes out, or the typical price if 5 or more shops have it, in that order. If it's sold out everywhere, it says so and shows no price.
+- **The picture** is 1200 by 630 and looks like a shelf on the site, always in the light theme's colours. The product's name is on the colour for its kind, with our logo and the date of the check above it. Under the shelf's edge are the cheapest price on a big tag, who has it, one more line, "Postage not included" and pokeprice.org. A pre-order's tag is blue.
+- The extra line says the price may be out of date, or when it comes out, or the typical price if 5 or more shops have it, in that order. If it's sold out everywhere, the tag says so and there's no price.
+- A long name uses smaller letters, on up to four lines. Two lines are split as evenly as they can be.
 - Name only the shop with the cheapest price, never a dearer one. Say what the price is, never whether to buy.
 - Only our own artwork: no shop photos, official art or logos.
 - The same words are in the picture's description, for people who can't see it.
 - Links to every other page show one picture for the whole site, `docs/share.png`.
 
+## Set pages
+
+- `/set/NAME` starts with up to three photos of real products from the set, each of a different kind, on the set's own colour. With them are its name, when it came out or comes out, and how many shops have any of it. On phones the photos come first.
+- Then the lowest price for a pack in each kind of product, cheapest first, when at least two kinds have a count we know. Each one opens its product.
+- The shelves have what can be bought or pre-ordered, or everything if nothing can. "Filter all 42 products" opens Browse with the set chosen and nothing left out.
+- Below are Watch this search, second-hand links and three more sets.
+- A set that's still to come out has the way to hear when its pre-orders open.
+
 ## Shops we check, and shop pages
 
-- `/shops` lists every shop A to Z with how much it has in stock, to check and on pre-order. The whole block opens the shop's page.
-- Shops without prices have a list of their own below, each with a plain reason, such as "It asks not to be checked automatically, so we don't". Never show error codes. Those names go to the shop's own site.
-- A shop's page, `/shop/ID`, starts with the same counts, when that shop was last checked, See pre-orders if it has any, and Visit the shop. Choosing one shop in Browse shows the same.
+- `/shops` starts with a bar for each of the ten shops with the most in stock.
+- Then every shop with prices, each in a block that opens its page: its letters on a square, its name, and how much it has in stock, to check and on pre-order. The square's colour is how much it has in stock: 100 or more, 20 to 99, fewer than 20, or none.
+- The list starts with the most in stock, and can be sorted A to Z or by pre-orders. The search finds a shop by any part of its name, including the ones without prices, and says why those have none.
+- Shops without prices have a part of their own below, grouped by a plain reason, such as "Ask not to be checked, so we don't". Never show error codes. Those names go to the shop's own site.
+- A shop's page, `/shop/ID`, starts with the same counts, when that shop was last checked, See pre-orders if it has any, and Visit the shop. Choosing one shop in Browse shows the same. Its prices are that shop's own.
 - If the last check of a shop failed, both say so, with the time its prices are from.
 
 ## Release calendar
 
-- `/releases` shows what's still to come, the next one first, then "Out now", newest first. The dates are Pokémon's own, and each release still to come links to the page its date is from. Never use a leak or a shop's guess. With nothing coming, it says so.
-- Each release still to come has its name, which opens its set or product, the day, the days left, and how many shops have pre-orders. Below that are up to six products, the ones most shops have on pre-order first, with their lowest price. The shops with pre-orders are folded away, each opening its own pre-orders. Then come the kinds of product nobody has on pre-order.
+- `/releases` starts with a grid for each month that still has something coming, three at most, with weeks that start on a Monday. The day something comes out has a photo of it and opens its page. A dark square is the day a set's prerelease events start, with a line underneath that says so.
+- Then come the releases still to come, the next one first, and "Out now", newest first, with how many shops have each in stock. The dates are Pokémon's own, and each release still to come links to the page its date is from. Never use a leak or a shop's guess. With nothing coming, it says so.
+- Each release still to come has the day, its name, which opens its set or product, the days left, and how many shops have pre-orders. Below that are up to six products, the ones most shops have on pre-order first, with their lowest price. The shops with pre-orders are folded away when there are more than three, each opening its own pre-orders. Then come the kinds of product nobody has on pre-order.
 - A set's page, and Browse with that set chosen, say when it comes out until it does.
 - **Email me when pre-orders open** covers a whole release. It sends an email when a kind of product, such as the booster box, goes on pre-order anywhere, and another for each other kind. If some are open already, the button says "Email me when more open", and those aren't sent again. Cases don't count. Nothing is sent once the release is out.
 - One product that already has pre-orders gets the usual Watch button instead.
 - What someone asked for is on their watchlist under "Pre-order emails", and with their alerts on single items. Either place can remove it.
 - The button needs accounts and alert emails to be on. Without them, the page has everything else.
 
+## Watchlist (phase 2)
+
+- **A shelf of their own,** with one bay for each product, however many ways it's watched. The price is the cheapest anywhere for someone watching every shop, or else at the shops they watch. It says who has it, how many shops do, and the change since last week if there is one.
+- **A price to wait for** is a field in each bay. It's saved when they leave the field or press Enter, with Undo. Under it is how far there is to go, or "At your price now". Once a target email has gone out, it says so and offers to turn the alert on again.
+- **More** opens the other kinds of alert, "Count pre-orders too" and removing the item.
+- Single shops they watch as well are under "Also at", each with its own price and alert.
+- Tabs: All, All shops, One shop, Target reached, with counts. Sort by biggest drop, biggest rise, cheapest, name, date added.
+- One line says what we'd email them about, from their settings.
+- Removing offers Undo. Pre-order emails and watched searches sit underneath.
+- Sold-out items stay on the list and say so. Something no shop lists any more stays too, without a link.
+- With nothing on it, there's a dark shelf and the way to Browse.
+- The page's title in the tab is still "Watchlist". Its heading is "Your shelf".
+
 ## Phase 2 as built
 
-Accounts are in the code but switched off until `docs/config.js` is filled in. What differs from the sections below:
+Accounts are on at pokeprice.org. `docs/config.js` stays empty here, so any other copy of the site has them off. What differs from the sections below:
 - **Left for later:** Google login, two-step login and the list of devices (Settings has one button that logs out every other device), watcher counts and Most watched, and the weekly summary tick box, which comes with emails in phase 3. The terms and privacy links came with phase 4.
-- **No promises about emails** anywhere until phase 3. The bell and Alerts stay hidden.
 - **Target price** is set from the watchlist, the product page or the message after adding an item. "At my price" means in stock at the target or less.
 - **Changing email** needs both the old and new address to confirm.
 - **Email links** open a page with a button, because some email apps open links by themselves and would use them up.
-- **Log in, Create account and Reset** keep the site's header, so the theme switch stays on every page.
+- **Log in, Create account and Reset** keep the site's header and footer.
 - **Phones:** the Dashboard opens after logging in and from a link on Home.
 - **Watched searches** show how many products match now.
 
 ## Phase 3 as built
 
-Built on the `redesign` branch and not switched on. What differs from the sections below, or wasn't decided there:
+What differs from the sections below, or wasn't decided there:
 - **Email me when** has one choice per item. It's on the product page, and opens in a window from the watchlist and the Alerts page. Choosing something other than a price clears the target.
 - **After a target email** that alert is off and the general settings apply to the item again. The "Target price reached" switch turns off all target emails.
 - **Products and releases only.** Watched searches don't send emails, and the page says so. Releases came with growth phase 3c.
@@ -199,18 +264,10 @@ Opens only when a logged-out visitor taps Watch or Watch this search. Shows the 
 - Items at target, watchlist with total cost and weekly change, recent alerts (phase 3), trending (later).
 - New user: suggested products and a search box.
 
-## Watchlist (phase 2)
-
-- Columns: item, now, last week, change, 30 days, target, date added, actions. Show a dash where history is missing.
-- Tabs: All, At my price, Price down, Price up, with counts. Sort by biggest drop, biggest rise, cheapest, name, date added.
-- Removing offers Undo. Watched searches sit underneath.
-- Phone: each row becomes a card. Empty state in `watchlist-empty`.
-- Sold out items stay on the list and say so.
-
 ## Settings (phase 2 and 3)
 
-- Profile: display name, email (new address must be confirmed), theme.
-- Security: password, two-step login, devices, log out.
+- Profile: display name.
+- Security: email (a new address must be confirmed), password, logging out other devices.
 - Your data: download watchlist as CSV, delete account.
 - Setting a password and deleting the account both check who's asking, with an emailed link or the current password. The link comes first for someone who logged in with one, and the password for someone who used that. Straight after opening a link, neither is asked for.
 - Alerts and emails: one main switch, then price drops, price increases, target reached, percentage changes (with amount), back in stock, pre-orders open. Summary off, daily or weekly. How often. Alerts on single items. Send a test email.
