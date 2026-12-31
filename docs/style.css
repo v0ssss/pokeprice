@@ -15,6 +15,7 @@
 html:has(dialog[open]){overflow:hidden;padding-right:var(--bar,0)}
 body{margin:0;background:var(--bg);color:var(--text);font:400 16px/1.5 Archivo,system-ui,sans-serif;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%;overflow-x:clip;min-height:100vh;display:flex;flex-direction:column}
 h1,h2,h3,p,ul,ol,dl,dd,fieldset{margin:0;padding:0;border:0}
+p{text-wrap:pretty}
 ul,ol{list-style:none}
 /* the narrow, heavy letters. If they look wide, the font's width axis isn't loading */
 h1,h2,.display{font-family:Archivo,"Arial Narrow",sans-serif;font-stretch:72%;font-weight:900;line-height:.98;letter-spacing:-.012em;text-wrap:balance;overflow-wrap:anywhere}
@@ -35,6 +36,14 @@ main:focus,h1:focus,h2:focus,dialog:focus{outline:0;box-shadow:none!important}
 .w>*{grid-column:2}
 .w>.wide{grid-column:1/-1}
 .w:has(>.wide:first-child){padding-top:0}
+.w:has(>.wide:last-child){padding-bottom:0}
+/* a block of colour from edge to edge, with its words in line with everything else */
+.band{padding:clamp(36px,5vw,72px) max(var(--side),calc(50% - 680px + var(--side)))}
+.section-head{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:10px 28px;margin-bottom:24px}
+.section-head>p{max-width:56ch}
+/* the page Cloudflare sends keeps the places of what needs a script */
+.hold{visibility:hidden}
+@media (scripting:none){.hold,.js{display:none!important}}
 .row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .sp{justify-content:space-between}
 .col{display:flex;flex-direction:column;gap:16px}
@@ -202,7 +211,7 @@ summary::-webkit-details-marker{display:none}
 .pills .link{display:inline-flex;align-items:center}
 .count{margin-bottom:12px;scroll-margin-top:12px}
 /* until the browser takes over, these say the whole time and date. One line, so the page doesn't move when they get shorter */
-@media (scripting:enabled){[data-first] :is(.count,.about .mut){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
+@media (scripting:enabled){[data-first] :is(.count,.about .mut,.section-head>.mut){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
 .instead:not(:empty){margin-bottom:12px}
 .instead:empty{position:absolute} /* it has to stay on the page to be read out, but must not leave a gap */
 #results~.b,.shelf+p{margin-top:22px}
@@ -265,32 +274,109 @@ li:first-child>.bar{opacity:1}
 .sets a:hover .ttl{text-decoration:underline}
 @media (prefers-reduced-motion:no-preference){.slide.on{transition:opacity .35s}}
 
-/* product */
-/* the photo on the left with everything about buying beside it, then the history and the shops across the page */
-.item{display:grid;grid-template:auto auto 1fr/minmax(0,1fr) minmax(0,1.25fr);gap:24px 40px;align-items:start}
-.item>.pic{grid-area:1/1/span 3;display:grid;grid-template-rows:auto 44px;gap:12px;justify-items:start} /* room for the Share button, which comes after the page */
-.item>.info{grid-area:1/2}.item>.when{grid-area:2/2}.item>.det{grid-area:3/2}
-.item:not(:has(>.when))>.det{grid-row:2/span 2}
-.item>.hist{grid-area:4/1/auto/-1}.item>.comp{grid-area:5/1/auto/-1}
-.item>.hist,.item>.comp{margin-top:24px}
-.card-pic{display:block;width:100%;height:auto;aspect-ratio:1200/630;background:var(--ink)}
-.usual{padding:14px 18px;background:var(--block)}
-.usual .pr{font-size:28px}.usual .row{gap:4px 12px}
-.when>.line,.more{display:none}
-.sold{margin-top:16px}
-details[open]>summary .shut,details:not([open])>summary .opened{display:none}
-.sold summary,.days summary{font-weight:600}
-.sold .tb{margin-top:8px}
-.item h1{font-size:clamp(34px,4.3vw,58px)}
-.panel h2,.panel .sub2{font-size:clamp(26px,2.6vw,34px)}
-.det dl{margin:8px 0 0}
-.det dl>div{display:flex;justify-content:space-between;gap:16px;padding:10px 0;border-top:2px solid var(--rule)}
-.det dd{margin:0;text-align:right}
-.det dd a{display:inline-block;padding:10px 0;margin:-10px 0}
-.chg{text-align:right}.chg .dn,.chg .up{font-size:18px}
-.track{position:relative;height:12px;background:var(--hover);margin:4px 10px}
-.track span{position:absolute;top:-4px;width:20px;height:20px;margin-left:-10px;border-radius:50%;background:var(--accent);border:4px solid var(--bg)}
+/* price tiles: the price, the name, the shop, then the product in the corner */
+.mosaic{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-flow:dense}
+.tile{position:relative;isolation:isolate;overflow:hidden;display:flex;flex-direction:column;min-height:350px;padding:18px 18px 0;background:var(--type);color:var(--ink)}
+.tile::before{content:"";position:absolute;z-index:-1;right:-24%;bottom:-24%;width:96%;aspect-ratio:1;border-radius:50%;background:color-mix(in srgb,var(--type) 58%,#fff)}
+.tile .price{order:-1;align-self:flex-start;font-size:clamp(50px,5.7vw,82px)}
+.tile h3{margin-top:13px;font-size:18px;line-height:1.18;font-weight:800}
+.tile h3 a{text-decoration:none}
+.tile h3 a::after{content:"";position:absolute;inset:0;z-index:1}
+.tile h3 a:hover{text-decoration:underline}
+.tile p{margin-top:4px;font-size:14px;line-height:1.35;font-weight:500;text-wrap:balance}
+.tile-pic{position:relative;align-self:flex-end;width:74%;aspect-ratio:1;margin:auto -4% -2% 0}
+.tile-pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;object-position:50% 100%}
+.tile .corner{top:0}
+@media (max-width:980px){.mosaic{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:600px){.tile{min-height:322px;padding:14px 14px 0}.tile h3{font-size:16px}}
+
+/* product: a shop's photo on the colour of its kind, with the price beside it */
+.product-hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr)}
+.media{position:relative;isolation:isolate;overflow:hidden;min-height:clamp(330px,46vw,600px);background:var(--type)}
+.media::before{content:"";position:absolute;z-index:-1;left:-6%;top:26%;width:112%;aspect-ratio:1;border-radius:50%;background:color-mix(in srgb,var(--type) 55%,#fff)}
+.media img{position:absolute;inset:7%;width:86%;height:86%;object-fit:contain}
+.media .whole{inset:0;width:100%;height:100%}
+.copy{align-self:center;display:flex;flex-direction:column;align-items:flex-start;gap:8px;max-width:760px;padding:clamp(24px,4vw,60px) max(var(--side),4vw)}
+.copy h1{font-size:clamp(34px,4.3vw,58px)}
+.copy h1.long{font-size:clamp(28px,3vw,40px)}
+.kind a{display:inline-block;margin:-10px 0;padding:10px 0}
+.now{margin:20px 0 14px}
+.now .price{font-size:clamp(116px,16vw,226px);color:var(--accent)}
+.now.long .price{font-size:clamp(92px,12vw,168px)}
+.now.was .price{color:var(--text-muted)}
+.now .noprice{font:900 clamp(44px,6vw,72px)/1 Archivo,"Arial Narrow",sans-serif;font-stretch:72%}
+.saving{margin-bottom:4px;padding:7px 12px;background:var(--green);color:var(--ink);font-weight:800;line-height:1.4}
+.saving.plain{background:var(--block);color:var(--text)}
+.saving .st{font-size:16px;font-weight:700}
+.buy{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0 18px}
+.facts{display:flex;flex-wrap:wrap;gap:16px 36px;width:100%;padding-top:18px;border-top:2px solid var(--rule)}
+.facts dt{font-size:14px;color:var(--text-muted)}
+.facts dd{font-size:27px;line-height:1.1;font-weight:850;font-stretch:76%}
+.facts a{display:inline-block;margin:-7px 0;padding:7px 0}
+/* where the price sits between its lowest and its highest */
+.good{width:100%;margin-top:14px}
+.track{display:block;width:100%;height:28px;overflow:visible}
+.track line{stroke:var(--track);stroke-width:10}
+.track .here{stroke:var(--accent)}
 .ends{flex-wrap:nowrap;gap:6px}.ends>:nth-child(2){text-align:center}.ends>:last-child{text-align:right}
+
+/* the slider. The bars, the line and the thumb all stop half a thumb from each side, so the thumb is always under the price it means */
+.limit-band{background:var(--lilac);color:var(--ink)}
+.ruler{position:relative}
+.ruler svg{display:block;width:calc(100% - 26px);height:172px;margin:0 13px;overflow:visible}
+.ruler line{stroke:var(--ink);stroke-width:5}
+.ruler .over{stroke:#8a95e6}
+.ruler .usually{stroke:#a3195b;stroke-width:2;stroke-dasharray:6 4}
+.ruler .rail,.ruler .fill{stroke-width:10}
+.ruler .rail{stroke:#8a95e6}
+.ruler text{fill:var(--ink);font-size:14px;font-weight:700}
+.ruler input{appearance:none;-webkit-appearance:none;position:absolute;left:0;bottom:0;width:100%;height:44px;margin:0;padding:0;background:none;cursor:pointer}
+.ruler input::-webkit-slider-runnable-track{height:10px;background:none}
+.ruler input::-moz-range-track{height:10px;background:none}
+.ruler input::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:38px;margin-top:-14px;border:0;border-radius:0;background:var(--ink)}
+.ruler input::-moz-range-thumb{width:26px;height:38px;border:0;border-radius:0;background:var(--ink)}
+/* the ring goes around the thumb, not the whole line */
+.ruler input:focus-visible{outline:0;box-shadow:none!important}
+.ruler input:focus-visible::-webkit-slider-thumb{outline:3px solid #fff;outline-offset:2px;box-shadow:0 0 0 6px var(--ink)}
+.ruler input:focus-visible::-moz-range-thumb{outline:3px solid #fff;outline-offset:2px;box-shadow:0 0 0 6px var(--ink)}
+.limit-band>.sm{margin-top:6px;font-weight:600}
+@media (scripting:none){.ruler :is(input,.rail,.fill){display:none}.ruler .over{stroke:var(--ink)}.ruler svg{height:128px}}
+/* Rows the slider will hide are in the page Cloudflare sends, for people without JavaScript. theme.js takes .still off if our scripts can't run,
+   and then every shop shows and the slider goes. */
+@media (scripting:enabled){.still .later{display:none}}
+[data-first] .item:not(.still) :is(.limit-band,.js){display:none}
+
+/* every shop, and what's under them */
+.comp>section+section{margin-top:28px}
+.comp>.row{margin-top:18px}
+.comp>.row:empty{display:none}
+.sold{margin-top:10px}
+details[open]>summary .shut,details:not([open])>summary .opened{display:none}
+.more-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:28px 56px;padding-bottom:0}
+.more-facts:last-child{padding-bottom:clamp(36px,5vw,72px)}
+.more-facts section>p{max-width:56ch;margin:10px 0 16px}
+@media (min-width:1001px){.more-facts:has(.plot){grid-template-columns:minmax(0,2fr) minmax(0,1fr)}}
+.like{padding-top:clamp(36px,5vw,64px)}
+.like>.band{padding-block:0}
+
+/* an alert for this product. This block is pale in both themes, so everything on it uses the light one's colours */
+.alert-band{display:grid;grid-template-columns:1.2fr 1fr;gap:18px 48px;align-items:center;background:var(--pale);color:var(--ink);--text:var(--ink);--text-muted:#565b86;--bg:var(--pale);--block:#fff;--hover:#cfd6fb;--accent:#4450c4;--selected:var(--ink);--selected-text:#fff;
+  --btn:var(--ink);--btn-text:#fff;--btn-hover:#2a3075;--check:#a8430d;--underline:inset 0 -3px 0 #4450c4;color-scheme:light}
+.alert-band>div{display:flex;flex-direction:column;align-items:flex-start;gap:12px}
+.alert-band.hold{min-height:373px}
+.alert-band .says{max-width:60ch}
+.alert-band form{align-self:stretch}
+.now-on{font-weight:700}
+.chips{display:flex;flex-wrap:wrap;gap:4px}
+.alert-fields{display:flex;align-items:end}
+.alert-fields>.col{flex:1}
+.alert-fields+.note.bad{margin-top:-8px}
+.alert-fields .b{flex:none;width:auto;min-height:50px}
+
+/* price history */
+.hist .row+.col{margin-top:16px}
+.card-pic{display:block;width:100%;height:auto;aspect-ratio:1200/630;background:var(--ink)}
+.panel h2,.panel .sub2{font-size:clamp(26px,2.6vw,34px)}
 .plot{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 8px;font-size:13px;color:var(--text-muted);font-variant-numeric:tabular-nums}
 .plot svg{width:100%;height:240px;display:block;overflow:visible}
 .plot .y{display:flex;flex-direction:column;justify-content:space-between;text-align:right;height:258px;margin:-9px 0}
@@ -304,30 +390,18 @@ details[open]>summary .shut,details:not([open])>summary .opened{display:none}
 .area input:focus-visible+svg{outline:3px solid var(--accent);outline-offset:6px}
 .cover{position:absolute;inset:0;touch-action:pan-y;cursor:crosshair}
 .hair{position:absolute;top:0;bottom:0;border-left:1px solid var(--accent)}
-.dot{position:absolute;width:10px;height:10px;margin:-5px 0 0 -5px;border:0;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--block)}.dot.k-typical{background:var(--text-note)}
+.dot{position:absolute;width:10px;height:10px;margin:-5px 0 0 -5px;border:0;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--bg)}.dot.k-typical{background:var(--text-note)}
 .tip{position:absolute;bottom:calc(100% + 10px);z-index:2;width:210px;padding:10px 12px;border:1px solid var(--accent);background:var(--hover);color:var(--text);pointer-events:none;overflow-wrap:anywhere}
 .tip i{margin-right:8px}
 /* the same numbers as a table */
 .scroll{max-height:420px;overflow:auto;margin-top:8px}
 .dt{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 .dt th,.dt td{padding:10px 12px 10px 0;border-bottom:2px solid var(--rule);text-align:left;vertical-align:top;font-weight:400}
-.dt thead th{position:sticky;top:0;background:var(--block);font-weight:600;color:var(--text-muted)}
-.tb{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
-.tb th,.tb td{padding:12px;border-bottom:2px solid var(--rule);text-align:left;vertical-align:middle}
-.tb thead th{font-size:14px;font-weight:600;color:var(--text-muted)}
-.tb thead th:nth-child(1){width:44%}.tb thead th:nth-child(2){width:20%}.tb thead th:nth-child(3){width:14%}
-.tb tbody th{font-weight:600;overflow-wrap:anywhere}
-.tb tbody:last-child tr:last-child>*{border-bottom:0}
-.part .st{font-size:16px}
-.tb .part th{padding:12px;background:var(--hover);border-bottom:0}
-.tb .part div{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 10px}
-.tb tbody+tbody .part th{border-top:20px solid var(--block);background-clip:padding-box}
-.tb .r{text-align:right}
-.acts{display:flex;justify-content:flex-end;gap:8px}
-.acts .b:not(.ic){width:124px;padding:0 6px}
+.dt thead th{position:sticky;top:0;background:var(--bg);font-weight:600;color:var(--text-muted)}
 .own{display:block;font-size:14px;line-height:1.4;font-weight:400;color:var(--text-muted);overflow-wrap:anywhere}
 .own.warn{color:var(--check)}
-/* the flag beside each listing: 44 px to press, without making its row taller */
+.listing-note{color:var(--text-note);font-weight:650}
+/* the flag beside each listing: 28 px to look at and 44 to press, without making its row taller */
 .stk{white-space:nowrap}
 .flag{position:relative;display:inline-grid;place-items:center;width:44px;height:44px;margin:-12px -6px;padding:0;border:0;background:none;color:var(--text-muted);vertical-align:middle;cursor:pointer}
 .flag svg,.tell svg{width:16px;height:16px}
@@ -351,9 +425,11 @@ details[open]>summary .shut,details:not([open])>summary .opened{display:none}
 h3.part{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:12px 0;border-bottom:2px solid var(--rule);font-size:15px;font-weight:600;color:var(--text-muted)}
 h3.part .st{font-size:17px;color:var(--text)}
 .shop-list li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px 14px;align-items:center;padding:9px 0;border-bottom:2px solid var(--rule);line-height:1.25}
+.shop-list.across{columns:2;column-gap:44px}
+.shop-list.across li{break-inside:avoid}
 .shop-list h4{margin:0;font-size:16px;line-height:1.25;font-weight:750;overflow-wrap:anywhere}
 .shop-list .price{font-size:38px}
-.shop-list .acts{position:relative;z-index:1;gap:4px}
+.shop-list .acts{position:relative;z-index:1;display:flex;gap:4px}
 .shop-list .acts .b{min-height:44px;background:var(--lilac);color:var(--ink);box-shadow:none}
 .shop-list .acts .b:hover{background:var(--text);color:var(--bg)}
 .shop-list .acts .b:not(.ic){width:auto;min-width:74px;padding:0 12px;font-size:16px}
@@ -361,6 +437,7 @@ h3.part .st{font-size:17px;color:var(--text)}
 .shop-list .acts .ic:hover{background:var(--hover);color:var(--text)}
 .shop-list .acts .ic[aria-pressed=true]{background:var(--text);color:var(--bg)}
 .shop-list .own .flag{margin:-14px -8px}
+@media (max-width:1000px){.shop-list.across{columns:1}}
 @media (max-width:560px){
   .shop-list li{grid-template-columns:minmax(0,1fr) auto;row-gap:12px}
   .shop-list li>:first-child{grid-column:1/-1}
@@ -396,8 +473,6 @@ dialog::backdrop{background:#0b0c19cc}
 .w8.mail[aria-pressed=true] svg{fill:none}
 .every{display:inline-flex;align-items:center;gap:6px;color:var(--accent);font-size:14px;font-weight:600}
 .every svg{width:16px;height:16px;fill:currentColor}
-.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-.two .b{padding-block:8px;line-height:1.3}
 #toast{position:fixed;z-index:6;left:50%;bottom:24px;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 32px);display:flex;align-items:center;gap:4px 16px;flex-wrap:wrap;min-height:52px;padding:4px 18px;background:var(--lilac);color:var(--ink);font-weight:650}
 #toast:empty{visibility:hidden}
 #ask{width:min(460px,calc(100vw - 32px))}
@@ -507,45 +582,21 @@ dialog::backdrop{background:#0b0c19cc}
   .auth{grid-template-columns:minmax(0,480px)}
   .sets{grid-template-columns:repeat(3,minmax(0,1fr))}
   .hero{grid-template:none/minmax(0,1fr);gap:32px}
-  /* a product in one column: a small photo beside the name and price, then everything else below in the order it's written */
-  .item{grid-template:none/auto minmax(0,1fr);gap:24px 16px}
-  .item>.info{display:contents}
-  .info>*,.item>:is(.comp,.when,.hist,.det){grid-area:auto;grid-column:1/-1}
-  .item:not(:has(>.when))>.det{grid-area:auto;grid-column:1/-1}
-  .item>.pic{grid-area:auto;grid-column:1;width:clamp(96px,28vw,180px)}
-  .pass-on{width:100%;padding:0 6px}
-  .info>.head{grid-column:2;gap:12px}
-  .item>.hist,.item>.comp{margin-top:0}
-  .item .th.l{aspect-ratio:1}
-  .item h1{font-size:32px}
-  /* the first five shops, then a button for the rest */
-  .tb.five .rest{display:none}
-  .more{display:flex;width:100%;margin-top:16px}
-  /* the alert is one line until it's tapped */
-  .panel.when{padding-block:8px;gap:8px}
-  .when>.line{display:block}
-  .line button{display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;min-height:44px;padding:0;border:0;background:none;color:inherit;font:inherit;font-size:18px;text-align:left;cursor:pointer}
-  .line button::after{content:"";flex:none;width:9px;height:9px;margin:0 6px 4px 0;border:solid var(--text-muted);border-width:0 2px 2px 0;rotate:45deg}
-  .line button[aria-expanded=true]::after{rotate:225deg;margin-bottom:-6px}
-  .line span:first-child{flex:none}
-  .line .mut{flex:1;min-width:0;text-align:right;font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .when:not(.open)>div,.when .sub2{display:none}
-  #when-form>div:not(:has(:not(.sub2))){display:none} /* nothing left under the heading that's hidden */
-  .panel.when.open{padding-bottom:18px}.when.open .line .mut{visibility:hidden}
   .set{grid-template-columns:184px minmax(0,1fr)}
   .dash{grid-template-columns:minmax(0,1fr)}
   .th.l{aspect-ratio:1.9}
 }
-/* The page Cloudflare sends has no button yet, so it only leaves the other shops out for people whose browser will draw one. */
-@media (max-width:1040px) and (scripting:enabled){.tb.still .rest{display:none}}
 @media (max-width:900px){
-  .acts .b:not(.ic){width:104px;font-size:14px} /* leaves the shop's name for it more room */
   .hd>div{gap:0 18px}.nav{gap:16px}.hd .bell{margin-right:-10px}
   .hd .b:not(.ic){padding:0 14px}
+  .buy{width:100%}.buy .b{flex:1}.buy .b:first-child{flex:1 0 100%}
 }
 @media (max-width:760px){
-  .item h1{font-size:26px}
-  .item .two{grid-template-columns:minmax(0,1.7fr) minmax(0,1fr)} /* shop names are longer than Watch */
+  .product-hero,.alert-band{grid-template-columns:minmax(0,1fr)}
+  .media{min-height:0;height:clamp(220px,68vw,340px)}
+  .media:has(.whole){height:min(100vw,440px)}
+  .alert-band .says{min-height:4.5em} /* it changes as they type, and the form under it must stay still */
+  .alert-band.hold{min-height:449px}
   .w{padding-bottom:48px;row-gap:40px}
   /* the menu is a row of its own under the logo. The dashboard is on the homepage and at the foot of the page */
   .hd>div{flex-wrap:wrap;gap:0 8px;padding-top:8px}
@@ -583,36 +634,14 @@ dialog::backdrop{background:#0b0c19cc}
   .only{display:inline-flex}
   .news{grid-template-columns:minmax(0,1fr)}
   .pr.big{font-size:52px}
-  .chg{text-align:left}
-  /* each shop becomes a block */
-  .tb thead{display:none}
-  .tb{margin-top:12px}
-  .tb,.tb tbody{display:block}
-  .tb tbody tr{display:grid;grid-template:"who cost" auto "who acts" 1fr "stk acts" auto/minmax(0,1fr) auto;gap:6px 12px;padding:16px 0;border-bottom:2px solid var(--rule)}
-  .tb tbody:last-child tr:last-child{border-bottom:0;padding-bottom:0}
-  .tb tbody .part{display:block;padding:0;border:0}
-  .tb tbody .part th{padding:10px 12px}
-  .tb tbody+tbody .part{margin-top:20px}.tb tbody+tbody .part th{border-top:0}
-  .tb tbody:not(:last-child) tr:last-child{border-bottom:0}
-  .tb tbody th,.tb tbody td{display:block;padding:0;border:0}
-  /* the price sits above the two buttons, which leaves more room for the shop's name for it */
-  .tb tbody tr:not(.part) th{grid-area:who}
-  .cost{grid-area:cost}
-  .stk{grid-area:stk}
-  .go{grid-area:acts}
   dialog{width:100%;max-width:none;max-height:88vh;max-height:88dvh;margin:auto 0 0}
 }
+@media (max-width:370px){.alert-band.hold{min-height:497px}}
 @media (max-width:560px){
   #compare{width:100%;height:100vh;height:100dvh;max-height:none;margin:0}
   .cmp-head{padding-top:calc(14px + env(safe-area-inset-top))}
   .cmp-foot{padding-bottom:calc(14px + env(safe-area-inset-bottom))}
   .cmp-foot .b{flex:1 0 100%}
-}
-/* very narrow phones: price and buttons go under the shop's name */
-@media (max-width:374px){
-  .tb tbody tr{grid-template:"who who" "stk stk" "cost acts"/minmax(0,1fr) auto;align-items:center;gap:8px}
-  .tb tbody .cost{text-align:left}
-  .acts .b:not(.ic){width:96px}
 }
 /* a phone on its side: leave the room for the shops */
 @media (max-height:500px){

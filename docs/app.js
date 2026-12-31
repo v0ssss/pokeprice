@@ -1,4 +1,4 @@
-import {STOCK, LANGS, TYPES, GROUPS, groupOf, faces, group, fromIndex, fromFile, shops, search, results, newFilters, noFilters, readFilters, writeFilters, maxPrice,
+import {STOCK, LANGS, TYPES, GROUPS, groupOf, faces, alike, group, fromIndex, fromFile, shops, search, results, newFilters, noFilters, readFilters, writeFilters, maxPrice,
   pageFilters, browseLink, firstLook, inStock, weekChange, dayOf, shopList, releaseList, releaseOf, isOut} from './data.js';
 import {h, put, icon, cross, mark, letter, tick, lens, money, plural, day, ago, productLink, status, photo, picture, shopLink} from './ui.js';
 import {productView, productHead, listHead, bay as lit, shelf, darkShelf, kinds, field, SORTS, compareWords, parts, shopRows, preNote, secondHand, named, shopsView, shopPanel, SHOPS,
@@ -105,9 +105,11 @@ async function toggleWatch(item, g) {
     if (g && !item.links.length) item.links = await linksFor(g);
     const added = await account.add(item);
     if (item.kind === 'release') return willTell(item, added);
-    toast(item.shop_id ? `Watching at ${item.shop}.` : 'Added to your watchlist.', added && item.kind === 'product' && {label: 'Set an alert', run: () => alerts.edit(added)}, added && {label: 'Undo', run: () => unwatch(added)});
+    toast(item.shop_id ? `Watching at ${item.shop}.` : 'Added to your watchlist.', added && item.kind === 'product' && {label: 'Set an alert', run: () => setAlert(added, g)}, added && {label: 'Undo', run: () => unwatch(added)});
   } catch (e) { toast(account.explain(e)); }
 }
+// a product watched from "More like this" may not be here in full yet, and the form says who has it now
+const setAlert = async (row, g) => alerts.edit(row, known(row.term) || g && await details(g).catch(() => g));
 // after asking to hear about a release
 const willTell = (item, row) => account.settings?.email_on === false ? toast('Saved, but your emails are all off, so this one won’t be sent.', {label: 'Turn them on', run: () => go('/alerts')})
   : toast(`We’ll email you when ${item.more ? `another kind of ${item.label} product opens for pre-order` : `${item.label} pre-orders open`}.`, row && {label: 'Undo', run: () => unwatch(row)});
@@ -409,27 +411,17 @@ function browse() {
 
 // ---------- product ----------
 // It's in the page Cloudflare sent, in the product's own file, or in the full price file if there are no small files.
-const opened = new Map(); // which lists someone has opened on each product's page, so new prices or going back don't close them
+const opened = new Map(); // what someone has opened on each product's page, and where they left the slider, so new prices or going back don't change it
 function product({name, id}) {
   const g = name ? files.get(name) : known(id) || known(moves.get(id));
   if (!g) return missing('We can’t find that product', 'No shop we check lists it any more, or the link is incomplete.');
   document.title = productHead(g).title;
   if (!opened.has(g.key)) opened.set(g.key, {});
-  const open = opened.get(g.key), at = g.checked || data.checked;
+  const at = g.checked || data.checked;
   put(main, productView(g, {hist: g.history || past[g.key], at, checked: before => checked(before, g.checked), notice: oldNotice(g.checked), share: shareButton(g, {at, ask, close: () => asking.close(), toast}),
-    watch: account.on && watchButton(asItem(g), g, true), watching: account.on && watchingAll(g), bookmark: i => shopWatch(g, i), report: account.on && (i => report(g, i)), alert: account.on && alerts.panel(g, asItem(g), open), open, release: g.release || releaseOf(data?.releases, g)}));
-  arrange();
+    watch: account.on && watchButton(asItem(g), g, true), watching: account.on && watchingAll(g), bookmark: i => shopWatch(g, i), report: account.on && (i => report(g, i)), alert: account.on && alerts.panel(g, asItem(g)), corner: x => account.on && watchButton(asItem(x), x),
+    open: opened.get(g.key), release: g.release || releaseOf(data?.releases, g), like: g.like || data && alike(groups)(g)}));
 }
-// In one column the shops come before the alert, the history and the details. On wide screens the alert and the details are beside the photo,
-// so there they come first. The parts really move, which keeps the keyboard and screen readers in the order people see.
-const WIDE = matchMedia('(min-width:1041px)');
-function arrange() {
-  const item = main.querySelector('.item'), at = document.activeElement;
-  if (!item) return;
-  item.append(...(WIDE.matches ? ['pic', 'info', 'when', 'det', 'hist', 'comp'] : ['pic', 'info', 'comp', 'when', 'hist', 'det']).map(c => item.querySelector(':scope>.' + c)).filter(Boolean));
-  if (at !== document.activeElement) at.focus({preventScroll: true});
-}
-WIDE.addEventListener?.('change', arrange);
 function missing(heading = 'We can’t find that page', text = 'The link may be incomplete.') {
   lost = true;
   document.title = heading.replace('We can’t find that', 'No such') + ', PokePrice';

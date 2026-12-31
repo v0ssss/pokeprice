@@ -14,12 +14,15 @@ export function h(tag, props, ...children) {
 }
 // replaces what's inside, skipping parts that were left out
 export const put = (e, ...children) => e.replaceChildren(...children.flat().filter(c => c !== null && c !== undefined && c !== false));
-export function svg(attrs, ...paths) {
-  const make = (tag, a) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const k in a) e.setAttribute(k, a[k]); return e; };
-  const e = make('svg', attrs);
-  e.append(...paths.map(p => make(p.r ? 'circle' : 'path', p)));
+// one part of a drawing, such as a line
+export function shape(tag, attrs, ...inside) {
+  const e = document.createElementNS('http://www.w3.org/2000/svg', tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  e.append(...inside);
   return e;
 }
+// each part is one of those, or only what a path or a circle needs
+export const svg = (attrs, ...parts) => shape('svg', attrs, ...parts.map(p => p.d ? shape('path', p) : p.r ? shape('circle', p) : p));
 export const icon = (...paths) => svg({viewBox: '0 0 24 24', class: 'ico', 'aria-hidden': 'true'}, ...paths);
 export const cross = () => icon({d: 'M6 6l12 12M18 6 6 18'});
 export const mark = () => icon({d: 'M6 4h12v16l-6-4-6 4z'});
@@ -67,10 +70,10 @@ function source(image, size) {
 export function photo(g, size = '') {
   const drawn = () => drawing(groupOf(g.type), g.set || g.name), u = source(g.image, size);
   if (!u) return h('img', {alt: '', src: drawn()});
-  const small = size === 'l' && u.searchParams.has('width') && new URL(u); // one column shows the big photo small
+  const small = size === 'l' && u.searchParams.has('width') && new URL(u); // a phone shows it smaller
   if (small) small.searchParams.set('width', '400');
   const instead = e => { if (e.target.className) { e.target.className = ''; e.target.removeAttribute('srcset'); e.target.src = drawn(); } };
-  return h('img', {class: g.dark ? 'photo whole' : 'photo', alt: '', ...(small ? {srcset: `${small.href} 400w, ${u.href} 800w`, sizes: '(max-width: 1040px) 180px, 480px'} : {}), loading: size === 'l' ? null : 'lazy', decoding: 'async', onerror: instead, src: u.href});
+  return h('img', {class: g.dark ? 'photo whole' : 'photo', alt: '', ...(small ? {srcset: `${small.href} 400w, ${u.href} 800w`, sizes: '(max-width: 760px) 300px, 46vw'} : {}), loading: size === 'l' ? null : 'lazy', decoding: 'async', onerror: instead, src: u.href});
 }
 // only a photo, and an empty space without one
 export const face = image => { const u = source(image); return h('span', {class: 'face'}, u && h('img', {alt: '', decoding: 'async', src: u.href})); };
@@ -79,6 +82,6 @@ export const picture = (g, size = '') => h('div', {class: `th type-${groupOf(g.t
 const ACT = {in: 'Buy', listed: 'Check stock', preorder: 'Pre-order', sold: 'View'};
 export function shopLink(i, long) {
   if (!/^https?:\/\//.test(i.url)) return null;
-  return h('a', {class: i.status === 'in' ? 'b' : 'b q', href: i.url, target: '_blank', rel: 'noopener', 'data-shop': true},
+  return h('a', {class: i.status === 'in' || long && i.status !== 'sold' ? 'b' : 'b q', href: i.url, target: '_blank', rel: 'noopener', 'data-shop': true},
     long ? `${ACT[i.status]} at ${i.store}` : ACT[i.status], h('span', {class: 'hide'}, long ? ' (opens in a new tab)' : ` at ${i.store} (opens in a new tab)`));
 }

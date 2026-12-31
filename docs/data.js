@@ -239,6 +239,48 @@ export function typical(g) {
   const p = [...cheapest.values()], half = p.length >> 1;
   return p.length < 5 ? null : {shops: p.length, price: Math.round((p.length % 2 ? p[half] : (p[half - 1] + p[half]) / 2) * 100) / 100};
 }
+// ---------- the slider on a product's page ----------
+// The ends and steps for a slider over these prices, or null when it would say nothing: under five of them, or all about the same.
+export function limitRange(prices) {
+  const min = Math.min(...prices), max = Math.max(...prices), span = max - min;
+  if (prices.length < 5 || span < 1) return null;
+  const step = span > 200 ? 10 : span > 50 ? 5 : span > 10 ? 1 : .5;
+  return {min: Math.floor(min / step) * step, max: Math.ceil(max / step) * step, step};
+}
+export const shopsWithin = (items, limit) => items.filter(i => i.price <= limit);
+// The slider for one product, over every price someone could pay. `bars` is how many shops charge each one, to the dollar, rounded up so that a bar
+// is under the limit only when its shops are. A few prices far over the rest would squash them, so those `far` ones aren't drawn, and the slider's
+// far end stands for every price. It starts just under the typical price, or higher if that shows fewer than five shops.
+export function priceLimits(g) {
+  const all = g.items.filter(i => i.status !== 'sold' && i.price < Infinity).sort((a, b) => a.price - b.price), usual = typical(g), over = items => limitRange(items.map(i => i.price));
+  if (all.length < 5) return null;
+  let drawn = shopsWithin(all, 1.4 * (usual?.price ?? all[all.length >> 1].price)), range = drawn.length >= all.length * .75 && over(drawn);
+  if (!range) { drawn = all; range = over(all); }
+  if (!range) return null;
+  const {min, max, step} = range, unit = Math.min(step, 1), bars = new Map();
+  for (const i of drawn) { const at = Math.ceil(i.price / unit - 1e-9) * unit; bars.set(at, (bars.get(at) || new Set()).add(i.store)); }
+  let start = usual ? Math.max(min, Math.floor(usual.price / step) * step) : max;
+  while (start < max && shops(shopsWithin(all, start)) < Math.min(5, shops(all))) start += step;
+  return {...range, start, bars: [...bars].map(([at, who]) => ({at, shops: who.size})), low: drawn[0].price, high: drawn.at(-1).price, far: all.length - drawn.length};
+}
+// What a shop's own title says about how it sells this. Only ever what the title says.
+const NOTES = [[/pre[- ]?owned|second[- ]?hand/i, 'Pre-owned'], [/pick[- ]?up only/i, 'Pick up only'], [/protector|acrylic|semi[- ]?rigid/i, 'Comes in a protector case']];
+export const listingNotes = title => NOTES.filter(([words]) => words.test(title)).map(([, note]) => note);
+
+// ---------- more like this ----------
+// Makes a function that gives four more products for the foot of a product's page, all in stock: two from its set, then the same kind of product from
+// other sets, each from the one at the most shops down. What's popular fills any gap. Ones without a clean photo come last.
+export function alike(groups) {
+  const plain = g => Boolean(g.image && !g.dark), by = {};
+  const all = [...groups.values()].filter(g => g.kind === 'sealed' && g.type !== CASES && g.items[0].status === 'in').sort((a, b) => plain(b) - plain(a) || b.total - a.total);
+  for (const g of all) for (const k of [`set ${g.set} ${g.lang}`, `type ${g.type} ${g.lang}`, 'type ' + g.type]) (by[k] ??= []).push(g);
+  return (g, most = 4) => {
+    if (g.kind !== 'sealed') return [];
+    const own = g.set && by[`set ${g.set} ${g.lang}`] || [], from = list => (list || []).slice(0, 30).filter(x => x.key !== g.key);
+    return [...new Set([...from(own).slice(0, 2), ...from(by[`type ${g.type} ${g.lang}`]).filter(x => !g.set || x.set !== g.set), ...from(own), ...from(by['type ' + g.type]), ...from(all)])].slice(0, most);
+  };
+}
+
 export const span = past => past.length ? today() - dayOf(past[0][0]) : 0;
 const priceOn = (past, day) => { let p = null; for (const [d, price] of past) if (dayOf(d) <= day) p = price; return p; };
 

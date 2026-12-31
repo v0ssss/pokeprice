@@ -1,4 +1,4 @@
-// The price history panel. Like views.js, it runs in the browser and on Cloudflare, so only what happens after a tap or a key may use the browser.
+// The price history on a product's page. Like views.js, it runs in the browser and on Cloudflare, so only what happens after a tap or a key may use the browser.
 // `days` is what check.py keeps: [date, cheapest price, its shop, typical price, shops with stock], where a row holds until the next one, and a date on
 // its own means nothing was in stock. The oldest rows are only [date, price].
 import {dayOf, stretches} from './data.js';
@@ -6,15 +6,24 @@ import {h, put, svg, money, plural, day} from './ui.js';
 
 const short = (d, year) => new Date(d * 864e5).toLocaleDateString('en-AU', {day: 'numeric', month: 'short', timeZone: 'UTC', ...(year ? {year: 'numeric'} : {})});
 
+// A chart says little about a few days, so until there are two weeks a sentence says it all.
+const ENOUGH = 14;
+function soFar(days, seen, end) {
+  const first = day(dayOf(days[0][0]), true), prices = seen.map(d => d[1]), low = Math.min(...prices), high = Math.max(...prices), gone = days.some(d => !d[1]);
+  return (end <= dayOf(days[0][0]) ? `We started tracking this on ${first}, when the lowest price was ${money(low)}.`
+    : low < high ? `The lowest price has been between ${money(low)} and ${money(high)} since ${first}${gone ? ', on the days it was in stock' : ''}.`
+      : `The lowest price has been ${money(low)} every day ${gone ? 'it was in stock ' : ''}since ${first}.`) + ` The chart appears here once there are ${ENOUGH} days to draw.`;
+}
+
 // `end` is the day of the last check. `open` remembers the range and whether the table is open, so new prices don't change them.
 export function historyPanel(g, days, end, {open = {}, still} = {}) {
-  const box = h('section', {class: 'panel hist col g20'}), title = h('h2', null, 'Price history'), seen = days.filter(d => d[1]);
-  if (!seen.length || end <= dayOf(seen[0][0])) {
-    put(box, title, h('p', {class: 'mut'}, seen.length ? `We started tracking this on ${day(dayOf(seen[0][0]))}, when the cheapest in stock was ${money(seen[0][1])}. The chart starts the day after.`
+  const box = h('section', {class: 'hist'}), title = h('h2', null, 'Price history'), seen = days.filter(d => d[1]), total = seen.length && end - dayOf(days[0][0]) + 1;
+  if (total < ENOUGH) {
+    put(box, title, h('p', {class: 'mut'}, seen.length ? soFar(days, seen, end)
       : !/^https?:/.test(g.key) ? 'We haven’t seen this in stock yet, so there’s no price history.' : 'We can’t track this product’s price history, because its title doesn’t say enough to match it with other shops.'));
     return box;
   }
-  const total = end - dayOf(days[0][0]) + 1, ranges = [[30, '30 days'], [90, '90 days'], [365, '1 year']].filter(r => total >= r[0]);
+  const ranges = [[30, '30 days'], [90, '90 days'], [365, '1 year']].filter(r => total >= r[0]);
   if (!ranges.length || ranges.at(-1)[0] < total) ranges.push([Infinity, 'All']);
   const low = seen.reduce((a, b) => b[1] < a[1] ? b : a), detailed = days.find(d => d.length === 1 || d.length > 2), plot = h('div', {class: 'col g20'});
   const buttons = ranges.map(([n, label]) => h('button', {type: 'button', onclick: () => draw(n)}, label));

@@ -1,7 +1,7 @@
 // Parts of a page that are the same in the browser and in the page Cloudflare sends first. cloudflare/html.mjs runs them there,
 // so nothing in here may look at the browser: no window, no location, no waiting. Shop titles only ever go in as text.
-import {STOCK, PLURAL, LANGS, GROUPS, groupOf, shops, slug, today, dayOf, isOut, weekChange, goodPrice, typical, newFilters, browseLink} from './data.js';
-import {h, money, amount, price, plural, day, productLink, status, photo, face, picture, look, shopLink, flag, cross} from './ui.js';
+import {STOCK, PLURAL, LANGS, GROUPS, groupOf, shops, slug, today, dayOf, isOut, weekChange, goodPrice, typical, listingNotes, priceLimits, shopsWithin, newFilters, browseLink} from './data.js';
+import {h, put, svg, shape, money, price, plural, day, productLink, status, photo, face, picture, look, shopLink, flag, cross, mark, send} from './ui.js';
 import {historyPanel} from './chart.js';
 
 // ---------- what a page is called, in the tab, in search results and in shared links ----------
@@ -41,15 +41,16 @@ export function listHead(kind, name) {
 // why a list has pre-orders in it that weren't asked for: see results() in data.js
 export const preNote = (pre, n) => pre > 0 && h('p', {class: 'note say'}, `Nothing that matches is in stock, so ${pre < n ? 'pre-orders are here too' : n === 1 ? 'here’s a pre-order' : 'here are the pre-orders'}.`);
 export const lateNote = () => h('span', {class: 'own warn'}, 'We couldn’t check this shop last time, so its price may be out of date.');
-export function secondHand(text, find) {
-  const q = encodeURIComponent(find), a = (label, href) => h('a', {href, target: '_blank', rel: 'noopener'}, label, h('span', {class: 'hide'}, ' (opens in a new tab)'));
-  return h('div', {class: 'note row sp'}, h('span', null, text), h('div', {class: 'row'},
-    a('Search eBay', 'https://www.ebay.com.au/sch/i.html?_nkw=' + q), a('Search Facebook Marketplace', 'https://www.facebook.com/marketplace/search/?query=' + q)));
+function elsewhere(find, cls) {
+  const q = encodeURIComponent(find), a = (label, href) => h('a', {class: cls, href, target: '_blank', rel: 'noopener'}, label, h('span', {class: 'hide'}, ' (opens in a new tab)'));
+  return [a('Search eBay', 'https://www.ebay.com.au/sch/i.html?_nkw=' + q), a('Search Facebook Marketplace', 'https://www.facebook.com/marketplace/search/?query=' + q)];
 }
+export const secondHand = (text, find) => h('div', {class: 'note row sp'}, h('span', null, text), h('div', {class: 'row'}, elsewhere(find)));
 // Shops you can buy from come first. Each part has its own heading, because the prices start again from the cheapest.
 export const parts = g => Object.keys(STOCK).map(s => ({s, items: g.items.filter(i => i.status === s)})).filter(p => p.items.length);
-export const partTitle = ({s, items}) => [h('span', {class: 'st s-' + s}, STOCK[s]), h('span', {class: 'mut sm'},
-  [plural(shops(items), 'shop'), items.length > 1 && 'cheapest first', s === 'sold' && 'last known prices'].filter(Boolean).join(', '))];
+// `near` is the ones under the slider, when there's a slider
+const partWords = ({s, items}, near = items) => [near.length < items.length && h('span', {class: 'js'}, `${shops(near)} of `), [plural(shops(items), 'shop'), items.length > 1 && 'cheapest first', s === 'sold' && 'last known prices'].filter(Boolean).join(', ')];
+export const partTitle = p => [h('span', {class: 'st s-' + p.s}, STOCK[p.s]), h('span', {class: 'mut sm'}, partWords(p))];
 export const isCheapest = (g, i) => i === g.items[0] && i.status === 'in' && g.total > 1;
 
 // ---------- the shops we check. Each `s` comes from shopList() in data.js ----------
@@ -151,88 +152,137 @@ export function filterSpace(f) {
 }
 
 // ---------- shops in a list, on the product's page and in Compare ----------
-// `bookmark` and `report` make the buttons to watch and to report one shop's listing
-function shopRow(g, i, {bookmark, report}) {
-  const last = i.title.lastIndexOf(' ') + 1, keep = report && i.title.length - last < 16; // the flag stays beside the last word, never alone on a line
-  return h('li', null, h('div', null, h('h4', null, i.store), h('span', {class: 'own'}, keep ? [i.title.slice(0, last), h('span', {class: 'stk'}, i.title.slice(last), report(i))] : [i.title, report && report(i)]),
-      i.late && lateNote(), isCheapest(g, i) && h('span', {class: 'dn'}, 'Cheapest')),
-    price(i.price), h('div', {class: 'acts'}, bookmark && bookmark(i), shopLink(i)));
+// Keeps the place of a button that needs a script, in the page Cloudflare sends, so nothing moves when the real one arrives
+const hold = (cls, ...inside) => h('span', {class: cls + ' hold', 'aria-hidden': 'true'}, inside);
+const notes = i => listingNotes(i.title || '').map((note, n) => n ? note.toLowerCase() : note).join(', ');
+const gap = (i, usual) => { const less = Math.round((usual.price - i.price) * 100) / 100; return less ? `${money(Math.abs(less))} ${less > 0 ? 'under' : 'over'} typical` : 'The typical price'; };
+// `bookmark` and `report` make the buttons to watch and to report one shop's listing. With `usual`, it says how far the price is from the typical one.
+function shopRow(g, i, {bookmark, report, usual, still}) {
+  const {title = ''} = i, sign = report ? report(i) : still && hold('flag'), last = title.lastIndexOf(' ') + 1, keep = sign && title.length - last < 16; // the flag stays beside the last word, never alone on a line
+  const note = notes(i), cheapest = isCheapest(g, i) && h('strong', {class: 'dn'}, 'Cheapest');
+  return h('li', null, h('div', null, h('h4', null, i.store), h('span', {class: 'own'}, keep ? [title.slice(0, last), h('span', {class: 'stk'}, title.slice(last), sign)] : [title, sign]),
+      i.late && lateNote(), note && h('span', {class: 'own listing-note'}, note), usual ? h('span', {class: 'own'}, cheapest, cheapest && ', ', gap(i, usual)) : cheapest),
+    price(i.price), h('div', {class: 'acts'}, bookmark ? bookmark(i) : still && hold('b q ic'), shopLink(i)));
 }
 export const shopRows = (g, {s, items}, tools = {}) => [h('h3', {class: 'part'}, partTitle({s, items})), h('ul', {class: 'shop-list'}, items.map(i => shopRow(g, i, tools)))];
 
-// ---------- the product page ----------
-// `hist` is history.json's prices, `at` the time of the last check, and `checked` the words for it.
-// `still` is the page Cloudflare sends: nothing in it needs a script. The rest is only in the browser:
-// `share` is the Share button, `watch` the one for every shop, `watching` says when it's on, and `bookmark` and `report` make the buttons to watch
-// and to report one shop's listing. `open` remembers which lists they've opened, so new prices don't close them. `release` is when it comes out, if we know.
-// The parts are in the order one column shows them: arrange() in app.js has the other.
-export function productView(g, {hist = [], at = Date.now() / 1000, checked, notice, share, watch, watching, bookmark, report, alert, open = {}, release = g.release, still}) {
-  const best = g.items[0], change = weekChange(g, hist), good = !still && goodPrice(g, hist), usual = typical(g);
-  const where = bestAt(g) || (g.total > 1 ? `Sold out at ${every(g)} shops.` + (best.price < Infinity ? ` Lowest last price, at ${best.store}` : '')
-    : best.price < Infinity ? `Sold out. Last price at ${best.store}` : `Sold out at ${best.store}`);
-  const fact = (k, v, href) => v && h('div', null, h('dt', {class: 'mut'}, k), h('dd', null, href ? h('a', {href}, v) : v));
-  return [
-    h('div', {class: 'item'},
-      h('div', {class: 'pic'}, picture(g, 'l'), share),
-      h('div', {class: 'info col g24'},
-        h('div', {class: 'head col g24'}, h('div', {class: 'col g8'}, h('p', {class: 'mut'}, [g.type, g.set, g.lang].filter(Boolean).join(' · ')), h('h1', {tabindex: -1}, g.name),
-            release && !isOut(release) && h('p', null, 'Comes out on ', dateOf(release), `. ${countdown(release)}.`)),
-          h('div', {class: 'row sp'}, h('div', null, h('div', {class: 'pr big'}, amount(best.price)), h('p', {class: 'mut'}, where), best.late && lateNote()),
-            change && h('div', {class: 'chg'}, change.percent ? h('div', {class: change.percent < 0 ? 'dn' : 'up'}, `${change.percent < 0 ? '▼' : '▲'} ${Math.abs(change.percent)}%`) : null,
-              h('div', {class: 'mut sm'}, change.percent ? `since last week, was ${money(change.was)}` : 'About the same as last week')))),
-        notice,
-        watch ? h('div', {class: 'two'}, shopLink(best, true), watch) : shopLink(best, true),
-        (usual || good) && h('div', {class: 'usual col'}, usual && typicalPrice(usual, best), good && goodBar(good))),
-      compareShops(g, {checked, watching, bookmark, report, open, still}),
-      alert,
-      historyPanel(g, g.days || hist, today(at * 1000), {open, still}),
-      h('div', {class: 'panel det'}, h('h2', null, 'Details'), h('dl', null, fact('Set', g.set, g.set && '/set/' + slug(g.set)), fact('Type', g.type, PLURAL[g.type] && '/type/' + slug(PLURAL[g.type])), fact('Language', g.lang), fact('Release date', release && dateOf(release), '/releases'), fact('Sold by', plural(g.total, 'shop'))))),
-    secondHand('Compare second-hand listings for this item.', ['pokemon', g.lang !== 'English' && !g.name.includes(g.lang) && g.lang, g.name].filter(Boolean).join(' ')),
-  ];
+// ---------- price tiles ----------
+// One product on a block in the colour of its kind, with its price first. `corner` is the watch button. As in a bay, the name is first in here.
+export function tile(g, best, {corner} = {}) {
+  const at = {in: 'In stock at', listed: 'Check stock with', preorder: 'Pre-order at', sold: 'Last price at'}[best.status];
+  return h('article', {class: `tile type-${groupOf(g.type)}`}, h('h3', null, h('a', {href: productLink(g)}, named(g))), price(best.price), h('p', null, `${at} ${best.store}${g.total > 1 ? `, best of ${g.total}` : ''}`),
+    h('div', {class: 'tile-pic'}, photo(g)), corner);
 }
 
-// Every shop's listing. Sold out ones fold away when others can be bought, and one column shows the first five until someone asks for the rest.
-const FIRST = 5;
-function compareShops(g, {checked, watching, bookmark, report, open, still}) {
-  const all = parts(g), sold = all.length > 1 && all.at(-1).s === 'sold' && all.pop();
-  let n = 0;
-  const row = (i, rest) => h('tr', {role: 'row', class: rest && 'rest'},
-    h('th', {scope: 'row', role: 'rowheader'}, i.store, h('span', {class: 'own'}, i.title), i.late && lateNote()),
-    h('td', {role: 'cell', class: 'stk'}, status(i.status), report && report(i)),
-    h('td', {role: 'cell', class: 'r cost'}, h('strong', {class: 'pr'}, amount(i.price)), isCheapest(g, i) && h('div', {class: 'dn'}, 'Cheapest')),
-    h('td', {role: 'cell', class: 'r go'}, h('div', {class: 'acts'}, bookmark && bookmark(i), shopLink(i))));
-  // roles are spelled out because phones show each row as a block, which makes browsers drop the table meaning
-  const table = (label, cls, bodies) => h('table', {class: 'tb ' + cls, role: 'table', 'aria-label': label},
-    h('thead', {role: 'rowgroup'}, h('tr', {role: 'row'}, ['Shop', 'Stock', 'Price', 'Shop link'].map((t, n) => h('th', {scope: 'col', role: 'columnheader', class: n > 1 ? 'r' : null}, t)))), bodies);
-  const lines = all.flatMap(p => p.items), count = shops(lines), more = lines.length > FIRST;
-  const list = table('Compare shops', !more || open.all ? '' : still ? 'still' : 'five', all.map(p => h('tbody', {role: 'rowgroup', class: n >= FIRST && 'rest'},
-    h('tr', {role: 'row', class: 'part'}, h('th', {scope: 'rowgroup', role: 'rowheader', colspan: 4}, h('div', null, partTitle(p)))), p.items.map(i => row(i, ++n > FIRST)))));
-  const button = more && !open.all && !still && h('button', {class: 'b q more', type: 'button', onclick: () => {
+// ---------- the product page ----------
+// `hist` is history.json's prices, `at` the time of the last check, and `checked` the words for it.
+// `still` is the page Cloudflare sends: nothing in it needs a script. The rest is only in the browser: `share` is the Share button, `watch` the one
+// for every shop, `watching` says when it's on, `bookmark` and `report` make the buttons to watch and to report one shop's listing, and `corner` the
+// one to watch another product. `open` remembers what they've opened and where they left the slider, so new prices don't change it. `release` is when
+// it comes out, if we know, and `like` has more products like it, from alike() in data.js.
+export function productView(g, {hist = [], at = Date.now() / 1000, checked, notice, share, watch, watching, bookmark, report, alert, corner, open = {}, release = g.release, like = g.like, still}) {
+  const best = g.items[0], sold = best.status === 'sold', change = weekChange(g, hist), good = goodPrice(g, hist), usual = typical(g), note = notes(best), set = g.set && '/set/' + slug(g.set), type = PLURAL[g.type] && '/type/' + slug(PLURAL[g.type]);
+  const where = bestAt(g) || (g.total > 1 ? `Sold out at ${every(g)} shops` + (best.price < Infinity ? `. Lowest last price, at ${best.store}` : '')
+    : best.price < Infinity ? `Sold out. Last price at ${best.store}` : `Sold out at ${best.store}`);
+  const fact = (k, v, href) => v && h('div', null, h('dt', null, k), h('dd', null, href ? h('a', {href}, v) : v));
+  return [h('div', {class: 'wide item' + (still ? ' still' : '')},
+    h('section', {class: 'product-hero'},
+      h('div', {class: `media type-${groupOf(g.type)}`}, photo(g, 'l')),
+      h('div', {class: 'copy'},
+        h('p', {class: 'mut kind'}, type ? h('a', {href: type}, g.type) : g.type, set && ' from ', set && h('a', {href: set}, g.set), g.lang && `, ${g.lang}`),
+        h('h1', {class: g.name.length > 60 && 'long', tabindex: -1}, g.name),
+        release && !isOut(release) && h('p', null, 'Comes out on ', dateOf(release), `. ${countdown(release)}.`),
+        h('p', {class: 'now' + (best.price >= 1000 ? ' long' : '') + (sold ? ' was' : '')}, price(best.price)),
+        best.status !== 'in' ? h('p', {class: 'saving plain'}, status(best.status)) : usual?.price > best.price && h('p', {class: 'saving'}, gap(best, usual)),
+        h('p', null, where + '.', note && h('span', {class: 'listing-note'}, ` ${note}.`)),
+        usual && h('p', {class: 'mut sm'}, typicalWords(usual, best)),
+        change && h('p', {class: 'mut sm'}, change.percent ? [h('span', {class: change.percent < 0 ? 'dn' : 'up'}, `${change.percent < 0 ? '▼' : '▲'} ${Math.abs(change.percent)}%`), ` since last week, was ${money(change.was)}.`] : 'About the same as last week.'),
+        best.late && lateNote(), notice,
+        h('div', {class: 'buy'}, shopLink(best, true), watch || still && hold('b q', mark(), 'Watch'), share || still && hold('b q', send(), 'Share')),
+        h('dl', {class: 'facts'}, fact(g.total > 1 ? 'Compared at' : 'Sold by', plural(g.total, 'shop')), fact('Release date', release && dateOf(release), '/releases')),
+        good && goodBar(good))),
+    compareShops(g, {checked, watching, bookmark, report, open, still, usual}),
+    alert || still && h('div', {class: 'alert-band hold', 'aria-hidden': 'true'}),
+    h('div', {class: 'band more-facts'}, historyPanel(g, g.days || hist, today(at * 1000), {open, still}),
+      h('section', null, h('h2', null, 'Second-hand'), h('p', {class: 'mut'}, 'Compare second-hand listings for this item.'),
+        h('div', {class: 'row'}, elsewhere(['pokemon', g.lang !== LANGS[0] && !g.name.includes(g.lang) && g.lang, g.name].filter(Boolean).join(' '), 'b q')))),
+    like?.length > 0 && h('section', {class: 'like'}, h('div', {class: 'band section-head'}, h('h2', null, 'More like this'), set && h('a', {class: 'see', href: set}, 'See the set')),
+      h('div', {class: 'mosaic'}, like.map(x => tile(x, x.items[0], {corner: corner && corner(x)})))))];
+}
+// how the cheapest compares with what most shops charge
+function typicalWords({price, shops: n}, best) {
+  const percent = Math.round((price - best.price) / price * 100);
+  return `${percent ? `That’s ${percent}% under the typical price of ${money(price)}` : `The typical price is ${money(price)}`}, the middle one at the ${n} shops with it in stock.`;
+}
+// where the price sits between the lowest and the highest of the last few weeks
+function goodBar({days, low, high, now}) {
+  const at = (now - low) / (high - low), x = (at * 100).toFixed(1) + '%', verdict = at === 0 ? `Lowest in ${days} days` : at < 1 / 3 ? 'Near the low' : at > 2 / 3 ? 'Near the high' : 'In the middle';
+  return h('div', {class: 'good'}, svg({class: 'track', 'aria-hidden': 'true'}, shape('line', {x1: 0, x2: '100%', y1: 14, y2: 14}), shape('line', {class: 'here', x1: x, x2: x, y1: 0, y2: 28})),
+    h('div', {class: 'row sp sm num ends'}, h('span', {class: 'mut'}, `${days}-day low ${money(low)}`), h('strong', null, verdict), h('span', {class: 'mut'}, `High ${money(high)}`)));
+}
+
+// The slider, and every shop's listing under it. The slider starts just under the typical price, and the list always shows what it says: rows over it
+// are hidden, and so is anything past the first dozen until someone asks. The page Cloudflare sends has every row, for people without JavaScript.
+// The ones that will be hidden are marked, so style.css can hide them for everyone else and nothing jumps when the browser takes over.
+const FIRST = 12;
+const count = items => shops(items) === items.length ? plural(items.length, 'shop') : plural(items.length, 'listing'); // a shop can list a product twice
+function compareShops(g, {checked, watching, bookmark, report, open, still, usual}) {
+  const all = parts(g), sold = all.length > 1 && all.at(-1).s === 'sold' && all.pop(), lines = all.flatMap(p => p.items), r = priceLimits(g), tools = {bookmark, report, usual, still};
+  const limit = () => r ? Math.min(Math.max(open.limit ?? r.start, r.min), r.max) : Infinity, within = () => limit() < (r?.max ?? 0) ? shopsWithin(lines, limit()) : lines;
+  const band = r && limitBand(r, usual, {still, value: limit(), set: to => { open.limit = to; update(); }}), rest = h('div', {class: 'row'});
+  const lists = all.map(p => ({p, say: h('span', {class: 'mut sm'}), rows: p.items.map(i => [i, shopRow(g, i, tools)])}));
+  for (const l of lists) l.box = h('section', null, h('h3', {class: 'part'}, h('span', {class: 'st s-' + l.p.s}, STOCK[l.p.s]), l.say), h('ul', {class: 'shop-list across'}, l.rows.map(([, row]) => row)));
+  const away = (e, is) => { if (!still) e.hidden = is; else if (is) e.classList.add('later'); };
+  const more = (label, run) => still ? hold('b q', label) : h('button', {class: 'b q', type: 'button', onclick: () => {
+    const before = lists.flatMap(l => l.rows).filter(([, row]) => row.hidden);
     open.all = true;
-    list.classList.remove('five');
-    button.remove();
-    list.querySelector('tr.rest .acts>*').focus({preventScroll: true}); // the button they pressed has gone, so go on from the first new shop
-  }}, `Show all ${count === lines.length ? `${count} shops` : `${lines.length} listings`}`);
-  return h('section', {class: 'panel comp'}, h('div', {class: 'row sp'}, h('div', {class: 'row'}, h('h2', null, 'Compare shops'), watching), h('p', {class: 'mut sm'}, checked('Prices '))), list, button,
+    run?.();
+    update();
+    before.find(([, row]) => !row.hidden && !row.closest('[hidden]'))?.[1].querySelector('.acts>*').focus({preventScroll: true}); // the button they pressed has gone, so go on from the first new shop
+  }}, label);
+  function update() {
+    const near = within(), fits = new Set(near), far = lines.filter(i => !fits.has(i)), here = new Set(near.map(i => i.store));
+    let n = 0;
+    for (const {p, say, rows, box} of lists) {
+      let seen = 0;
+      for (const [i, row] of rows) { const show = fits.has(i) && (++n <= FIRST || open.all); away(row, !show); if (show) seen++; }
+      away(box, !seen);
+      put(say, partWords(p, p.items.filter(i => fits.has(i))));
+    }
+    band?.show(limit(), shops(near), lines);
+    put(rest, near.length > FIRST && !open.all && more(`Show all ${count(near)}`), far.length > 0 && more(`Show ${far.length} dearer ${far.some(i => here.has(i.store)) || shops(far) < far.length ? 'listing' : 'shop'}${far.length > 1 ? 's' : ''}`, () => { open.limit = r.max; }));
+  }
+  update();
+  return [band?.box, h('section', {class: 'band comp'}, h('div', {class: 'section-head'}, h('div', {class: 'row'}, h('h2', null, 'Compare shops'), watching), h('p', {class: 'mut'}, checked('Prices '))), lists.map(l => l.box), rest,
     // a shop can have one listing sold out and another in stock, and then it isn't a sold-out shop
     sold && h('details', {class: 'sold', open: open.sold ? '' : null, ontoggle: e => { open.sold = e.target.open; }},
       h('summary', null, h('span', null, h('span', {class: 'shut'}, 'Show'), h('span', {class: 'opened'}, 'Hide'),
         ` ${sold.items.some(i => lines.some(l => l.store === i.store)) ? plural(sold.items.length, 'sold-out listing') : plural(shops(sold.items), 'sold-out shop')}`)),
-      h('p', {class: 'mut sm'}, 'These are the last prices we saw.'), table('Sold-out shops', '', h('tbody', {role: 'rowgroup'}, sold.items.map(i => row(i))))),
-    report && h('p', {class: 'mut sm tell'}, flag(), 'Is one of these a different product? Tap its flag to tell us.'));
+      h('p', {class: 'mut sm'}, 'These are the last prices we saw.'), h('ul', {class: 'shop-list across'}, sold.items.map(i => shopRow(g, i, {bookmark, report, still})))),
+    (report || still) && h('p', {class: 'mut sm tell' + (report ? '' : ' hold')}, flag(), 'Is one of these a different product? Tap its flag to tell us.'))];
 }
 
-// how the cheapest compares with what most shops charge
-function typicalPrice({price, shops: n}, best) {
-  const less = Math.round((price - best.price) * 100) / 100, percent = Math.round(less / price * 100);
-  return h('div', {class: 'col g8'}, h('div', {class: 'row sp'}, h('span', null, 'Typical price'), h('strong', {class: 'pr'}, money(price))),
-    h('p', {class: 'mut sm'}, less > 0 ? ['The cheapest is ', h('span', {class: 'dn'}, `${money(less)}${percent ? ` (${percent}%)` : ''} less`), '. '] : 'The cheapest is the same. ', `Typical is the middle price at the ${n} shops with it in stock.`));
-}
-
-function goodBar({days, low, high, now}) {
-  const dot = h('span'), at = (now - low) / (high - low);
-  dot.style.left = at * 100 + '%';
-  const verdict = at === 0 ? `Lowest in ${days} days` : at < 1 / 3 ? 'Near the low' : at > 2 / 3 ? 'Near the high' : 'In the middle';
-  return h('div', {class: 'col g8'}, h('div', {class: 'track', 'aria-hidden': 'true'}, dot),
-    h('div', {class: 'row sp sm num ends'}, h('span', {class: 'mut'}, `${days}-day low ${money(low)}`), h('strong', null, verdict), h('span', {class: 'mut'}, `High ${money(high)}`)));
+// The band over the shops. `r` comes from priceLimits() in data.js. Everything is drawn in percentages, so it fits any width without a script. The slider
+// itself is the browser's own, so it works with a finger, a mouse, a keyboard and a screen reader. `.js` is for words that are only true with a script.
+const BASE = 128, NUMBER = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
+const round = n => money(n).replace(/\.00$/, '');
+function limitBand(r, usual, {still, value, set}) {
+  const x = p => ((p - r.min) / (r.max - r.min) * 100).toFixed(2) + '%', most = Math.max(...r.bars.map(b => b.shops)), tall = n => most > 3 ? 44 + 40 * (n - 1) / (most - 1) : 24 + 20 * n;
+  const bars = r.bars.map(b => [b.at, shape('line', {x1: x(b.at), x2: x(b.at), y1: BASE - tall(b.shops), y2: BASE})]), fill = shape('line', {class: 'fill', x1: 0, y1: 150, y2: 150});
+  const at = usual && x(usual.price), left = parseFloat(at) > 70, words = {x: at, dx: left ? -9 : 9, ...(left ? {'text-anchor': 'end'} : {})};
+  let was; // a finger that's only scrolling past moves the slider first, and that isn't a choice
+  const title = h('h2'), slider = h('input', {type: 'range', min: r.min, max: r.max, step: r.step, value, autocomplete: 'off', disabled: still, 'aria-label': 'Highest price',
+    oninput: () => set(Number(slider.value)), onpointerdown: () => { was = Number(slider.value); }, onpointercancel: () => set(was)});
+  return {box: h('section', {class: 'limit-band band'}, h('div', {class: 'section-head'}, title, h('p', null, h('span', {class: 'js'}, 'Drag to your limit and the list below follows. '), 'Each bar is a price, and taller means more shops charge it.')),
+      h('div', {class: 'ruler'}, svg({'aria-hidden': 'true'}, ...bars.map(b => b[1]), ...(usual ? [shape('line', {class: 'usually', x1: at, x2: at, y1: 0, y2: BASE}), shape('text', {...words, y: 13}, 'Typical'), shape('text', {...words, y: 30}, money(usual.price))] : []),
+        shape('line', {class: 'rail', x1: 0, x2: '100%', y1: 150, y2: 150}), fill), slider),
+      h('p', {class: 'sm'}, `${round(r.low)} to ${round(r.high)}.`, r.far > 0 && ` ${NUMBER[r.far] || r.far} dearer ${r.far > 1 ? 'shops aren’t' : 'shop isn’t'} drawn.`)),
+    show(limit, n, lines) {
+      const any = limit >= r.max, says = any ? 'any price' : `${round(limit)} or less`;
+      put(title, h('span', {class: 'js'}, `${plural(n, 'shop')} at ${says}`), still && h('noscript', null, `${plural(shops(lines), 'shop')} from ${round(r.low)}`));
+      bars.forEach(([to, bar]) => bar.setAttribute('class', !any && to > limit ? 'over' : 'near'));
+      fill.setAttribute('x2', x(limit));
+      slider.value = limit;
+      slider.setAttribute('aria-valuetext', `${says}, ${plural(n, 'shop')}`);
+    }};
 }

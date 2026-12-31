@@ -2,7 +2,8 @@
 import * as account from './account.js';
 import {h, put} from './ui.js';
 
-// `run` does the work. If it throws, the reason shows above the button.
+// `run` does the work. If it throws, the reason shows above the button. To put the button somewhere else, give a function in place of the fields:
+// it gets the button and the reason, and gives back everything in the form.
 export function form(label, run, ...fields) {
   const problem = h('div', {class: 'note bad', role: 'alert'}), b = h('button', {class: 'b full', type: 'submit'}, label);
   let busy = false;
@@ -17,7 +18,7 @@ export function form(label, run, ...fields) {
     busy = false;
     b.removeAttribute('aria-disabled');
     b.textContent = label;
-  }}, ...fields, problem, b);
+  }}, ...(typeof fields[0] === 'function' ? fields[0](b, problem) : [...fields, problem, b]));
 }
 export const stop = (...parts) => Object.assign(new Error('shown in the form'), {parts});
 export function field(label, attrs, hint) {

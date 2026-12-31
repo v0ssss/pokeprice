@@ -13,7 +13,7 @@ import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {dirname} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {gunzipSync, gzipSync} from 'node:zlib';
-import {STOCK, LANGS, TYPES, PLURAL, group, faces, newFilters, usualSlug, plainWords, browseLink, firstLook, shopList, releaseOf, releaseList} from './docs/data.js';
+import {STOCK, LANGS, TYPES, PLURAL, group, faces, alike, newFilters, usualSlug, plainWords, browseLink, firstLook, shopList, releaseOf, releaseList} from './docs/data.js';
 
 export const SITE = 'https://pokeprice.org', MANY = 5; // search engines are asked to list a product once this many shops sell it
 const FIRST = 48; // as many as the site shows before "Show more"
@@ -53,7 +53,7 @@ export function split({data, past = {}, days = {}, before = [], old = {}, sites 
   const stores = Object.keys(data.stores), status = Object.keys(STOCK), types = Object.keys(TYPES), sets = data.sets || [], setNames = [...new Set([...groups.values()].map(g => g.set || ''))].sort();
   for (const g of groups.values()) g.slug = names[g.key];
   const buttons = {faces: faces(groups)}; // the same on every page with a shelf
-  const dated = r => r ? {release: {name: r.name, date: r.date}} : {};
+  const dated = r => r ? {release: {name: r.name, date: r.date}} : {}, more = alike(groups); // more products like one, for the foot of its page
 
   const was = {}; // old keys, by the product they lead to now
   for (const key of new Set([...Object.keys(names), ...Object.keys(moved)])) {
@@ -68,7 +68,8 @@ export function split({data, past = {}, days = {}, before = [], old = {}, sites 
   for (const g of groups.values()) add(`product/${g.slug}.json`, {
     slug: g.slug, key: g.key, name: g.name, type: g.type, set: g.set, lang: g.lang, kind: g.kind, image: g.image, dark: g.dark, ...dated(releaseOf(data.releases, g)), checked: data.checked,
     items: g.items.map(i => ({url: i.url, store: i.store, ...(i.shop ? {shop: i.shop} : {}), title: i.title, price: i.price < Infinity ? i.price : null, status: i.status, ...(i.late ? {late: true} : {})})),
-    history: past[g.key] || [], ...(days[g.key] ? {days: named(days[g.key])} : {}), ...(was[g.key] ? {was: was[g.key]} : {})});
+    history: past[g.key] || [], ...(days[g.key] ? {days: named(days[g.key])} : {}), ...(was[g.key] ? {was: was[g.key]} : {}),
+    like: more(g).map(({key, slug, name, type, set, lang, image, dark, total, items: [{store, shop, status, price}]}) => ({key, slug, name, type, set, lang, image, dark, total, items: [{store, shop, status, price}]}))});
 
   const index = {checked: data.checked, sets, releases: data.releases, stores: health, types, setNames, moved: Object.fromEntries(Object.entries(was).flatMap(([to, keys]) => keys.map(k => [k, to]))),
     products: [...groups.values()].map(g => [g.slug === usualSlug(g) ? 0 : g.slug, g.key === [g.lang, g.type, g.set].join('|') ? 0 : g.key, g.name, types.indexOf(g.type), setNames.indexOf(g.set || ''), LANGS.indexOf(g.lang), g.image || '', extras(g),
