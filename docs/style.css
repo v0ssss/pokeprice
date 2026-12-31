@@ -519,6 +519,7 @@ details[open]>summary .shut,details:not([open])>summary .opened{display:none}
 .shop-wall .display{display:grid;place-items:center;height:100%;background:var(--swatch);color:var(--on,var(--ink));font-size:25px}
 .shop-wall li>*>div{padding:10px 0}
 .shop-wall strong{font-size:17px;font-weight:750}
+:is(.shop-wall,.about) .warn span{display:block;white-space:nowrap}
 .shop-wall .bare>*{background:none;box-shadow:inset 0 0 0 2px var(--block)}
 .shop-wall .bare>a:hover{background:var(--hover)}
 .without{background:var(--pale);color:var(--ink)}

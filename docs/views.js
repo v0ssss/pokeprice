@@ -59,7 +59,7 @@ export const isCheapest = (g, i) => i === g.items[0] && i.status === 'in' && g.t
 // `checked` writes when prices were checked, and `when` only the time: "5 minutes ago" in the browser, the time of day in the page Cloudflare sends.
 const some = (n, what) => n > 0 && `${n.toLocaleString('en-AU')} ${what}`;
 const stock = s => [some(s.in, 'in stock'), some(s.listed, 'to check with the shop'), some(s.pre, 'on pre-order')].filter(Boolean).join(', ') || 'Everything is sold out';
-const late = (s, when) => s.ok === false && h('p', {class: 'warn sm'}, `We couldn’t check it last time. These prices are from ${when(s.read)}.`);
+const late = (s, when) => s.ok === false && h('p', {class: 'warn sm'}, 'We couldn’t check it last time. ', h('span', null, `Prices from ${when(s.read)}.`)); // the time has its own line, so nothing moves when app.js writes it another way
 const toShop = (s, props, ...label) => h('a', {...props, href: s.site, target: '_blank', rel: 'noopener', 'data-shop': true}, ...label); // counted as a click to that shop
 // Why a shop has no prices here, in plain words. check.py keeps the reason with its error codes: see reason() there.
 // The first words are for one shop, and the second are the heading over all the shops with that reason. The headings go in this order.
@@ -204,12 +204,12 @@ const eachPack = (g, {price, status}) => packsInside(g) > 1 && price < Infinity 
 // ---------- shelves. Any full list of products goes on one ----------
 // A product in its bay, lit in the colour of its kind. `corner` is the watch button, `button` the way to compare, and `from` who has this price, if
 // that's one shop. The name comes before the price in here, because that's the order to hear them in. The watchlist has more to say under the shop,
-// and can hold something without a price now (no `best`) or that no shop lists any more (no listings, so no page of its own).
+// and can hold something without a price now (no `best`) or that no shop lists any more (no `key`, so no page of its own).
 export const bestShop = (g, {status, price, store}) => `${g.total < 2 || price === Infinity ? 'At' : status === 'sold' ? 'Last price at' : 'Best at'} ${store}`;
 export function bay(g, best, {level = 'h3', from, extra, corner, button} = {}) {
-  const each = best && eachPack(g, best);
+  const each = best && eachPack(g, best), page = g.key && productLink(g);
   return h('article', {class: `bay type-${groupOf(g.type)}`}, h('div', {class: 'bay-light'}, photo(g)), corner, h('div', {class: 'shelf-edge'}),
-    h('div', {class: 'bay-info'}, h(g.items ? 'a' : 'div', {href: g.items && productLink(g)}, h(level, null, g.name), g.lang && g.lang !== LANGS[0] && h('span', null, g.lang)),
+    h('div', {class: 'bay-info'}, h(page ? 'a' : 'div', {href: page}, h(level, null, g.name), g.lang && g.lang !== LANGS[0] && h('span', null, g.lang)),
       best && [h('div', {class: 'price-tag' + (best.status === 'preorder' ? ' pre' : '')}, price(best.price)), status(best.status)], h('span', null, from || bestShop(g, best)), extra, each && h('span', {class: 'per-pack'}, `${each} a pack`), button));
 }
 // Unlit bays fill the last row when it's short. How many that takes depends on how many fit across, so each is marked with where it shows: n4 is

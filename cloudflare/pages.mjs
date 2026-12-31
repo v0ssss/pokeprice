@@ -32,6 +32,8 @@ const head = ({title, description = 'Compare sealed Pokémon TCG prices and stoc
 // Someone reading without JavaScript sees when the prices were read. app.js changes it to "checked 5 minutes ago".
 const sydney = (seconds, how) => new Date(seconds * 1000).toLocaleString('en-AU', {timeZone: 'Australia/Sydney', ...how});
 const clock = seconds => `${sydney(seconds, {hour: 'numeric', minute: '2-digit'})} on ${sydney(seconds, {day: 'numeric', month: 'long', year: 'numeric'})} (Sydney time)`;
+// when the older prices of a shop we couldn't check are from: the time, or the day if that was another one
+const lately = at => { const date = s => sydney(s, {day: 'numeric', month: 'long'}), today = date(at); return seconds => date(seconds) === today ? sydney(seconds, {hour: 'numeric', minute: '2-digit'}) : date(seconds); };
 const checked = usual => (before = '', seconds = usual) => h('time', {datetime: new Date(seconds * 1000).toISOString()}, `${before}checked at ${clock(seconds)}`);
 // The first price and date take far longer to write than the rest. Write one of each while starting up, before anyone is waiting.
 money(1); plural(1, 'shop'); checked(0)();
@@ -65,14 +67,14 @@ export async function answer(path, search, {shell, read}) {
     const {name: about, checked: at, count, pre, products, shop, release, facts, faces} = JSON.parse(text), info = listHead(first, first === 'type' ? typeOf[name] : about);
     const list = [shelf(products.map(g => bay(g, {...g.best, price: g.best.price ?? Infinity}, {from: first === 'shop' ? 'At ' + g.best.store : '', button: h('a', {class: 'b q', href: productLink(g)}, compareWords(g))}))), count > products.length && h('p', {class: 'mut'}, `These are the first ${products.length}.`)];
     if (first === 'set') return {status: 200, page: build(shell, {...info, path, index: true}, setView({set: about, release, list: products, count, pre, facts}, {checked: checked(at), shelf: list, still: true}))};
-    const f = {...newFilters(), [first === 'shop' ? 'store' : first]: first === 'type' ? typeOf[name] : about}, panel = shop && shopPanel(shop, {checked: checked(at), when: clock});
+    const f = {...newFilters(), [first === 'shop' ? 'store' : first]: first === 'type' ? typeOf[name] : about}, panel = shop && shopPanel(shop, {checked: checked(at), when: lately(at)});
     return {status: 200, page: build(shell, {...info, path, index: first === 'type'}, h('div', {class: 'browse'}, top(info.name, f, faces, panel && h('div', null, panel)),
       h('p', {class: 'count'}, h('strong', null, plural(count, 'product')), ' ', h('span', {class: 'mut'}, checked(at)())), pre > 0 && h('div', {class: 'instead'}, preNote(pre, count)), list))};
   }
 
   if (first === 'shops' && !name) { // app.js makes this list for itself while there's no file, before the first check with a new split.mjs
     const text = await read('shops.json'), {checked: at, shops} = text ? JSON.parse(text) : {};
-    return {status: 200, page: build(shell, {...SHOPS, path: '/shops', index: true}, shops ? shopsView(shops, {checked: checked(at), when: clock}) : [loading()])};
+    return {status: 200, page: build(shell, {...SHOPS, path: '/shops', index: true}, shops ? shopsView(shops, {checked: checked(at), when: lately(at)}) : [loading()])};
   }
 
   if (first === 'releases' && !name) { // the same goes for this one

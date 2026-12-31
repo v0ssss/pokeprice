@@ -264,11 +264,18 @@ test('sets, types and shops list their products', async () => {
   match(shop.main, /At Shop A/);
   match(next.main, /Nothing from this set is in stock, so here’s a pre-order\..*Flowing Fists Booster Box.*Pre-order/); // nobody has it in stock yet, so its page shows what's on pre-order
   doesNotMatch(set.main + shop.main, /Nothing (that|from)/);
+  for (const [path, p] of Object.entries({set, shop, next, type: await open('/type/booster-boxes')})) {
+    const [, ...bays] = p.main.split('<article class="bay');
+    ok(bays.length, path);
+    for (const b of bays) match(b, /<div class="bay-info"><a href="\/product\/[a-z0-9-]+"><h3>[^<]+<\/h3>/, path + ': each product’s name opens its page');
+  }
   for (const link of ['/type/booster-boxes', '/set/delta-reign', '/set/flowing-fists']) ok(all.main.includes(`href="${link}"`), link);
 });
 test('the shops page lists every shop, and says in plain words why some have no prices', async () => {
   const items = [listing({store: 'Shop A'}), listing({store: 'Shop C', status: 'preorder'}), loose('Old tin', {store: 'Shop B', status: 'sold'})], data = world(items), was = files.get('shops.json');
-  Object.assign(data.stores['Shop C'], {last_ok: Date.parse('2027-01-13T02:00Z') / 1000, error: 'couldn\'t be reached'}); // a shop that doesn't answer keeps its last prices
+  data.checked = Date.parse('2027-01-13T03:00Z') / 1000;
+  Object.assign(data.stores['Shop C'], {last_ok: data.checked - 3600, error: 'couldn\'t be reached'}); // a shop that doesn't answer keeps its last prices
+  Object.assign(data.stores['Shop B'], {ok: false, last_ok: data.checked - 86400});
   const AWAY = 'Turn away automatic checks', NO_LIST = 'No product list we can find', NO_ANSWER = 'Website didn’t answer or gave an error', UNREAD = 'A product list we can’t read';
   const why = {'blocks automatic checks (403)': ['turns away', AWAY], 'answered with error 401': ['turns away', AWAY], 'asked us to slow down (429)': ['slow down', 'Asked us to slow down'], 'answered with error 404': ['can’t find a product list', NO_LIST], 'has no public product list': ['can’t find a product list', NO_LIST], 'answered with error 418': ['answered with an error', NO_ANSWER],
     'answered with error 503': ['answered with an error', NO_ANSWER], 'couldn\'t be reached': ['didn’t answer', NO_ANSWER], 'took too long to read': ['too long', NO_ANSWER], 'asks not to be checked automatically': ['so we don’t', 'Ask not to be checked, so we don’t'], 'no Pokémon products found': ['no Pokémon products there', 'No Pokémon or sealed products found'], 'its product list is empty': ['list is empty', NO_LIST],
@@ -282,7 +289,7 @@ test('the shops page lists every shop, and says in plain words why some have no 
     deepEqual([p.status, hidden(p), asked.length], [200, false, 1]);
     match(p.head, /<title>Shops we check \| PokePrice<\/title>[^]*<link rel="canonical" href="https:\/\/pokeprice\.org\/shops">/);
     match(p.main, /<p>3 shops with prices, and 1 listing in stock between them\.<\/p><p class="sm"><time[^>]*>Prices checked at /);
-    deepEqual(within('ul class="shop-wall').split('</li>').slice(0, -1).map(words), ['|SA|Shop A|1 in stock|', '|SC|Shop C|1 on pre-order|We couldn’t check it last time. These prices are from 1:00 pm on 13 January 2027 (Sydney time).|', '|SB|Shop B|Everything is sold out|'], 'the ones with something in stock first');
+    deepEqual(within('ul class="shop-wall').split('</li>').slice(0, -1).map(words), ['|SA|Shop A|1 in stock|', '|SC|Shop C|1 on pre-order|We couldn’t check it last time. |Prices from 1:00 pm.|', '|SB|Shop B|Everything is sold out|We couldn’t check it last time. |Prices from 12 January.|'], 'the ones with something in stock first');
     match(p.main, /<li><a href="\/shop\/shop-a"><b class="display stock-low" aria-hidden="true">SA<\/b>/);
     equal(within('ul class="shop-wall').match(/<li class="bare">/g).length, 2, 'the ones with nothing in stock aren’t filled in');
     const groups = Object.fromEntries(within('section class="wide band without').split('<h3>').slice(1).map(g => words(g).split('|').filter(Boolean)).map(([title, ...shops]) => [title, shops]));
@@ -326,7 +333,7 @@ test('a shop’s block has its letters, and one without prices says why and lead
   const quiet = {in: 0, all: 0, error: 'blocks automatic checks (403)'};
   match(wall('EB Games', quiet), /<li class="bare"><a href="https:\/\/x\.example\/" target="_blank" rel="noopener" data-shop=""><b class="display stock-none".*<strong>EB Games<\/strong><p class="mut sm">Its website turns away automatic checks\.<\/p><span class="hide"> \(opens in a new tab\)/);
   doesNotMatch(wall('EB Games', {...quiet, site: undefined}), /<a /);
-  match(wall('Late', {ok: false}), /<a href="\/shop\/x">.*5 in stock<\/p><p class="warn sm">We couldn’t check it last time\. These prices are from yesterday\.<\/p>/);
+  match(wall('Late', {ok: false}), /<a href="\/shop\/x">.*5 in stock<\/p><p class="warn sm">We couldn’t check it last time\. <span>Prices from yesterday\.<\/span><\/p>/);
 });
 test('the release calendar can be read before any script runs', async () => {
   const was = files.get('releases.json'), show = async (items, dates, change = x => x) => { files.set('releases.json', change(dated(items, dates).get('releases.json'))); return open('/releases'); };
