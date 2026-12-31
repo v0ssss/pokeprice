@@ -1,7 +1,8 @@
-// Answers every address on the site that isn't a file: the pages (see pages.mjs), the sitemap, the visitor counts, reports of wrong matches, and
-// the Unsubscribe button email apps show.
+// Answers every address on the site that isn't a file: the pages (see pages.mjs), the pictures shown with shared links (see picture.mjs), the
+// sitemap, the visitor counts, reports of wrong matches, and the Unsubscribe button email apps show.
 import {API, KEY} from '../.site/config.js'; // made by build.mjs just before this
-import {answer, unavailable} from './pages.mjs';
+import {answer, pictured, unavailable} from './pages.mjs';
+import {draw} from './picture.mjs';
 import {HEADERS, PAGE} from './headers.mjs';
 
 const SITE = 'https://pokeprice.org', PRICES = 'https://raw.githubusercontent.com/v0ssss/pokeprice/data/';
@@ -24,6 +25,16 @@ async function read(name, {env, origin, later}) {
   if (r?.status === 404) return null;
   if (kept) return kept.text();
   throw new Error('The prices can’t be read');
+}
+
+// The picture shown with a shared link to a product. Cloudflare keeps each one for a day, so while it says the same thing it's only drawn once.
+async function picture(name, tools) {
+  const about = await pictured(name, file => read(file, tools));
+  if (!about) return send(404);
+  if (about.to) return send(301, null, {Location: tools.origin + about.to, 'Cache-Control': 'public, max-age=600'});
+  const cache = globalThis.caches?.default, key = `${tools.origin}/_kept${about.link}`, kept = await cache?.match(key), png = kept ? kept.body : draw(about.words);
+  if (cache && !kept) tools.later(cache.put(key, new Response(png, {headers: {'Cache-Control': `public, max-age=${KEEP}`}})).catch(() => { /* it's drawn again next time */ }));
+  return send(200, png, {'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=600'});
 }
 
 // Calls one of the functions in the database that anyone may call: see supabase/migrations.
@@ -88,6 +99,8 @@ export default {
       const list = await read('sitemap.xml', tools).catch(() => undefined);
       return list ? send(200, list, {'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600'}) : send(list === null ? 404 : 503);
     }
+    const [, pictureOf] = /^\/picture\/([a-z0-9-]{1,120})\.png$/.exec(path) || [];
+    if (pictureOf) return picture(pictureOf, tools).catch(e => { console.error(e.message); return send(302, null, {Location: `${url.origin}/share.png`}); }); // the site's own will do
     if (/\.\w+$/.test(path)) return env.ASSETS.fetch(request); // a file that isn't there
 
     const shell = await (await env.ASSETS.fetch(new URL('/', url))).text();

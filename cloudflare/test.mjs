@@ -1,7 +1,7 @@
 // Tests for the small files, the addresses and the pages Cloudflare sends: node --test cloudflare/test.mjs
 import test from 'node:test';
 import {deepEqual, equal, match, doesNotMatch, ok} from 'node:assert/strict';
-import {gunzipSync} from 'node:zlib';
+import {crc32, gunzipSync, inflateSync} from 'node:zlib';
 import {addresses, split, websites} from '../split.mjs';
 import {group, fromIndex, fromFile, search, results, firstLook, newFilters, browseLink, pageFilters, readFilters, slug, PLURAL, TYPES, typeOf, typical, today, stretches, shopList, releaseList, releaseOf, WRONG} from '../docs/data.js';
 
@@ -170,7 +170,7 @@ test('every type and set has an address that leads back to it', () => {
 Object.assign(process.env, {SUPABASE_URL: 'https://abcdefgh.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test'}); // made up. Nothing here goes further than a stand-in for fetch()
 await import('./build.mjs');
 const {default: worker} = await import('./worker.mjs');
-const {readFileSync} = await import('node:fs');
+const {readFileSync} = await import('node:fs'), {pictureWords, pictureLink} = await import('../docs/views.js'), {picture} = await import('../docs/ui.js'), {draw} = await import('./picture.mjs'), {FONTS, PAIRS, OWN, COLOURS} = structuredClone(await import('./letters.mjs').then(m => ({...m})));
 const shell = readFileSync(new URL('../.site/index.html', import.meta.url), 'utf8'), real = globalThis.fetch;
 const NASTY = '<img src=x onerror=alert(1)></script><script>alert(2)</script>"\'&';
 const five = ['A', 'B', 'C', 'D', 'E'].map((s, n) => listing({store: 'Shop ' + s, price: 300 + n, title: s === 'B' ? NASTY : undefined, ...(s === 'E' ? {status: 'sold', price: null} : {})}));
@@ -183,9 +183,9 @@ async function open(path, {method = 'GET', host = 'https://pokeprice.org', cache
   globalThis.caches = caches;
   const later = [];
   try {
-    const r = await worker.fetch(new Request(host + path, {method}), {ASSETS: {fetch: async r => new URL(r.url ?? r).pathname === '/' ? new Response(shell) : new Response(null, {status: 404})}}, {waitUntil: p => later.push(p)}), body = await r.text();
+    const r = await worker.fetch(new Request(host + path, {method}), {ASSETS: {fetch: async r => new URL(r.url ?? r).pathname === '/' ? new Response(shell) : new Response(null, {status: 404})}}, {waitUntil: p => later.push(p)}), bytes = Buffer.from(await r.arrayBuffer()), body = String(bytes);
     await Promise.all(later);
-    return {status: r.status, to: r.headers.get('location'), headers: r.headers, body, head: body.split('</head>')[0], main: /<main[^]*<\/main>/.exec(body)?.[0] || ''};
+    return {status: r.status, to: r.headers.get('location'), headers: r.headers, bytes, body, head: body.split('</head>')[0], main: /<main[^]*<\/main>/.exec(body)?.[0] || ''};
   } finally { globalThis.fetch = real; delete globalThis.caches; }
 }
 const hidden = p => /<meta name="robots" content="noindex">/.test(p.head);
@@ -194,7 +194,7 @@ test('a product page has its words, price, shops and time before any script runs
   const p = await open('/product/delta-reign-booster-box-english');
   equal(p.status, 200);
   for (const words of ['<title>Delta Reign Booster Box price in Australia: compare 5 shops | PokePrice</title>', '<meta name="description" content="$300.00 at Shop A is the cheapest in stock.', '<link rel="canonical" href="https://pokeprice.org/product/delta-reign-booster-box-english">',
-    '<meta property="og:title" content="Delta Reign Booster Box price in Australia: compare 5 shops">', '<meta property="og:url" content="https://pokeprice.org/product/delta-reign-booster-box-english">', '<meta property="og:image" content="https://pokeprice.org/share.png">']) ok(p.head.includes(words), words);
+    '<meta property="og:title" content="Delta Reign Booster Box price in Australia: compare 5 shops">', '<meta property="og:url" content="https://pokeprice.org/product/delta-reign-booster-box-english">']) ok(p.head.includes(words), words);
   for (const words of ['>Delta Reign Booster Box</h1>', '$300.00', 'Cheapest in stock, at Shop A', ...['A', 'B', 'C', 'D', 'E'].map(s => `>Shop ${s}<`), 'Sold out', 'No price', 'Prices checked at ', '(Sydney time)', 'href="https://shop.example/', 'Lowest seen: $300.00']) ok(p.main.includes(words), words);
   doesNotMatch(p.main, /<button|Watching/); // watching needs a script and an account
   equal(hidden(p), false);
@@ -369,6 +369,148 @@ test('every answer carries the security headers, and pages stay as they were mad
   doesNotMatch(p.head, /unsafe/);
   match((await open('/sitemap.xml')).headers.get('content-type'), /xml/);
   match(readFileSync(new URL('../.site/robots.txt', import.meta.url), 'utf8'), /Sitemap: https:\/\/pokeprice\.org\/sitemap\.xml/);
+});
+
+// ---------- the pictures shown with shared links ----------
+// What's in a PNG, checking every part's sum on the way: the dots without the byte that starts each row, and the colours they stand for.
+function look(png) {
+  equal(png.toString('latin1', 1, 4), 'PNG');
+  const parts = {};
+  let at = 8;
+  while (at < png.length) { const size = png.readUInt32BE(at), body = png.subarray(at + 4, at + 8 + size), name = String(body.subarray(0, 4)); equal(png.readUInt32BE(at + 8 + size), crc32(body), name); parts[name] = body.subarray(4); at += size + 12; }
+  deepEqual([Object.keys(parts).join(), at], ['IHDR,PLTE,IDAT,IEND', png.length]);
+  deepEqual([...parts.IHDR], [0, 0, 4, 176, 0, 0, 2, 118, 8, 3, 0, 0, 0]); // 1200 by 630, a byte for each dot
+  const all = inflateSync(parts.IDAT), dots = [];
+  equal(all.length, 1201 * 630);
+  for (let y = 0; y < 630; y++) { equal(all[y * 1201], 0); dots.push(all.subarray(y * 1201 + 1, (y + 1) * 1201)); }
+  return {dots, colours: parts.PLTE};
+}
+// Reads a line of a picture back, by finding the letter whose dots are at each place. `y` is the line it sits on. A few dots can be wrong, because
+// letters that sit close together can touch.
+function read(dots, font, x, y) {
+  const {about, letters, rows, size, pairs} = FONTS[font], bytes = FONTS[font].open ??= inflateSync(Buffer.from(rows, 'base64'));
+  let text = '', blank = 0;
+  while (blank < 3) {
+    let best = {letter: ' ', score: 0, next: x + about[letters.indexOf(' ') * 5]};
+    [...letters].forEach((letter, i) => {
+      const [next, right, down, count, from] = about.slice(i * 5, i * 5 + 5), start = x + (PAIRS[pairs][text.slice(-1) + letter] || 0) * size / 1000;
+      let ink = 0, wrong = 0, at = from + count * 4;
+      for (let row = 0; row < count; row++) {
+        const skip = bytes.readUInt16LE(from + row * 4), n = bytes.readUInt16LE(from + row * 4 + 2), left = Math.round(start) + right + skip;
+        for (let i = 0; i < n; i++) if (bytes[at + i] !== dots[y + down + row][left + i] && ++wrong > 24) return;
+        at += n; ink += n;
+      }
+      if (ink - wrong * 10 > best.score) best = {letter, score: ink - wrong * 10, next: start + next};
+    });
+    text += best.letter; x = best.next; blank = best.letter === ' ' ? blank + 1 : 0;
+  }
+  return text.trim();
+}
+const SHOWN = {name: 'Delta Reign Booster Box', price: '$1,300.95', where: 'Cheapest in stock, at Shop A', more: 'Typical price $1,339.00 across 17 shops', small: 'Postage not included', date: '31 December 2026', shape: 'box', colour: 3};
+const says = (dots, name = [['name', 214]]) => [...name.map(([font, y]) => read(dots, font, 64, y)), read(dots, 'price', 60, 412), read(dots, 'shop', 64, 468), read(dots, 'small', 64, 512), read(dots, 'small', 64, 580)];
+
+test('a product’s picture says its name, price, shop and date, and has our address', () => {
+  const {dots, colours} = look(Buffer.from(draw(SHOWN))), of = c => [...colours.subarray(c * 3, c * 3 + 3)];
+  deepEqual(says(dots), [SHOWN.name, SHOWN.price, SHOWN.where, SHOWN.more, SHOWN.small]);
+  const date = [...Array(300).keys()].find(n => read(dots, 'small', 800 + n, 82) === SHOWN.date);
+  ok(date > 0 && dots.slice(55, 90).some(row => row[1134]), 'the date ends at the right-hand side');
+  deepEqual([of(0), of(47)], [[16, 17, 35], OWN[2]]); // the background, and the box in the product's own colour
+  const any = (top, bottom, left, right) => dots.slice(top, bottom).some(row => row.subarray(left, right).some(v => v));
+  ok(any(46, 94, 64, 118) && any(50, 90, 126, 300), 'our logo and name');
+  ok(dots[410][986] >= 46 && dots[565].subarray(918, 1136).some(v => v > 30 && v < 46), 'the box and our address');
+  deepEqual(look(Buffer.from(draw({...SHOWN, name: 'Something else', price: 'Sold out', small: ''}))).dots.length, 630);
+  deepEqual(says(look(Buffer.from(draw(SHOWN))).dots), [SHOWN.name, SHOWN.price, SHOWN.where, SHOWN.more, SHOWN.small], 'nothing is left over from the picture before');
+});
+test('the box is the one the site draws for that product, in the same colour', () => {
+  const boxes = ['box', 'etb', 'pack', 'tin'].map(shape => look(Buffer.from(draw({...SHOWN, shape}))).dots.slice(292, 528).map(row => row.subarray(836, 1136).toString('latin1')).join());
+  equal(new Set(boxes).size, 4);
+  const colours = new Set();
+  for (const [type, shape] of [['Booster Box', 'box'], ['Elite Trainer Box', 'etb'], ['Booster Pack', 'pack'], ['Tin', 'tin'], ['Something new', 'box']]) for (let n = 0; n < 6; n++) {
+    const g = {name: `Set ${n} ${type}`, type, set: `Set ${n}`, lang: 'English', total: 1, items: [listing()]}, words = pictureWords(g, NOW);
+    equal(words.shape, shape);
+    match(String(picture(g)), new RegExp(`^<div class="th ${shape} c${words.colour}\\b`));
+    colours.add(words.colour);
+  }
+  deepEqual([...colours].sort(), [1, 2, 3, 4, 5, 6]);
+});
+test('long names get smaller, then stop in dots, and nothing runs into the box or off the side', () => {
+  const said = (more, lines) => says(look(Buffer.from(draw({...SHOWN, ...more}))).dots, lines);
+  equal(said({name: 'Shrouded Fable Kingdra ex Special Illustration Collection'}, [['name', 180], ['name', 248]]).slice(0, 2).join('|'), 'Shrouded Fable Kingdra ex Special|Illustration Collection');
+  equal(said({name: 'Dream Painting Vol.2 – Water Ecology Figurine Set (Simplified Chinese) (Display Case (12 Boxes)) and more words than there is room for on three lines'}, [['long', 160], ['long', 211], ['long', 262]]).slice(0, 3).join('|'),
+    'Dream Painting Vol.2 – Water Ecology Figurine Set|(Simplified Chinese) (Display Case (12 Boxes)) and|more words than there is room for on three lines');
+  equal(said({name: 'AV'.repeat(12) + 'A'})[0], 'AV'.repeat(12) + 'A'); // these fit on one line because they sit so close together
+  match(said({name: 'word '.repeat(60)}, [['long', 262]])[0], /^(word )+\w+…$/);
+  for (let n = 0; n < 6; n++) match(said({where: 'i'.repeat(n) + ' a, (b)'.repeat(40)})[2], /[ab)]…$/, 'wherever it stops, not after a space, a comma or an opening bracket');
+  match(said({where: 'Cheapest in stock, at A Shop With A Remarkably Long Name'})[2], /^Cheapest in stock, at A Shop With A Rem\w+…$/);
+  for (const name of ['W'.repeat(200), 'word '.repeat(60), NASTY.repeat(3), 'Tin', '光', '']) {
+    const {dots} = look(Buffer.from(draw({...SHOWN, name, price: '$88,888.88', where: 'W'.repeat(90), more: 'W'.repeat(90)})));
+    ok(dots.every((row, y) => row.subarray(0, 58).every(v => !v) && row.subarray(1140).every(v => !v)), 'the sides are clear: ' + name.slice(0, 20));
+    ok(dots.slice(292, 528).every(row => row.subarray(818, 836).every(v => !v)), 'so is the gap before the box: ' + name.slice(0, 20));
+    ok(dots.slice(275, 292).every(row => row.every(v => !v)), 'and the one above it');
+  }
+});
+test('letters we don’t have become plain ones, or are left out with their brackets', () => {
+  const said = name => says(look(Buffer.from(draw({...SHOWN, name}))).dots)[0];
+  equal(said('🎄 AVATAR Pokémon Tin™ ｜ Ťo (光) 5½'), 'AVATAR Pokémon Tin™ | To 5½');
+  equal(said('Poke\u0301mon\u00a0 Tin'), 'Pokémon Tin');
+});
+test('what a picture says depends on who has it, and it never names a dearer shop', () => {
+  const words = (items, releases) => { const g = json(dated(items, releases), 'product/delta-reign-booster-box-english.json'); return pictureWords(fromFile(g), Date.parse('2026-11-30T14:01Z') / 1000); }, at = (store, price, status = 'in') => listing({store: 'Shop ' + store, price, status});
+  const many = words([at('A', 10), at('B', 20), at('D', 30), at('E', 40), at('F', 50), at('G', 5, 'preorder')]);
+  deepEqual(many, {name: 'Delta Reign Booster Box', price: '$10.00', where: 'Cheapest in stock, at Shop A', more: 'Typical price $30.00 across 5 shops', small: 'Postage not included', date: '1 December 2026', shape: 'box', colour: many.colour}); // the day it was in Brisbane when the prices were checked
+  const some = (...list) => { const {price, where, more, small} = words(...list); return [price, where, more, small].filter(Boolean).join(' / '); };
+  equal(some([at('A', 10)]), '$10.00 / In stock at Shop A / Postage not included');
+  equal(some([at('A', 1234.5, 'listed'), at('B', 9, 'sold')]), '$1,234.50 / Check stock with Shop A / Postage not included');
+  equal(some([at('C', 10), at('B', 20)]), '$10.00 / Cheapest in stock, at Shop C / This price may be out of date / Postage not included'); // Shop C didn't answer last time
+  equal(some([at('A', 10, 'preorder')], [release('Delta Reign', 5, {date: '2099-02-06'})]), '$10.00 / Pre-order at Shop A / Comes out on 6 February 2099 / Postage not included');
+  equal(some([at('A', 10, 'preorder')], [release('Delta Reign', -3)]), '$10.00 / Pre-order at Shop A / Postage not included'); // it's out already
+  equal(some([at('A', 10, 'sold')]), 'Sold out / At Shop A');
+  equal(some([at('C', 10, 'sold'), at('B', 20, 'sold')]), 'Sold out / At both shops that list it');
+  equal(some([at('A', 10, 'sold'), at('B', 20, 'sold'), at('D', null, 'sold')]), 'Sold out / At all 3 shops that list it');
+});
+test('a product’s page leads to its picture, and the address changes when the words do', async () => {
+  const path = '/product/delta-reign-booster-box-english', tag = p => /<meta property="og:image" content="https:\/\/pokeprice\.org(\/[^"]*)">\s+<meta property="og:image:width" content="1200">\s+<meta property="og:image:height" content="630">\s+<meta property="og:image:alt" content="([^"]*)">/.exec(p.head) || [];
+  const page = await open(path), [, link, alt] = tag(page);
+  match(link, /^\/picture\/delta-reign-booster-box-english\.png\?[a-z0-9]+$/);
+  match(alt, /^Delta Reign Booster Box, \$300\.00\. Cheapest in stock, at Shop A\. Postage not included\. \d+ [A-Z][a-z]+ 20\d\d$/);
+  const r = await open(link);
+  deepEqual([r.status, r.headers.get('content-type'), r.headers.get('cache-control'), r.headers.get('x-content-type-options')], [200, 'image/png', 'public, max-age=600', 'nosniff']);
+  deepEqual(says(look(r.bytes).dots), ['Delta Reign Booster Box', '$300.00', 'Cheapest in stock, at Shop A', '', 'Postage not included']);
+  const g = fromFile(json(files, 'product/delta-reign-booster-box-english.json')), same = pictureWords(g, g.checked);
+  equal(pictureLink(g, same), link); // the Share button in the browser works it out the same way
+  for (const more of [{price: '$299.00'}, {where: 'Cheapest in stock, at Shop B'}, {date: '1 January 2027'}]) ok(pictureLink(g, {...same, ...more}) !== link, JSON.stringify(more));
+  for (const other of ['/', '/browse', '/set/delta-reign', '/shop/shop-a', '/shops', '/releases', '/privacy', '/product/nothing']) { const p = other === '/' ? {head: shell} : await open(other); equal(tag(p)[1], '/share.png', other); equal(p.head.match(/og:image"/g).length, 1, other); }
+});
+test('a picture that isn’t there, has moved, or can’t be made', async () => {
+  equal((await open('/picture/nothing.png')).status, 404);
+  for (const path of ['/picture/NAMES.png', '/picture/..%2Fnames.png', '/picture/x/y.png', '/picture/.png', '/picture/delta-reign-booster-box-english.jpg']) deepEqual([(await open(path)).status, asked], [404, []], path); // and nothing is asked for by such a name
+  const moved = await open('/picture/old-name.png?1');
+  deepEqual([moved.status, moved.to], [301, 'https://pokeprice.org/picture/delta-reign-booster-box-english.png']);
+  down = true;
+  try { const r = await open('/picture/delta-reign-booster-box-english.png'); deepEqual([r.status, r.to], [302, 'https://pokeprice.org/share.png']); } finally { down = false; }
+});
+test('a picture is drawn once while it says the same thing', async () => {
+  const kept = new Map(), caches = {default: {match: async k => kept.get(k)?.clone(), put: async (k, r) => { kept.set(k, r); }}}, path = '/picture/delta-reign-booster-box-english.png', file = 'product/delta-reign-booster-box-english.json', was = files.get(file), pictures = () => [...kept.keys()].filter(k => k.includes('/_kept/picture/'));
+  const first = await open(path, {caches});
+  equal(pictures().length, 1);
+  match(kept.get(pictures()[0]).headers.get('cache-control'), /max-age=86400/);
+  kept.set(pictures()[0], new Response('the kept one'));
+  const again = await open(path + '?anything', {caches});
+  deepEqual([again.body, again.headers.get('content-type'), again.headers.get('cache-control')], ['the kept one', 'image/png', 'public, max-age=600']);
+  try {
+    files.set(file, was.replace('"price":300,', '"price":290,'));
+    for (const k of kept.keys()) if (!k.includes('/_kept/')) kept.delete(k);
+    const cheaper = await open(path, {caches});
+    equal(says(look(cheaper.bytes).dots)[1], '$290.00');
+    equal(pictures().length, 2);
+    ok(!cheaper.bytes.equals(first.bytes));
+  } finally { files.set(file, was); }
+});
+test('the pictures have the site’s own colours, and Cloudflare is told they need its Node library', () => {
+  const css = readFileSync(new URL('../docs/style.css', import.meta.url), 'utf8'), hex = c => '#' + c.slice(0, 3).map(v => Math.round(v).toString(16).padStart(2, '0')).join(''), dark = name => new RegExp(`--${name}:(#[0-9a-f]{6})`).exec(css)[1];
+  deepEqual([0, 15, 30, 45].map(n => hex(COLOURS[n])), ['bg', 'ink', 'mut', 'acc'].map(dark));
+  deepEqual(OWN.map(hex), [/\.th\{--c:(#\w+)/.exec(css)[1], ...[2, 3, 4, 5, 6].map(n => new RegExp(`\\.c${n}\\{--c:(#\\w+)`).exec(css)[1])]);
+  match(readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8'), /"compatibility_flags": \["nodejs_compat"\]/);
 });
 
 // ---------- visitor counts ----------

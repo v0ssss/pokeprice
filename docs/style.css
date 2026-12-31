@@ -163,11 +163,12 @@ li:first-child>.bar{opacity:1}
 /* product */
 /* the photo on the left with everything about buying beside it, then the history and the shops across the page */
 .item{display:grid;grid-template:auto auto 1fr/minmax(0,1fr) minmax(0,1.25fr);gap:24px 40px;align-items:start}
-.item>.pic{grid-area:1/1/span 3}
+.item>.pic{grid-area:1/1/span 3;display:grid;grid-template-rows:auto 44px;gap:12px;justify-items:start} /* room for the Share button, which comes after the page */
 .item>.info{grid-area:1/2}.item>.when{grid-area:2/2}.item>.det{grid-area:3/2}
 .item:not(:has(>.when))>.det{grid-row:2/span 2}
 .item>.hist{grid-area:4/1/auto/-1}.item>.comp{grid-area:5/1/auto/-1}
 .item>.hist,.item>.comp{margin-top:24px}
+.card-pic{display:block;width:100%;height:auto;aspect-ratio:1200/630;border-radius:14px;background:#101123;box-shadow:0 0 0 1px var(--line)}
 .usual{padding:14px 18px;border:1px solid var(--line);border-radius:16px}
 .usual .pr{font-size:22px}.usual .row{gap:4px 12px}
 .when>.line,.more{display:none}
@@ -390,6 +391,7 @@ dialog::backdrop{background:rgba(8,9,22,.72)}
   .info>*,.item>:is(.comp,.when,.hist,.det){grid-area:auto;grid-column:1/-1}
   .item:not(:has(>.when))>.det{grid-area:auto;grid-column:1/-1}
   .item>.pic{grid-area:auto;grid-column:1;width:clamp(96px,28vw,180px)}
+  .pass-on{width:100%;padding:0 6px}
   .info>.head{grid-column:2;gap:12px}
   .item>.hist,.item>.comp{margin-top:0}
   .item .th.l{aspect-ratio:1}

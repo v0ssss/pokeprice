@@ -25,6 +25,7 @@ export const mark = () => icon({d: 'M6 4h12v16l-6-4-6 4z'});
 export const tick = () => icon({d: 'm5 13 4 4L19 7'});
 export const letter = () => icon({d: 'M3 6h18v12H3z'}, {d: 'm3 7 9 6 9-6'});
 export const flag = () => icon({d: 'M6 21V4h12l-3 4.5 3 4.5H6'});
+export const send = () => icon({d: 'M12 15V4M8 8l4-4 4 4'}, {d: 'M6 12v8h12v-8'});
 export const lens = () => icon({r: 7, cx: 11, cy: 11}, {d: 'm20 20-4-4'});
 
 export const money = n => '$' + n.toLocaleString('en-AU', {minimumFractionDigits: 2, maximumFractionDigits: 2});
@@ -40,9 +41,10 @@ export const productLink = g => g.slug ? '/product/' + g.slug : '/product?' + ne
 export const status = s => h('span', {class: 'st s-' + s}, STOCK[s]);
 
 const SHAPE = {'Elite Trainer Box': 'etb', 'Pokémon Center ETB': 'etb', 'Booster Pack': 'pack', 'Sleeved Pack': 'pack', 'Booster Bundle': 'pack', 'Blister': 'pack', 'Tin': 'tin', 'Mini Tin': 'tin'};
+// the box we draw when there's no photo: its shape, and which of the six colours it has. The same set always has the same colour
+export const look = g => ({shape: SHAPE[g.type] || 'box', colour: [...(g.set || g.name)].reduce((n, c) => n + c.charCodeAt(0), 0) % 6 + 1});
 export function picture(g, size = '') {
-  const colour = [...(g.set || g.name)].reduce((n, c) => n + c.charCodeAt(0), 0) % 6 + 1;
-  const box = h('div', {class: `th ${SHAPE[g.type] || 'box'} c${colour} ${size}`});
+  const {shape: kind, colour} = look(g), box = h('div', {class: `th ${kind} c${colour} ${size}`});
   const shape = () => { box.classList.remove('photo'); box.replaceChildren(h('i')); };
   let u;
   try { u = new URL(g.image); } catch { /* no photo */ }

@@ -4,6 +4,7 @@ import {h, put, icon, cross, mark, letter, tick, lens, money, amount, plural, da
 import {productView, productHead, listHead, tile as card, compareWords, parts, partTitle, isCheapest, lateNote, preNote, secondHand, named, shopsView, shopPanel, SHOPS,
   releasesView, comingPanel, releaseLink, countdown, RELEASES} from './views.js';
 import {reportButton} from './wrong-match.js';
+import {shareButton} from './pass-on.js';
 import * as config from './config.js';
 import * as account from './account.js';
 import * as pages from './account-pages.js';
@@ -433,8 +434,8 @@ function product({name, id}) {
   if (!g) return missing('We can’t find that product', 'No shop we check lists it any more, or the link is incomplete.');
   document.title = productHead(g).title;
   if (!opened.has(g.key)) opened.set(g.key, {});
-  const open = opened.get(g.key);
-  put(main, productView(g, {hist: g.history || past[g.key], at: g.checked || data.checked, checked: before => checked(before, g.checked), notice: oldNotice(g.checked),
+  const open = opened.get(g.key), at = g.checked || data.checked;
+  put(main, productView(g, {hist: g.history || past[g.key], at, checked: before => checked(before, g.checked), notice: oldNotice(g.checked), share: shareButton(g, {at, ask, close: () => asking.close(), toast}),
     watch: account.on && watchButton(asItem(g), g, true), watching: account.on && watchingAll(g), bookmark: i => shopWatch(g, i), report: account.on && (i => report(g, i)), alert: account.on && alerts.panel(g, asItem(g), open), open, release: g.release || releaseOf(data?.releases, g)}));
   arrange();
 }
@@ -574,7 +575,7 @@ document.addEventListener('click', e => {
   const a = e.target.closest?.('a[href]'), href = a?.getAttribute('href');
   if (!a || e.defaultPrevented || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
   if (href === '#main') { e.preventDefault(); main.focus(); return; }
-  if (!/^\/(?!\/)/.test(href) || a.target) return; // another site, or a new tab
+  if (!/^\/(?!\/)/.test(href) || a.target || a.download) return; // another site, a new tab, or a file to save
   e.preventDefault();
   clearTimeout(scrolling);
   if (href === here()) { dialog.close(); asking.close(); scrollTo(0, 0); return; }
