@@ -13,7 +13,7 @@ import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {dirname} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {gunzipSync, gzipSync} from 'node:zlib';
-import {STOCK, LANGS, TYPES, PLURAL, group, faces, alike, coverDeal, newFilters, usualSlug, plainWords, browseLink, firstLook, shopList, releaseOf, releaseList} from './docs/data.js';
+import {STOCK, LANGS, TYPES, PLURAL, group, faces, alike, coverDeal, newFilters, usualSlug, plainWords, browseLink, firstLook, shopList, releaseOf, releaseList, newestSets, setFacts} from './docs/data.js';
 
 export const SITE = 'https://pokeprice.org', MANY = 5; // search engines are asked to list a product once this many shops sell it
 const FIRST = 48; // as many as the site shows before "Show more"
@@ -77,9 +77,10 @@ export function split({data, past = {}, days = {}, before = [], old = {}, sites 
       g.items.flatMap(i => [stores.indexOf(i.store), status.indexOf(i.status), i.price < Infinity ? i.price : null, i.changed]), ...(g.dark ? [1] : [])])};
   files.set('search.json.gz', gzipSync(JSON.stringify(index), {level: 9}));
 
+  const newest = newestSets(data, groups, 4).map(({face: {name, type, set, image, dark}, release, ...n}) => ({...n, face: {name, type, set, image, dark}, ...(release ? {release: {date: release.date}} : {})})); // the way on from each set to three more
   const list = (path, f, name) => {
     const {found, pre} = firstLook(groups, f, sets), shop = f.store && shops.find(s => s.name === f.store);
-    if (found.length) add(path + '.json', {name, checked: data.checked, count: found.length, ...(pre ? {pre} : {}), ...(shop ? {shop} : {}), ...(f.set ? dated((data.releases || []).find(r => r.set === f.set)) : {}), products: found.slice(0, FIRST).map(({g, best}) => ({key: g.key, slug: g.slug, name: g.name, type: g.type, set: g.set, lang: g.lang, image: g.image, dark: g.dark, total: g.total,
+    if (found.length) add(path + '.json', {name, checked: data.checked, count: found.length, ...(pre ? {pre} : {}), ...(shop ? {shop} : {}), ...(f.set ? {...dated((data.releases || []).find(r => r.set === f.set)), facts: setFacts(f.set, groups, newest)} : {}), products: found.slice(0, FIRST).map(({g, best}) => ({key: g.key, slug: g.slug, name: g.name, type: g.type, set: g.set, lang: g.lang, image: g.image, dark: g.dark, total: g.total,
       best: {store: best.store, status: best.status, price: best.price < Infinity ? best.price : null}})), ...buttons});
     return found.length;
   };

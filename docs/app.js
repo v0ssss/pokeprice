@@ -1,9 +1,9 @@
 import {STOCK, LANGS, TYPES, GROUPS, groupOf, faces, alike, group, fromIndex, fromFile, shops, search, results, newFilters, noFilters, readFilters, writeFilters, sorts, maxPrice,
-  pageFilters, browseLink, firstLook, inStock, shopList, releaseList, releaseOf, isOut, coverDeal} from './data.js';
+  pageFilters, browseLink, firstLook, inStock, shopList, sortShops, findShops, SHOP_SORTS, releaseList, releaseOf, isOut, coverDeal, newestSets, setFacts} from './data.js';
 import {h, put, cross, mark, letter, tick, lens, money, plural, ago, productLink, photo, picture, shopLink} from './ui.js';
 import {homePage} from './home.js';
-import {productView, productHead, listHead, bay as lit, shelf, darkShelf, kinds, field, compareWords, parts, shopRows, preNote, secondHand, named, shopsView, shopPanel, SHOPS,
-  releasesView, comingPanel, RELEASES} from './views.js';
+import {productView, productHead, listHead, bay as lit, shelf, darkShelf, kinds, field, compareWords, parts, shopRows, preNote, secondHand, saveRow, named, shopsView, shopWall, shopPanel, SHOPS,
+  setView, releasesView, comingPanel, RELEASES} from './views.js';
 import {reportButton} from './wrong-match.js';
 import {shareButton} from './pass-on.js';
 import * as config from './config.js';
@@ -22,7 +22,7 @@ document.body.append(asking, toastBox);
 const PAGE = 48;
 let data = null, groups = new Map(), past = {}, failed = false, loadedAt = 0; // every product, once a page needs them
 const files = new Map(), moves = new Map(); // products read from their own files, by address, and the products that old keys lead to now
-let view = '', f = newFilters(), landed = null, shown = PAGE, typing, updateBrowse;
+let view = '', f = newFilters(), landed = null, shown = PAGE, finding, typing, updateBrowse;
 
 // ---------- small parts ----------
 // `at` is for a product read from its own file. Without it, the time follows the search index.
@@ -280,7 +280,8 @@ function browse() {
   function update() {
     const {found, pre} = results(groups, f, data.sets);
     on = active();
-    const p = writeFilters(f), url = landed?.as === p ? landed.path : browseLink(f, data), page = /^\/(set|type|shop)\//.exec(url)?.[1], about = page && listHead(page, f[page === 'shop' ? 'store' : page]);
+    // a set's own page has no filters, so choosing one here stays here
+    const p = writeFilters(f), link = browseLink(f, data), page = /^\/(set|type|shop)\//.exec(link)?.[1], url = landed?.as === p ? landed.path : page === 'set' ? '/browse?' + p : link, about = page && listHead(page, f[page === 'shop' ? 'store' : page]);
     title.textContent = f.q.trim() ? `Results for “${f.q.trim()}”` : about ? about.name : f.group ? GROUPS[f.group].name : 'All products';
     document.title = about ? about.title : (f.q.trim() ? `${f.q.trim()}, ` : '') + 'Browse, PokePrice';
     if (q.value.trim() !== f.q.trim()) q.value = f.q;
@@ -308,7 +309,7 @@ function browse() {
     // sorting and the usual availability aren't part of what's being watched
     const saved = writeFilters({...f, sort: 'shops'}), asked = saved && saved.length <= 500 && {kind: 'search', term: saved, label: [f.q.trim() && `“${f.q.trim()}”`, ...on.filter(a => a.k !== 'stock').map(a => a.label),
       ...(saved.includes('stock=') ? [f.stock.length ? new Intl.ListFormat('en-AU', {type: 'disjunction'}).format(f.stock.map(s => STOCK[s])) : 'Any availability'] : [])].filter(Boolean).join(', ').slice(0, 200)};
-    put(links, account.on && asked && h('div', {class: 'panel row sp'}, h('div', {class: 'grow'}, h('h3', null, 'Come back to this search'), h('p', {class: 'mut sm'}, 'Save it to your watchlist to see what matches later.')), watchButton(asked, null, true)), secondHand('Check second-hand listings too.',
+    put(links, account.on && asked && saveRow(watchButton(asked, null, true)), secondHand('Check second-hand listings too.',
       ['pokemon', f.lang.length === 1 && f.lang[0] !== 'English' && f.lang[0], f.q.trim(), f.set, TYPES[f.type || GROUPS[f.group]?.types[0]]].filter(Boolean).join(' ')));
     if (here() !== url) history.replaceState(history.state, '', url);
     canonical();
@@ -317,6 +318,19 @@ function browse() {
 
   put(main, h('div', {class: 'browse'}, title, oldNotice(), shopInfo, dates, kind, strip, pills, h('h2', {class: 'hide'}, 'Products'), count, instead, list, empty, more), links);
   update();
+}
+
+// ---------- a set ----------
+function setPage({name}) {
+  const own = pageFilters('set', name, data);
+  if (!own) return missing();
+  const {set} = own, {f, found, pre} = firstLook(groups, own, data.sets), term = writeFilters(f), release = data.releases?.find(r => r.set === set), items = found.map(x => x.g), shelves = h('div', {id: 'results'});
+  const more = h('button', {class: 'b', type: 'button', onclick: () => { const n = shown; shown += PAGE; fill(); rememberSoon(); shelves.querySelectorAll('.bay-info>a')[n]?.focus({preventScroll: true}); }}, 'Show more');
+  const fill = () => { put(shelves, shelf(found.slice(0, shown).map(({g, best}) => bay(g, best)))); more.hidden = found.length <= shown; };
+  fill();
+  document.title = listHead('set', set).title;
+  put(main, setView({set, release, list: items.slice(0, PAGE), count: found.length, pre, facts: setFacts(set, groups, newestSets(data, groups, 4))}, {checked, shelf: [shelves, more], button: tellMe, notice: oldNotice(),
+    save: account.on && watchButton({kind: 'search', term, label: set + (f.stock.length ? '' : ', Any availability')}, null, true)}));
 }
 
 // ---------- product ----------
@@ -341,7 +355,20 @@ function missing(heading = 'We can’t find that page', text = 'The link may be 
 // ---------- the shops we check, and the release calendar ----------
 function shopsPage() {
   document.title = SHOPS.title;
-  put(main, shopsView(shopList(data.stores, groups), {checked, when: ago}));
+  const list = shopList(data.stores, groups), wall = h('div'), says = h('p', {class: 'mut', role: 'status'});
+  const q = h('input', {class: 'in', type: 'search', 'aria-label': 'Find a shop', placeholder: 'Find a shop', value: finding.q, autocomplete: 'off', enterkeyhint: 'search', oninput: () => { finding.q = q.value; fill(); rememberSoon(); }});
+  const buttons = Object.entries(SHOP_SORTS).map(([by, label]) => { const b = h('button', {class: 'chip', type: 'button', onclick: () => { finding.by = by; fill(); rememberSoon(); }}, label); b.sync = () => b.setAttribute('aria-pressed', finding.by === by); return b; });
+  // someone looking for a shop we have no prices from finds it too, and why
+  const fill = () => {
+    const asked = finding.q.trim(), found = asked ? findShops(list, asked) : list.filter(s => s.all);
+    buttons.forEach(b => b.sync());
+    put(wall, shopWall(sortShops(found, finding.by), ago));
+    put(says, asked && (found.length ? `${plural(found.length, 'shop')} with “${asked}” in the name.` : `We don’t check a shop called “${asked}”. Look for another part of its name.`));
+  };
+  fill();
+  // on a phone the keyboard goes away, and the shops come up to where they can be seen
+  const find = h('form', {class: 'shop-find', role: 'search', onsubmit: e => { e.preventDefault(); q.blur(); if (wall.getBoundingClientRect().top > innerHeight * .6) find.scrollIntoView(); }}, q, h('div', {role: 'group', 'aria-label': 'Sort shops'}, buttons));
+  put(main, shopsView(list, {checked, when: ago, find, wall: [says, wall]}));
 }
 function releasesPage() {
   document.title = RELEASES.title;
@@ -350,7 +377,7 @@ function releasesPage() {
 
 // ---------- pages and addresses: /, /browse?q=etb, /product/NAME, /set/NAME, /type/NAME, /shop/ID, /shops, /releases and the account pages ----------
 // Cloudflare sends the first page with its words already in it (cloudflare/pages.mjs). From then on, pages are drawn here.
-const PRICES = {home, product, shops: shopsPage, releases: releasesPage, browse({kind, name, params}) {
+const PRICES = {home, product, set: setPage, shops: shopsPage, releases: releasesPage, browse({kind, name, params}) {
   landed = null;
   f = kind ? pageFilters(kind, name, data) : readFilters(params);
   if (!f) { f = newFilters(); return missing(); }
@@ -379,7 +406,8 @@ function route() {
   }
   const [first = 'home', name = '', ...more] = pathname.split('/').filter(Boolean), params = new URLSearchParams(HIDDEN.includes(first) ? hash.slice(1) : search);
   if (first === 'product' && !more.length && (name || params.get('id'))) return {page: 'product', name, id: params.get('id'), params};
-  if (['set', 'type', 'shop'].includes(first) && name && !more.length) return {page: 'browse', kind: first, name, params};
+  if (first === 'set' && name && !more.length) return {page: 'set', name, params};
+  if (['type', 'shop'].includes(first) && name && !more.length) return {page: 'browse', kind: first, name, params};
   return {page: !name && first !== 'product' && Object.hasOwn(ALL, first) ? first : 'missing', params};
 }
 function go(href, instead) {
@@ -413,7 +441,7 @@ function show(moved) {
   view = page;
   updateBrowse = null;
   if (PRICES[page]) from = page === 'home' ? '' : here();
-  document.querySelectorAll('[data-nav]').forEach(a => a.dataset.nav === (page === 'product' ? 'browse' : page) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  document.querySelectorAll('[data-nav]').forEach(a => a.dataset.nav === (['product', 'set'].includes(page) ? 'browse' : page) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   $('head-search').hidden = page === 'home' || page === 'browse' || Object.hasOwn(FORMS, page);
   $('head-search').querySelector('input').value = '';
   const needsLogin = !account.user && (LISTS[page] || page === 'settings');
@@ -427,6 +455,7 @@ function show(moved) {
     if (g?.slug && g.slug !== r.name) { history.replaceState(history.state, '', productLink(g)); return show(moved); }
   }
   shown = state.shown || PAGE;
+  finding = state.finding || {q: '', by: 'stock'}; // what they typed and chose on the page about shops
   delete main.dataset.first;
   lost = false;
   if (needsLogin) pages.login({asked: page}); else ALL[page](r);
@@ -453,9 +482,10 @@ function waiting() {
     h('div', null, h('button', {class: 'b', type: 'button', onclick: () => { failed = false; show(); }}, 'Try again'))) : h('div', null, darkShelf()));
 }
 history.scrollRestoration = 'manual';
-const remember = link => drawn && history.replaceState({...history.state, y: Math.round(scrollY), shown, ...(link ? {link} : {})}, '');
+const remember = link => drawn && history.replaceState({...history.state, y: Math.round(scrollY), shown, finding, ...(link ? {link} : {})}, '');
 let scrolling;
-addEventListener('scroll', () => { clearTimeout(scrolling); scrolling = setTimeout(remember, 200); }, {passive: true});
+const rememberSoon = () => { clearTimeout(scrolling); scrolling = setTimeout(remember, 200); };
+addEventListener('scroll', rememberSoon, {passive: true});
 document.addEventListener('click', e => {
   const a = e.target.closest?.('a[href]'), href = a?.getAttribute('href');
   if (!a || e.defaultPrevented || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;

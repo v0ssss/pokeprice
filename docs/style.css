@@ -6,10 +6,12 @@
   color-scheme:dark;--bg:#101122;--block:#1c2047;--hover:#2a3075;--deep:#0b0c19;--rule:#2c3270;--text:#fff;--text-muted:#b4bae0;--accent:#b1bbfd;
   --btn:#fff;--btn-text:#101122;--btn-hover:#e6e9ff;--selected:#b1bbfd;--selected-text:#101122;--text-success:#6fd695;--text-note:#ffb8d6;--check:#ffb27a;--track:#363d80;
   --field:#fff;--underline:none;--footer:#0b0c19;--tag:#fff;--tag-text:#101122;--tag-hole:#101122;--tag-pre:#b1bbfd;--tag-pre-text:#101122;--strip:#fff;--unlit:linear-gradient(#4c54a0,#2b3070);
+  --stock-high:#fff;--stock-high-text:#101122;--stock-low:#8f9bf0;--stock-none:#3b4176;--stock-none-text:#c3c8ec;--bars:#b1bbfd;
   --arrow:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23101122' stroke-width='2.5'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")}
 :root.light{color-scheme:light;--bg:#f5f6ff;--block:#fff;--hover:#dfe4ff;--deep:#e6e9ff;--rule:#c3caf6;--text:#101122;--text-muted:#565b86;--accent:#4450c4;
   --btn:#4450c4;--btn-text:#fff;--btn-hover:#343fa8;--selected:#4450c4;--selected-text:#fff;--text-success:#0e7540;--text-note:#a3195b;--check:#a8430d;--track:#d3d9fb;
-  --underline:inset 0 -3px 0 #4450c4;--footer:#101122;--tag:#101122;--tag-text:#fff;--tag-hole:#f5f6ff;--tag-pre:#4450c4;--tag-pre-text:#fff;--strip:#b1bbfd;--unlit:linear-gradient(#e1e5fc,#c6cdf5)}
+  --underline:inset 0 -3px 0 #4450c4;--footer:#101122;--tag:#101122;--tag-text:#fff;--tag-hole:#f5f6ff;--tag-pre:#4450c4;--tag-pre-text:#fff;--strip:#b1bbfd;--unlit:linear-gradient(#e1e5fc,#c6cdf5);
+  --stock-high:#4450c4;--stock-high-text:#fff;--stock-low:#e0e4fd;--stock-none:#eceef8;--stock-none-text:#5c618a;--bars:#8f9bf0}
 *,*::before,*::after{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html:has(dialog[open]){overflow:hidden;padding-right:var(--bar,0)}
@@ -214,10 +216,11 @@ summary::-webkit-details-marker{display:none}
 .pills .link{display:inline-flex;align-items:center}
 .count{margin-bottom:12px;scroll-margin-top:12px}
 /* until the browser takes over, these say the whole time and date. One line, so the page doesn't move when they get shorter */
-@media (scripting:enabled){[data-first] :is(.count,.about .mut,.section-head>.mut:has(time),.calendar .sm){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
+@media (scripting:enabled){[data-first] :is(.count,.about .mut,.section-head>p.mut:has(time),.calendar .sm,.top-shops .sm){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
 .instead:not(:empty){margin-bottom:12px}
 .instead:empty{position:absolute} /* it has to stay on the page to be read out, but must not leave a gap */
 #results~.b,.shelf+p{margin-top:22px}
+.shelf+p{display:flex;align-items:center;min-height:48px} /* as tall as the button that takes its place */
 .none{display:flex;flex-direction:column;align-items:flex-start;gap:10px 0;padding:44px 28px;background:var(--pale);color:var(--ink)}
 .none p{max-width:54ch;margin-bottom:8px}
 .note{background:var(--hover);padding:6px 16px;column-gap:20px}
@@ -499,7 +502,66 @@ details[open]>summary .shut,details:not([open])>summary .opened{display:none}
 .flag.on{color:var(--accent)}.flag.on svg{fill:currentColor}
 .tell{display:flex;align-items:center;gap:8px;margin-top:16px}
 
-/* the shops we check. A whole block can be pressed, not only the name */
+/* the shops we check: bars for the ten with the most in stock, a block for every shop, then the ones without prices */
+.top-shops{background:var(--block)}
+.top-shops .section-head>div{max-width:56ch}
+.top-shops li{display:grid;grid-template-columns:minmax(112px,250px) minmax(0,1fr);align-items:center;gap:16px;padding:4px 0;font-size:clamp(17px,2vw,23px);line-height:1.1;font-weight:780;font-stretch:78%;overflow-wrap:anywhere}
+.top-shops svg{display:block;width:calc(100% - 58px);height:30px;overflow:visible;fill:var(--bars)}
+.top-shops li:first-child svg{fill:var(--stock-high)}
+.top-shops text{fill:var(--text)}
+.shop-find{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px;margin-bottom:18px;scroll-margin-top:12px}
+.shop-find>div{display:flex;flex-wrap:wrap;gap:4px}
+.shop-find .chip{min-height:50px}
+.space.shop-find .in{display:flex;align-items:center}
+.stock-high{--swatch:var(--stock-high);--on:var(--stock-high-text)}.stock-mid{--swatch:var(--lilac)}.stock-low{--swatch:var(--stock-low)}.stock-none{--swatch:var(--stock-none);--on:var(--stock-none-text)}
+.key{display:flex;flex-wrap:wrap;gap:6px 22px;margin-bottom:14px;color:var(--text-muted);font-size:15px}
+.key li{display:flex;align-items:center;gap:8px}
+.key i{width:20px;height:20px;background:var(--swatch)}
+.key+[role=status]:not(:empty){margin-bottom:14px}
+.shop-wall{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr));gap:4px}
+.shop-wall li>*{display:grid;grid-template-columns:64px minmax(0,1fr);align-items:center;gap:14px;height:100%;min-height:72px;padding-right:12px;background:var(--block);line-height:1.3;text-decoration:none;overflow-wrap:anywhere}
+.shop-wall a:hover{background:var(--hover)}
+.shop-wall a:focus-visible{position:relative;z-index:1}
+.shop-wall .display{display:grid;place-items:center;height:100%;background:var(--swatch);color:var(--on,var(--ink));font-size:25px}
+.shop-wall li>*>div{padding:10px 0}
+.shop-wall strong{font-size:17px;font-weight:750}
+.shop-wall .bare>*{background:none;box-shadow:inset 0 0 0 2px var(--block)}
+.shop-wall .bare>a:hover{background:var(--hover)}
+.without{background:var(--pale);color:var(--ink)}
+.without>div:last-child{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:20px 40px}
+.without h3{font-size:18px}
+.without ul{display:flex;flex-wrap:wrap;gap:0 18px}
+.without a{display:inline-flex;align-items:center;min-height:44px}
+@media (scripting:none){.shop-find{display:none}}
+@media (max-width:760px){.shop-find{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:640px){.top-shops li{grid-template-columns:122px minmax(0,1fr);font-size:16px}.top-shops svg{height:24px}}
+
+/* a set's own page: real products beside its name, which is on its own colour, then what a pack comes to. On a phone the photos go across the top.
+   The first photo has two thirds of the width, and the rest share what's left */
+.set-banner{--selected:#fff;--selected-text:var(--ink);position:relative;isolation:isolate;overflow:hidden;color:#fff}
+.set-banner>svg{position:absolute;z-index:-1;inset:0;width:100%;height:100%}
+.set-pics{display:grid;height:min(66.6vw,330px);grid-template:repeat(2,minmax(0,1fr))/minmax(0,2fr);grid-auto-columns:minmax(0,1fr);grid-auto-flow:column}
+.set-pics>:first-child,.set-pics>:nth-child(2):last-child{grid-row:span 2}
+.set-name{display:flex;flex-direction:column;align-items:flex-start;gap:12px;padding:24px var(--side) 28px;font-size:17px}
+.set-name h1{font-size:clamp(44px,6.8vw,112px)}
+.set-name .row{gap:8px 20px}
+.pack-prices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+.pack-prices li:last-child:nth-child(odd){grid-column:1/-1}
+.pack-prices a{display:block;height:100%;padding:18px;background:var(--type);color:var(--ink);font-size:15px;line-height:1.3;font-weight:650;text-decoration:none}
+.pack-prices .price{display:block;margin-bottom:14px;font-size:clamp(56px,6.5vw,88px)}
+.pack-prices a:hover>span:last-child{text-decoration:underline}
+.pack-prices a:focus-visible{position:relative;z-index:1;outline-offset:-6px;outline-color:var(--ink)}
+@media (min-width:821px){
+  .pack-prices{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}
+  .pack-prices li:last-child:nth-child(odd){grid-column:auto}
+}
+@media (min-width:901px){
+  .set-banner{--tall:clamp(330px,36vw,480px);display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;min-height:var(--tall);padding-left:max(var(--side),calc(50% - 680px + var(--side)))}
+  .set-pics{order:1;align-self:stretch;height:auto;grid-template-columns:var(--tall);grid-auto-columns:calc(var(--tall)/2)}
+  .set-name{padding:32px clamp(20px,4vw,52px) 32px 0}
+}
+
+/* who has pre-orders for a release. A whole block can be pressed, not only the name */
 .shops{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:0 32px}
 .shops li{position:relative;padding:12px 0;border-top:2px solid var(--rule);overflow-wrap:anywhere}
 .shops a,.shops strong{color:var(--text);font-weight:650}
@@ -537,10 +599,11 @@ details[open]>summary .shut,details:not([open])>summary .opened{display:none}
 .open-list a{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(98px,auto);align-items:center;gap:12px;min-height:44px;line-height:1.3;text-decoration:none}
 .open-list strong{text-align:right}
 .open-list small{font-size:13px;font-weight:500;color:var(--text-muted)}
-.release-pic{grid-area:1/3/3/4;position:relative;isolation:isolate;overflow:hidden;min-height:180px;background:var(--type)}
-.release-pic::before{content:"";position:absolute;z-index:-1;left:-8%;top:50%;width:116%;aspect-ratio:1;translate:0 -50%;border-radius:50%;background:color-mix(in srgb,var(--type) 45%,#fff)}
-.release-pic img{position:absolute;inset:6%;width:88%;height:88%;object-fit:contain}
-.release-pic .whole{inset:0;width:100%;height:100%;object-fit:cover}
+.release-pic{grid-area:1/3/3/4;min-height:180px}
+:is(.release-pic,.set-pics>*){position:relative;isolation:isolate;overflow:hidden;background:var(--type)}
+:is(.release-pic,.set-pics>*)::before{content:"";position:absolute;z-index:-1;left:-8%;top:50%;width:116%;aspect-ratio:1;translate:0 -50%;border-radius:50%;background:color-mix(in srgb,var(--type) 45%,#fff)}
+:is(.release-pic,.set-pics) img{position:absolute;inset:6%;width:88%;height:88%;object-fit:contain}
+:is(.release-pic,.set-pics) .whole{inset:0;width:100%;height:100%;object-fit:cover}
 .out-now{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:3px}
 .out-now li>*{display:grid;grid-template-columns:92px minmax(0,1fr);align-items:center;gap:14px;height:100%;padding-right:12px;background:var(--block);line-height:1.3;text-decoration:none}
 .out-now a:hover{background:var(--hover)}

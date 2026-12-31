@@ -1,6 +1,6 @@
 // Parts of a page that are the same in the browser and in the page Cloudflare sends first. cloudflare/html.mjs runs them there,
 // so nothing in here may look at the browser: no window, no location, no waiting. Shop titles only ever go in as text.
-import {STOCK, PLURAL, LANGS, GROUPS, groupOf, shops, slug, today, dayOf, isOut, weekChange, goodPrice, typical, listingNotes, priceLimits, shopsWithin, newFilters, sorts, browseLink, releaseMonths} from './data.js';
+import {STOCK, PLURAL, LANGS, GROUPS, groupOf, shops, slug, today, dayOf, isOut, weekChange, goodPrice, typical, listingNotes, priceLimits, shopsWithin, newFilters, sorts, browseLink, releaseMonths, SHOP_SORTS, sortShops, stockStep, showcase} from './data.js';
 import {packsInside, perPack} from './packs.js';
 import {h, put, svg, shape, slider, money, price, plural, day, productLink, status, photo, face, picture, look, shopLink, flag, cross, mark, send, letter} from './ui.js';
 import {setColour} from './art.js';
@@ -41,7 +41,7 @@ export function listHead(kind, name) {
 
 // ---------- small parts ----------
 // why a list has pre-orders in it that weren't asked for: see results() in data.js
-export const preNote = (pre, n) => pre > 0 && h('p', {class: 'note say'}, `Nothing that matches is in stock, so ${pre < n ? 'pre-orders are here too' : n === 1 ? 'here’s a pre-order' : 'here are the pre-orders'}.`);
+export const preNote = (pre, n, what = 'Nothing that matches') => pre > 0 && h('p', {class: 'note say'}, `${what} is in stock, so ${pre < n ? 'pre-orders are here too' : n === 1 ? 'here’s a pre-order' : 'here are the pre-orders'}.`);
 export const lateNote = () => h('span', {class: 'own warn'}, 'We couldn’t check this shop last time, so its price may be out of date.');
 function elsewhere(find, cls) {
   const q = encodeURIComponent(find), a = (label, href) => h('a', {class: cls, href, target: '_blank', rel: 'noopener'}, label, h('span', {class: 'hide'}, ' (opens in a new tab)'));
@@ -62,20 +62,42 @@ const stock = s => [some(s.in, 'in stock'), some(s.listed, 'to check with the sh
 const late = (s, when) => s.ok === false && h('p', {class: 'warn sm'}, `We couldn’t check it last time. These prices are from ${when(s.read)}.`);
 const toShop = (s, props, ...label) => h('a', {...props, href: s.site, target: '_blank', rel: 'noopener', 'data-shop': true}, ...label); // counted as a click to that shop
 // Why a shop has no prices here, in plain words. check.py keeps the reason with its error codes: see reason() there.
-const WHY = [[/^asks not/, 'It asks not to be checked automatically, so we don’t'], [/40[13]/, 'Its website turns away automatic checks'], [/429/, 'It asked us to slow down'], [/404|410|no public/, 'We can’t find a product list on its website'],
-  [/reached/, 'Its website didn’t answer'], [/too long/, 'Its website took too long to answer'], [/^answered/, 'Its website answered with an error'], [/^no Pok/, 'We found no Pokémon products there'], [/is empty/, 'Its product list is empty'],
-  [/^prices are in/, 'Its prices aren’t in Australian dollars'], [/./, 'We can’t read its product list']];
-export const whyNot = s => s.error ? WHY.find(([words]) => words.test(s.error))[1] : s.ok ? 'It has no sealed products right now' : 'We haven’t checked it yet';
+// The first words are for one shop, and the second are the heading over all the shops with that reason. The headings go in this order.
+const NONE = 'No Pokémon or sealed products found', NO_LIST = 'No product list we can find', NO_ANSWER = 'Website didn’t answer or gave an error';
+const WHY = [[/40[13]/, 'Its website turns away automatic checks', 'Turn away automatic checks'], [/^asks not/, 'It asks not to be checked automatically, so we don’t', 'Ask not to be checked, so we don’t'], [/^no Pok/, 'We found no Pokémon products there', NONE],
+  [/404|410|no public/, 'We can’t find a product list on its website', NO_LIST], [/is empty/, 'Its product list is empty', NO_LIST], [/reached/, 'Its website didn’t answer', NO_ANSWER], [/too long/, 'Its website took too long to answer', NO_ANSWER],
+  [/429/, 'It asked us to slow down', 'Asked us to slow down'], [/^answered/, 'Its website answered with an error', NO_ANSWER], [/^prices are in/, 'Its prices aren’t in Australian dollars', 'Prices aren’t in Australian dollars'],
+  [/./, 'We can’t read its product list', 'A product list we can’t read'], [null, 'We haven’t checked it yet', 'Not checked yet']];
+const reason = s => s.error ? WHY.find(([words]) => words.test(s.error)) : s.ok ? [null, 'It has no sealed products right now', NONE] : WHY.at(-1);
+export const whyNot = s => reason(s)[1];
+const newTab = () => h('span', {class: 'hide'}, ' (opens in a new tab)');
 
 export const SHOPS = {title: 'Shops we check | PokePrice', description: 'Every Australian shop whose Pokémon TCG prices and stock we check, and how much each has now.'};
-export function shopsView(list, {checked, when}) {
-  const priced = list.filter(s => s.all), rest = list.filter(s => !s.all);
-  return [h('div', {class: 'col g8'}, h('h1', {class: 'mid', tabindex: -1}, 'Shops we check'), h('p', {class: 'mut'}, `${plural(priced.length, 'shop')} with prices, `, checked())),
-    h('ul', {class: 'shops'}, priced.map(s => h('li', null, h('a', {href: '/shop/' + s.id}, s.name), h('p', {class: 'mut sm'}, stock(s)), late(s, when)))),
-    rest.length > 0 && h('section', {class: 'col g20'}, h('div', {class: 'col g8'}, h('h2', null, 'No prices right now'), h('p', {class: 'mut'}, 'We’d like to have these shops too, but can’t show their prices at the moment.')),
-      h('ul', {class: 'shops'}, rest.map(s => h('li', null, s.site ? toShop(s, null, s.name, h('span', {class: 'hide'}, ' (opens in a new tab)')) : h('strong', null, s.name), h('p', {class: 'mut sm'}, whyNot(s)))))),
+// The browser's `find` is the search box and the buttons to sort by, and `wall` is where it keeps every shop. The page Cloudflare sends only has the
+// look of the search, so nothing moves when the real one arrives.
+export function shopsView(list, {checked, when, find, wall}) {
+  const priced = list.filter(s => s.all), rest = list.filter(s => !s.all), all = sortShops(priced), top = all.filter(s => s.in).slice(0, 10), listings = priced.reduce((n, s) => n + s.in, 0);
+  const why = [...new Set(WHY.map(w => w[2]))].map(title => [title, rest.filter(s => reason(s)[2] === title)]).filter(([, shops]) => shops.length);
+  return [h('section', {class: 'wide band top-shops'}, h('div', {class: 'section-head'}, h('h1', {tabindex: -1}, 'Shops we check'),
+      h('div', {class: 'mut'}, h('p', null, `${plural(priced.length, 'shop')} with prices, and ${plural(listings, 'listing')} in stock between them.${top.length > 2 ? ` These ${top.length === 10 ? 'ten ' : ''}have the fullest shelves.` : ''}`), h('p', {class: 'sm'}, checked('Prices ')))),
+      top.length > 2 && h('ol', null, top.map(s => fullness(s, top[0].in)))),
+    h('section', null, h('h2', {class: 'hide'}, 'Every shop with prices'), find || h('div', {class: 'space shop-find', 'aria-hidden': 'true'}, h('span', {class: 'in'}, 'Find a shop'), h('div', null, Object.values(SHOP_SORTS).map((label, n) => h('span', {class: 'chip', 'aria-pressed': String(!n)}, label)))),
+      h('ul', {class: 'key'}, Object.entries({high: '100 or more in stock', mid: '20 to 99', low: 'Fewer than 20', none: 'None in stock'}).map(([step, label]) => h('li', null, h('i', {class: 'stock-' + step}), label))), wall || shopWall(all, when)),
+    rest.length > 0 && h('section', {class: 'wide band without'}, h('div', {class: 'section-head'}, h('h2', null, `${plural(rest.length, 'shop')} without prices`), h('p', null, 'We’d like to have these too, but can’t show their prices at the moment.')),
+      h('div', null, why.map(([title, shops]) => h('div', null, h('h3', null, title), h('ul', null, shops.map(s => h('li', null, s.site ? toShop(s, null, s.name, newTab()) : s.name))))))),
     h('p', {class: 'mut'}, 'Do you run a shop? Our ', h('a', {href: '/terms'}, 'terms of use'), ' say who to write to if something is wrong, or you’d like to be left out.')];
 }
+// One of the shops with the most in stock: a bar as long as its share of the first one's, with the number after it
+function fullness(s, most) {
+  const share = (s.in / most * 100).toFixed(1) + '%';
+  return h('li', null, h('span', null, s.name), h('div', null, svg({'aria-hidden': 'true'}, shape('rect', {width: share, height: '100%'}), shape('text', {x: share, y: '50%', dx: 12, dy: '.36em'}, s.in)), h('span', {class: 'hide'}, ` ${s.in} in stock`)));
+}
+// Shops in blocks, each after a square with its letters. The square's colour is how much it has in stock. One without prices says why, and leads to its own website.
+const letters = name => { const [a = name, b] = name.replace(/^the /i, '').split(/[^\p{L}\p{N}]+/u).filter(Boolean); return (b ? a[0] + b[0] : a.slice(0, 2)).toUpperCase(); };
+export const shopWall = (list, when) => h('ul', {class: 'shop-wall'}, list.map(s => {
+  const inside = [h('b', {class: 'display stock-' + stockStep(s.in), 'aria-hidden': 'true'}, letters(s.name)), h('div', null, h('strong', null, s.name), h('p', {class: 'mut sm'}, s.all ? stock(s) : whyNot(s) + '.'), s.all > 0 && late(s, when), !s.all && s.site && newTab())];
+  return h('li', {class: !s.in && 'bare'}, s.all ? h('a', {href: '/shop/' + s.id}, inside) : s.site ? toShop(s, null, inside) : h('div', null, inside));
+}));
 // what a shop's own page says about it, above its products
 export function shopPanel(s, {checked, when}) {
   return h('div', {class: 'panel row sp about'}, h('div', {class: 'col g8'},
@@ -142,8 +164,39 @@ function comingOut(r, button) {
     r.first && h('a', {class: `release-pic type-${groupOf(r.first.type)}`, href: link, tabindex: -1, 'aria-hidden': 'true'}, photo(r.first)));
 }
 const shopsWith = r => h('ul', {class: 'shops'}, r.shops.map(([name, n]) => h('li', null, h('a', {href: onOrder(r, name)}, name, h('span', {class: 'hide'}, `, ${r.name} pre-orders`)), h('p', {class: 'mut sm'}, plural(n, 'product')))));
-// above the products on the page of a set that's still to come out
+// above the products in Browse, when a set that's still to come out is chosen
 export const comingPanel = (r, button) => h('div', {class: 'panel row sp about'}, h('div', {class: 'col g8'}, h('p', null, h('strong', null, 'Comes out on ', dateOf(r, true))), h('p', {class: 'mut sm'}, countdown(r) + '. ', h('a', {class: 'see', href: '/releases'}, 'See the release calendar'))), button);
+
+// ---------- a set's own page ----------
+// `list` is the products it shows first and `count` how many there are. `facts` come from setFacts() in data.js, and a file from before those has none.
+// `shelf` is the list itself. `button` makes the way to hear about pre-orders and `save` is the one that keeps this search: the page Cloudflare sends,
+// which is `still`, only keeps their places.
+export function setView({set, release, list, count, pre, facts}, {checked, shelf, button, save, notice, still}) {
+  const coming = release && !isOut(release), pics = showcase(list);
+  return [h('div', {class: 'wide'}, h('section', {class: 'set-banner'}, svg({'aria-hidden': 'true'}, shape('rect', {width: '100%', height: '100%', fill: setColour(set)})),
+      pics.length > 0 && h('div', {class: 'set-pics', 'aria-hidden': 'true'}, pics.map((g, n) => h('a', {class: `type-${groupOf(g.type)}`, href: productLink(g), tabindex: -1}, photo(g, n ? '' : 'l')))),
+      h('div', {class: 'set-name'}, h('h1', {tabindex: -1}, set), h('p', null, coming ? ['Comes out on ', dateOf(release, true), `, ${countdown(release).toLowerCase()}. `] : release && (dayOf(release.date) === today() ? 'Out today. ' : ['Out since ', dateOf(release), '. ']), facts && whereNow(facts, coming)),
+        coming && h('div', {class: 'row'}, h('a', {class: 'see', href: '/releases'}, 'See the release calendar'), button ? button({...release, set, pre: facts?.pre}) : still && hold('b q', letter(), `Email me when ${facts?.pre ? 'more' : 'pre-orders'} open`)))),
+      facts?.packs.length > 1 && h('section', null, h('h2', {class: 'hide'}, 'What each pack comes to'), h('ul', {class: 'pack-prices'}, facts.packs.map(p => h('li', {class: `type-${groupOf(p.type)}`}, h('a', {href: productLink(p)}, price(perPack(p.price, p.packs)), h('span', null, packWords(p, facts.in > 0)))))))),
+    count > 0 && h('section', {class: 'in-set'}, h('div', {class: 'section-head'}, h('h2', null, 'In this set'), h('a', {class: 'see', href: browseLink({...newFilters(), set, stock: []})}, facts ? `Filter ${facts.all > 2 ? 'all ' : ''}${plural(facts.all, 'product')}` : 'Filter these products')),
+      notice, h('p', {class: 'count'}, h('strong', null, plural(count, 'product')), ' ', h('span', {class: 'mut'}, checked())), pre > 0 && h('div', {class: 'instead'}, preNote(pre, count, 'Nothing from this set')), shelf),
+    h('div', {class: 'col'}, (save || still) && saveRow(save || hold('b q', mark(), 'Watch this search')), secondHand('Check second-hand listings too.', 'pokemon ' + set)),
+    facts?.more.length > 0 && h('section', null, h('div', {class: 'section-head'}, h('h2', null, 'More sets'), h('a', {class: 'see', href: '/browse'}, 'Browse all products')), h('ul', {class: 'set-index'}, facts.more.map(setRow)))];
+}
+// who has anything from the set
+const whereNow = ({in: now, listed, pre, all}, coming) => coming ? pre ? `Pre-orders at ${plural(pre, 'shop')}.` : 'No pre-orders are open right now.' : now ? `In stock at ${plural(now, 'shop')}.` : listed ? `Listed at ${plural(listed, 'shop')}, so check the stock with ${listed > 1 ? 'them' : 'it'}.`
+  : pre ? `On pre-order at ${plural(pre, 'shop')}.` : all ? 'Sold out at every shop we check.' : 'No shop we check lists it right now.';
+// what a price per pack is for. When some of the set is in stock, it says which prices are pre-orders
+const IN = {'Booster Box': 'a booster box', 'Blister': 'a blister', 'Booster Bundle': 'a booster bundle', 'Elite Trainer Box': 'an Elite Trainer Box'};
+const packWords = ({type, packs, pre}, mixed) => (packs > 1 ? `a pack, in ${IN[type]} of ${packs}` : `for a ${type === 'Sleeved Pack' ? 'sleeved' : 'single'} pack`) + (pre && mixed ? ', on pre-order' : '');
+// One of the newest sets, from newestSets() in data.js, with how many days are left or when it came out
+export function setRow({set, shops: n, pre, face, release}) {
+  const days = release && dayOf(release.date) - today(), has = [plural(n, 'shop'), h('span', {class: 'hide'}, pre ? ' with pre-orders' : ' with it in stock')];
+  return h('li', null, h('a', {href: '/set/' + slug(set)}, picture(face), h('strong', {class: 'display'}, set), h('span', null, days > 0 ? [h('b', null, days === 1 ? 'tomorrow' : `in ${days} days`), ...has] : [h('b', null, has), release && monthOf(release.date)])));
+}
+const monthOf = date => { const [, month, year] = day(dayOf(date), true).split(' '); return `${month.length < 5 ? month : month.slice(0, month[0] === 'S' ? 4 : 3)} ${year}`; }; // Nov 2026, July 2026, Sept 2026
+// under a list: the way to keep its search
+export const saveRow = button => h('div', {class: 'panel row sp'}, h('div', {class: 'grow'}, h('h3', null, 'Come back to this search'), h('p', {class: 'mut sm'}, 'Save it to your watchlist to see what matches later.')), button);
 
 // What each pack comes to, when there's more than one and we know how many. A last price at a shop that's sold out doesn't count.
 const eachPack = (g, {price, status}) => packsInside(g) > 1 && price < Infinity && status !== 'sold' && money(perPack(price, packsInside(g)));

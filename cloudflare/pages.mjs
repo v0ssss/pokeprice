@@ -3,8 +3,8 @@
 // `shell` is docs/index.html as build.mjs published it. `read` gives one of the small files split.mjs made, as text, or null if there's no such file.
 import {html, esc} from './html.mjs'; // must come first: the site's display code needs it
 import {h, money, plural, productLink} from '../docs/ui.js';
-import {fromFile, typeOf, isOut, slug, newFilters, groupOf, GROUPS, PLURAL} from '../docs/data.js';
-import {productView, productHead, listHead, pictureWords, pictureLink, pictureAlt, bay, shelf, darkShelf, kinds, filterSpace, compareWords, preNote, shopsView, shopPanel, SHOPS, releasesView, comingPanel, RELEASES} from '../docs/views.js';
+import {fromFile, typeOf, slug, newFilters, groupOf, GROUPS, PLURAL} from '../docs/data.js';
+import {productView, productHead, listHead, pictureWords, pictureLink, pictureAlt, bay, shelf, darkShelf, kinds, filterSpace, compareWords, preNote, shopsView, shopPanel, SHOPS, setView, releasesView, RELEASES} from '../docs/views.js';
 
 const SITE = 'https://pokeprice.org', MANY = 5; // the same as in split.mjs: search engines are asked to list a product once this many shops sell it
 // the pages docs/app.js draws by itself. Search engines are asked to leave out the ones about someone's account
@@ -62,12 +62,12 @@ export async function answer(path, search, {shell, read}) {
   if (['set', 'type', 'shop'].includes(first) && name) {
     const text = tidy && await read(`${first}/${name}.json`);
     if (!text) return nothing();
-    const {name: about, checked: at, count, pre, products, shop, release, faces} = JSON.parse(text), info = listHead(first, first === 'type' ? typeOf[name] : about);
-    const f = {...newFilters(), [first === 'shop' ? 'store' : first]: first === 'type' ? typeOf[name] : about}, panel = shop ? shopPanel(shop, {checked: checked(at), when: clock}) : release && !isOut(release) && comingPanel(release);
-    return {status: 200, page: build(shell, {...info, path, index: first !== 'shop'}, h('div', {class: 'browse'}, top(info.name, f, faces, panel && h('div', null, panel)),
-      h('p', {class: 'count'}, h('strong', null, plural(count, 'product')), ' ', h('span', {class: 'mut'}, checked(at)())), pre > 0 && h('div', {class: 'instead'}, preNote(pre, count)),
-      shelf(products.map(g => bay(g, {...g.best, price: g.best.price ?? Infinity}, {from: first === 'shop' ? 'At ' + g.best.store : '', button: h('a', {class: 'b q', href: productLink(g)}, compareWords(g))}))),
-      count > products.length && h('p', {class: 'mut'}, `These are the first ${products.length}.`)))};
+    const {name: about, checked: at, count, pre, products, shop, release, facts, faces} = JSON.parse(text), info = listHead(first, first === 'type' ? typeOf[name] : about);
+    const list = [shelf(products.map(g => bay(g, {...g.best, price: g.best.price ?? Infinity}, {from: first === 'shop' ? 'At ' + g.best.store : '', button: h('a', {class: 'b q', href: productLink(g)}, compareWords(g))}))), count > products.length && h('p', {class: 'mut'}, `These are the first ${products.length}.`)];
+    if (first === 'set') return {status: 200, page: build(shell, {...info, path, index: true}, setView({set: about, release, list: products, count, pre, facts}, {checked: checked(at), shelf: list, still: true}))};
+    const f = {...newFilters(), [first === 'shop' ? 'store' : first]: first === 'type' ? typeOf[name] : about}, panel = shop && shopPanel(shop, {checked: checked(at), when: clock});
+    return {status: 200, page: build(shell, {...info, path, index: first === 'type'}, h('div', {class: 'browse'}, top(info.name, f, faces, panel && h('div', null, panel)),
+      h('p', {class: 'count'}, h('strong', null, plural(count, 'product')), ' ', h('span', {class: 'mut'}, checked(at)())), pre > 0 && h('div', {class: 'instead'}, preNote(pre, count)), list))};
   }
 
   if (first === 'shops' && !name) { // app.js makes this list for itself while there's no file, before the first check with a new split.mjs

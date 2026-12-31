@@ -1,12 +1,11 @@
 // Home. build.mjs puts homePage() in the page as sent, so its top shows before any prices arrive, and nothing in this file may look at the browser.
-import {PLURAL, groupOf, shops, slug, dayOf, today, isOut, typical, inStock, newFilters, browseLink, releaseOf, releaseList, picks, packBuys, newestSets, justIn, drops} from './data.js';
+import {PLURAL, COMPARED, groupOf, shops, dayOf, today, isOut, typical, inStock, newFilters, browseLink, releaseOf, releaseList, picks, packBuys, newestSets, justIn, drops} from './data.js';
 import {bestBuy} from './packs.js';
-import {h, put, slider, money, price, plural, day, ago, productLink, photo, picture, shopLink} from './ui.js';
-import {tile, named, dateOf, releaseLink} from './views.js';
+import {h, put, slider, money, price, plural, day, ago, productLink, photo, shopLink} from './ui.js';
+import {tile, named, dateOf, releaseLink, setRow} from './views.js';
 
 const FIND = ['Booster Box', 'Elite Trainer Box', 'Tin', 'Booster Bundle']; // links under the search box
 const head = (title, ...more) => h('div', {class: 'band section-head'}, h('h2', null, title), ...more);
-const month = d => new Date(d * 864e5).toLocaleDateString('en-AU', {month: 'short', year: 'numeric', timeZone: 'UTC'});
 
 // `search` is the search box. The page as sent only keeps its place. `fill` adds the prices, and can be used again when there are new ones. The search box
 // and the budget slider stay where they are the whole time, because someone may be using them.
@@ -25,7 +24,7 @@ export function homePage(search) {
     put(links, find, dashboard && link('Your dashboard', '/dashboard', 'only')); // the header has it when there's room
     put(deal, d.deal && dealView(d.deal));
     put(tiles, popular(d, tools));
-    plan?.fill(packBuys(d.groups));
+    plan?.fill(packBuys(d.groups.values()));
     put(rest, sections(d, tools));
   }};
 }
@@ -65,7 +64,6 @@ function mosaic(list, releases, corner) {
 }
 
 // ---------- what a budget buys ----------
-const COMPARED = [['Booster Pack', 'Sleeved Pack'], ['Booster Box'], ['Blister'], ['Booster Bundle'], ['Elite Trainer Box']];
 // For each kind of product, the one that gives the most packs for this much money, or the cheapest one when it isn't enough for any. `buys` comes from
 // packBuys() in data.js. The most packs come first.
 export const budgetRows = (buys, amount) => COMPARED.map(types => buys.filter(b => types.includes(b.g.type))).filter(all => all.length).map(all => {
@@ -99,10 +97,6 @@ function budget() {
   return {box, fill(now) { buys = now; box.hidden = !now.length; show(); }};
 }
 
-function setRow({set, shops: n, pre, face, release}) {
-  const days = release && dayOf(release.date) - today(), has = [plural(n, 'shop'), h('span', {class: 'hide'}, pre ? ' with pre-orders' : ' with it in stock')];
-  return h('li', null, h('a', {href: '/set/' + slug(set)}, picture(face), h('strong', {class: 'display'}, set), h('span', null, days > 0 ? [h('b', null, days === 1 ? 'tomorrow' : `in ${days} days`), ...has] : [h('b', null, has), release && month(dayOf(release.date))])));
-}
 // one of the next things to come out, with how many days are left
 function comingTile(r, n) {
   const days = dayOf(r.date) - today();

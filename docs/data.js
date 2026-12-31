@@ -145,6 +145,16 @@ export function shopList(stores, groups) {
   return Object.entries(stores).map(([name, s]) => ({name, id: s.id, site: s.site, ok: s.ok, error: s.error, read: s.last_ok, in: n('in', name), listed: n('listed', name), pre: n('preorder', name), all: n('all', name)}))
     .sort((a, b) => a.name.localeCompare(b.name, 'en-AU'));
 }
+// how full a shop's shelves are, which gives it its colour on the page about the shops
+export const stockStep = n => n >= 100 ? 'high' : n >= 20 ? 'mid' : n > 0 ? 'low' : 'none';
+// The ways to sort that page. The list is A to Z to begin with, so that settles every tie.
+export const SHOP_SORTS = {stock: 'Most in stock', name: 'A to Z', pre: 'Has pre-orders'};
+export const sortShops = (list, by) => by === 'name' ? list : [...list].sort((a, b) => by === 'pre' && b.pre - a.pre || b.in - a.in || b.listed - a.listed || b.pre - a.pre || b.all - a.all);
+// The shops with every typed word in their name, so "poke box" finds PokeBox. If there are none, the spaces in a name don't count, and "gdgames" finds GD Games.
+export function findShops(list, q) {
+  const asked = slug(q).split('-'), having = parts => list.filter(s => asked.every(w => parts(slug(s.name)).some(p => p.includes(w)))), found = having(name => name.split('-'));
+  return found.length ? found : having(name => [name.replace(/-/g, '')]);
+}
 
 // ---------- the release calendar ----------
 // The dates are in releases.json. check.py puts them in the price file, each with the set or the products it covers.
@@ -246,13 +256,15 @@ export const preorder = g => g.items.find(i => i.status === 'preorder');
 export const meets = (g, w, fits = () => true) => w.target ? g.items.find(i => (i.status === 'in' || w.count_preorders && i.status === 'preorder') && i.price <= Number(w.target) && fits(i)) : undefined;
 // the product as only these shops have it. They're ids, such as heaps-good-cards, and it can end up with no listings
 export const atShops = (g, ids) => ({...g, items: g.items.filter(i => ids.includes(i.shop))});
+// the middle one of some prices, cheapest first, or halfway between the middle two
+const middle = p => { const half = p.length >> 1; return p.length % 2 ? p[half] : (p[half - 1] + p[half]) / 2; };
 // The typical price: the middle one across the shops that have it in stock, each counted once at its cheapest. Under 5 shops it says too little.
 // check.py saves the same figure each day: change both together.
 export function typical(g) {
   const cheapest = new Map(); // listings come cheapest first
   for (const i of g.items) if (i.status === 'in' && !cheapest.has(i.store)) cheapest.set(i.store, i.price);
-  const p = [...cheapest.values()], half = p.length >> 1;
-  return p.length < 5 ? null : {shops: p.length, price: Math.round((p.length % 2 ? p[half] : (p[half - 1] + p[half]) / 2) * 100) / 100};
+  const p = [...cheapest.values()];
+  return p.length < 5 ? null : {shops: p.length, price: Math.round(middle(p) * 100) / 100};
 }
 // ---------- the slider on a product's page ----------
 // The ends and steps for a slider over these prices, or null when it would say nothing: under five of them, or all about the same.
@@ -283,10 +295,11 @@ const NOTES = [[/pre[- ]?owned|second[- ]?hand/i, 'Pre-owned'], [/pick[- ]?up on
 export const listingNotes = title => NOTES.filter(([words]) => words.test(title)).map(([, note]) => note);
 
 // ---------- more like this ----------
+const plain = g => Boolean(g.image && !g.dark); // it has a photo with a clean background
 // Makes a function that gives four more products for the foot of a product's page, all in stock: two from its set, then the same kind of product from
 // other sets, each from the one at the most shops down. What's popular fills any gap. Ones without a clean photo come last.
 export function alike(groups) {
-  const plain = g => Boolean(g.image && !g.dark), by = {};
+  const by = {};
   const all = [...groups.values()].filter(g => g.kind === 'sealed' && g.type !== CASES && g.items[0].status === 'in').sort((a, b) => plain(b) - plain(a) || b.total - a.total);
   for (const g of all) for (const k of [`set ${g.set} ${g.lang}`, `type ${g.type} ${g.lang}`, 'type ' + g.type]) (by[k] ??= []).push(g);
   return (g, most = 4) => {
@@ -297,8 +310,8 @@ export function alike(groups) {
 }
 
 // ---------- home ----------
-// a product to put forward has a shop's photo with a clean background
-const clean = g => Boolean(g.kind === 'sealed' && g.image && !g.dark), many = (g, status) => shops(g.items.filter(i => i.status === status));
+// a product to put forward has one of those photos
+const clean = g => g.kind === 'sealed' && plain(g), many = (g, status) => shops(g.items.filter(i => i.status === status));
 // Today's deal, for the top of Home: the lowest price that's furthest under the typical one, in percent, as `under`. The product has to be in stock at
 // ten shops or more. Over 40% under is more likely a wrong match, so it doesn't count, and neither does a listing with a note, such as pre-owned, or one
 // we couldn't check last time. On a day with no deal it's the product at the most shops, and `under` is 0.
@@ -319,7 +332,14 @@ export function picks(groups, sets = [], most = 8) {
   }
   return [...first, ...rest];
 }
-const standsFor = list => list.sort((a, b) => clean(b) - clean(a) || (b.type === 'Booster Box') - (a.type === 'Booster Box') || b.total - a.total)[0];
+// A set's products by how well each one stands for it: the ones with a clean photo first, its booster box before the rest, then from the most shops down.
+// Some sets have no booster box in English, only an imported one, and shops don't always say so. That's why it has to be in the same language as the
+// product at the most shops, with at least a quarter as many shops.
+function byFame(list) {
+  const {lang, total} = [...list].sort((a, b) => b.total - a.total)[0] || {}, box = g => g.type === 'Booster Box' && g.lang === lang && g.total * 4 >= total;
+  return [...list].sort((a, b) => plain(b) - plain(a) || (a.type === CASES) - (b.type === CASES) || box(b) - box(a) || b.total - a.total);
+}
+const standsFor = list => byFame(list)[0];
 // The newest sets that someone can buy or pre-order from. `face` is the product that stands for one, and `shops` how many have it in stock, or on pre-order
 // when `pre` says so.
 export function newestSets({sets = [], releases = []}, groups, most = 6) {
@@ -331,18 +351,38 @@ export function newestSets({sets = [], releases = []}, groups, most = 6) {
   }
   return list;
 }
-// What Home's budget tool chooses from: each product we know the packs in, at the lowest price someone can buy or pre-order it for. The tool looks for the
-// very cheapest, so a wrong match would win every time. That's why three shops or more must have it, and the price can't be over 40% under the middle one.
-export function packBuys(groups) {
+// What Home's budget tool and a set's prices per pack choose from: each product we know the packs in, at the lowest price someone can buy or pre-order it
+// for. They look for the very cheapest, so a wrong match would win every time. That's why three shops or more must have it, and the price can't be over
+// 40% under the middle one.
+export function packBuys(products) {
   const buys = [];
-  for (const g of groups.values()) {
+  for (const g of products) {
     const packs = packsInside(g), all = packs ? g.items.filter(i => ['in', 'preorder'].includes(i.status) && i.price < Infinity && !i.late) : [], by = new Map();
     for (const {store, price} of all) by.set(store, Math.min(price, by.get(store) ?? Infinity));
     const prices = [...by.values()].sort((a, b) => a - b);
-    if (prices.length > 2 && all[0].price >= .6 * prices[prices.length >> 1]) buys.push({g, packs, price: all[0].price, pre: all[0].status === 'preorder'});
+    if (prices.length > 2 && all[0].price >= .6 * middle(prices)) buys.push({g, packs, price: all[0].price, pre: all[0].status === 'preorder'});
   }
   return buys;
 }
+// the kinds of product that are compared by the pack
+export const COMPARED = [['Booster Pack', 'Sleeved Pack'], ['Booster Box'], ['Blister'], ['Booster Bundle'], ['Elite Trainer Box']];
+
+// ---------- a set's own page ----------
+// What it says around its list: how many products the set has, how many shops have any of it, and the lowest price for a pack in each kind of product,
+// cheapest first. `newest` comes from newestSets(), so that's only made once, and three of those are the way on to other sets.
+export function setFacts(set, groups, newest) {
+  const all = [...groups.values()].filter(g => g.kind === 'sealed' && g.set === set), at = status => shops(all.flatMap(g => g.items.filter(i => i.status === status))), buys = packBuys(all).map(b => ({...b, each: perPack(b.price, b.packs)}));
+  const packs = COMPARED.map(types => buys.filter(b => types.includes(b.g.type)).sort((a, b) => a.each - b.each)[0]).filter(Boolean).sort((a, b) => a.each - b.each);
+  return {all: all.length, in: at('in'), listed: at('listed'), pre: at('preorder'), packs: packs.map(({g: {key, slug, type}, packs, price, pre}) => ({key, slug, type, packs, price, pre})), more: newest.filter(n => n.set !== set).slice(0, 3)};
+}
+// The photos at the top, up to three, from the products in the list, each of another kind. A second of the same kind fills a gap, and one with a dark
+// background only when there's nothing else. Products without a photo are never here.
+export function showcase(list, most = 3) {
+  const all = byFame(list.filter(g => g.image)), kinds = new Set();
+  const first = all.filter(g => { const k = groupOf(g.type), other = plain(g) && !kinds.has(k); kinds.add(k); return other; });
+  return [...new Set([...first, ...all])].slice(0, most);
+}
+
 // What came into stock in the last week, newest first, with the listing that did. A shop may have had it before, or only just added it.
 export function justIn(groups, most = 6, now = Date.now() / 1000) {
   return [...groups.values()].filter(g => g.kind === 'sealed').map(g => ({g, i: g.items.filter(i => i.status === 'in' && i.changed > now - 7 * 86400 && !i.late).sort((a, b) => b.changed - a.changed)[0]}))
