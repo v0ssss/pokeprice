@@ -8,7 +8,7 @@ on:
   # also check straight away when the shops or code change
   push:
     branches: [main]
-    paths: [stores.json, corrections.json, check.py, catalog.py, split.mjs, price-report.mjs, requirements.txt, .github/workflows/prices.yml]
+    paths: [stores.json, corrections.json, check.py, catalog.py, singles.py, split.mjs, price-report.mjs, requirements.txt, .github/workflows/prices.yml]
 permissions: {}  # each job asks for only what it needs
 jobs:
   # waits until 15 minutes after this run began, then starts the next one
