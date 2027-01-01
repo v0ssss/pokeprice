@@ -30,7 +30,8 @@ export function privacy() {
       p('We keep totals for each day, so we know which pages are useful and how often people go on to a shop:'),
       list('How many times each page was opened. A search counts as Browse, without the words you typed or the filters you chose.', 'How many visits there were. A visit starts when someone comes from another site or opens ours directly.',
         'How many times people followed a link to each shop.', 'How many accounts were made.'),
-      p('A total looks like “Delta Reign Booster Box, 31 December, 12 views”. We don’t keep who opened a page, what else they opened, or their IP address, browser or location, and we don’t connect any of it to an account. Counting uses no cookies and keeps nothing in your browser. The totals aren’t about any one person, so we keep them.')),
+      p('A total looks like “Delta Reign Booster Box, 31 December, 12 views”. We don’t keep who opened a page, what else they opened, or their IP address, browser or location, and we don’t connect any of it to an account. Counting uses no cookies and keeps nothing in your browser. The totals aren’t about any one person, so we keep them.'),
+      p('If you’d rather not be counted, you can ', h('a', {href: '/my-visits'}, 'leave your browser out of the totals'), '. It then remembers that you asked.')),
     part('If you report a wrong match',
       p('Using the flag beside a shop’s listing sends us that listing, what you said was wrong with it, any note you added and the time. We don’t keep who sent it, their IP address or their browser, and we don’t connect it to an account. Please leave names and contact details out of the note.'),
       p('Reports are emailed to whoever runs PokePrice, and deleted from our database after 90 days.')),
@@ -51,7 +52,7 @@ export function privacy() {
         'Resend sends our emails and keeps copies in the United States for 30 days.', 'GitHub, in the United States, runs the program that works out who to tell. Your email address and watchlist pass through it, and so do reports of wrong matches' + (config.PUSH_KEY ? ' and the addresses for phone notifications.' : '.'), 'Cloudflare delivers the site from computers around the world, adds each page view and shop click to the totals, and passes on reports of wrong matches.'),
       p('We don’t give your details to shops or anyone else, unless the law makes us.')),
     part('Kept in your browser',
-      p('Your browser remembers your login, whether you chose light or dark, and for up to a day what you were about to watch, or the email you were about to ask for, before you logged in. ' + (config.PUSH_KEY ? 'If you turned on phone notifications, it also remembers that, with the small program that shows them. ' : '') + 'If you turn the sound off while opening pretend packs, it remembers that too. If the site doesn’t start, it also counts how many times it has tried again, until it starts or you close the tab. We don’t set cookies.')),
+      p('Your browser remembers your login, whether you chose light or dark, whether you asked not to be counted, and for up to a day what you were about to watch, or the email you were about to ask for, before you logged in. ' + (config.PUSH_KEY ? 'If you turned on phone notifications, it also remembers that, with the small program that shows them. ' : '') + 'If you turn the sound off while opening pretend packs, it remembers that too. If the site doesn’t start, it also counts how many times it has tried again, until it starts or you close the tab. We don’t set cookies.')),
     part('Seeing, changing and deleting your details',
       p('In Settings you can change your name, email and password, and download your watchlist. To see or correct anything else, write to us. We’ll answer within 30 days.'),
       p('We keep your details until you delete your account. Delete account, in Settings, removes your login, watchlist, settings, alert history and phone notifications from our database straight away. Copies of emails already sent, and any security logs and backups kept by the companies above, are cleared on their own schedules.')),
@@ -77,4 +78,25 @@ export function terms() {
     part('If something goes wrong', p('PokePrice is free, and we can’t promise it will always be right or always be available. As far as the law allows, we aren’t responsible for losses from relying on a price, a stock level or an alert. Nothing here takes away your rights under the Australian Consumer Law.')),
     part('Changes', p('The site and these terms can change. The date at the top shows when the terms last did. If you don’t agree with a change, you can delete your account. Australian law applies to these terms.')),
     part('Your details', p('The ', h('a', {href: '/privacy'}, 'privacy policy'), ' says what we keep and how to delete it.')));
+}
+
+// ---------- leaving this browser out of the counts ----------
+// Mostly for whoever runs the site, so their own visits don't look like other people's. The privacy policy links here, because PokePrice on an
+// iPhone's home screen remembers things apart from Safari and has nowhere to type an address.
+export async function myVisits() {
+  document.title = 'Visitor counts, PokePrice';
+  const says = h('p', {class: 'mut', role: 'status'}), row = h('div', {class: 'sw'}, h('div', null, h('h2', null, 'Count this browser'), says));
+  put(main, h('article', {class: 'read'}, h('div', null, h('h1', {tabindex: -1}, 'Visitor counts'), p('We keep daily totals of how often pages are opened, never who opened them. You can leave this browser out of them.')),
+    h('section', {class: 'panel'}, row),
+    h('div', null, p('This only changes the browser you’re using now, so do the same in any others. PokePrice on an iPhone’s home screen is separate from Safari.'),
+      p('Counting starts again if you clear your browsing data, and it’s always on at first in a private window.'), p(h('a', {href: '/privacy'}, 'Read what we count')))));
+  const counts = await import('./count.js').catch(() => null);
+  if (!counts) { says.textContent = 'The counting didn’t load, most likely because of an ad blocker. Nothing you open here is counted.'; return; }
+  const flip = h('button', {class: 'tg', type: 'button', role: 'switch', 'aria-label': 'Count this browser', onclick: () => {
+    try { counts.setCounted(!counts.counted()); } catch { says.textContent = 'This browser won’t remember that, so it’s still counted. Check that it lets websites save data.'; return; }
+    show();
+  }});
+  const show = () => { const on = counts.counted(); flip.setAttribute('aria-checked', String(on)); says.textContent = on ? 'On. What you open here is added to the totals.' : 'Off. Nothing you open here is counted.'; };
+  show();
+  row.append(flip);
 }
