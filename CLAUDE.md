@@ -2,7 +2,7 @@
 
 PokePrice compares sealed Pokémon TCG prices and stock across Australian shops. It is being redesigned and opened to the public.
 
-Read `design/PROMPT.md` first, then `design/SPEC.md` and `design/ARCHITECTURE.md`. The live site, https://pokeprice.org, shows how the screens look.
+Read `design/SPEC.md` and `design/ARCHITECTURE.md` first. The live site, https://pokeprice.org, shows how the screens look.
 
 ## Never break these
 1. **One result per product.** Never one result per shop. Every shop's listing sits inside the product, and **Compare** opens them side by side.
