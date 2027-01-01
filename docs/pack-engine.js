@@ -12,13 +12,14 @@ export const counted = card => card.worth >= WORTH ? card.worth : 0;
 export const total = cards => cards.reduce((sum, c) => sum + counted(c), 0);
 
 // A set that's ready to open. `list` is its file from cards/, and `prices` is card-prices.json. A card nobody has a price for has no `worth`.
+// `dex` and `shop` are for its picture: see cardPhotos() in pack-photos.js. A patterned foil has one of its `own`.
 export function ready(list, {rate, prices}) {
   const aud = usd => usd === undefined ? undefined : Math.round(usd * rate * 100) / 100, all = {C: [], U: [], R: []}, balls = [], energy = [];
   for (const [no, name, r, type, id, foils = {}] of list.cards) {
-    const [usual, reverse = usual] = prices[id] || [], about = {id: `${list.name} ${no}`, no: no.replace('+', ''), name, r, type, set: list.name, art: `${list.instead?.[no] ? 'https://assets.tcgdex.net/en/' + list.instead[no] : `${list.art}/${no}`}`}, card = {...about, worth: aud(usual)};
+    const [usual, reverse = usual] = prices[id] || [], about = {id: `${list.name} ${no}`, no: no.replace('+', ''), name, r, type, set: list.name, dex: list.missing?.includes(r) ? null : `${list.art}/${no}`, shop: id}, card = {...about, worth: aud(usual)};
     (all[r] ||= []).push(card);
     if (PLAIN.includes(r)) card.reverse = {...about, worth: aud(reverse), shiny: true};
-    for (const [key, to, as] of [['m', all.MB ||= [], 'MB'], ['p', all.PB ||= [], 'PB'], ['e', energy]]) if (foils[key]) to.push({...about, id: `${about.id} ${key}`, worth: aud(prices[foils[key]]?.[0]), shiny: true, ...(as && !RATES[list.name].patterned ? {as} : {})});
+    for (const [key, to, as] of [['m', all.MB ||= [], 'MB'], ['p', all.PB ||= [], 'PB'], ['e', energy]]) if (foils[key]) to.push({...about, id: `${about.id} ${key}`, shop: foils[key], own: true, worth: aud(prices[foils[key]]?.[0]), shiny: true, ...(as && !RATES[list.name].patterned ? {as} : {})});
   }
   if (RATES[list.name].patterned) { balls.push(...all.PB); delete all.PB; }
   for (const k of Object.keys(all)) if (!all[k].length) delete all[k];

@@ -5,7 +5,7 @@ import {h, put, icon, shape, money, price, plural, day, photo, painted, svg} fro
 import {bay} from './views.js';
 import {setColour, scrap} from './art.js';
 import {toOpen} from './packs.js';
-import {cardPhoto} from './pack-photos.js';
+import {cardPhotos, cardBack} from './pack-photos.js';
 import {ready, openPack, isGod, average, godWorth, crowd, counted, total, kindOf, RARITY} from './pack-engine.js';
 import {OPEN, SETS, packEl, pegs} from './pack-parts.js';
 import {music} from './pack-music.js';
@@ -35,7 +35,9 @@ let kept = {};
 function products() {
   if (kept.from !== site.groups) {
     const can = new Set(ours());
-    kept = {from: site.groups, list: [...site.groups.values()].filter(g => g.items[0].status !== 'sold' && g.items[0].price < Infinity).map(g => ({g, best: g.items[0], ...toOpen(g)})).filter(p => p.sets?.every(s => can.has(s))).sort((a, b) => b.g.total - a.g.total)};
+    const list = [...site.groups.values()].filter(g => g.items[0].status !== 'sold' && g.items[0].price < Infinity).map(g => ({g, best: g.items[0], ...toOpen(g)})).filter(p => p.sets?.every(s => can.has(s))).sort((a, b) => b.g.total - a.g.total);
+    for (const p of list) if (!p.g.image) { const same = list.find(x => x.g.image && x.g.type === p.g.type && x.packs === p.packs && x.sets.join() === p.sets.join()); if (same) p.g = {...p.g, image: same.g.image, dark: same.g.dark}; } // no shop has a photo of this one, so borrow its twin's
+    kept = {from: site.groups, list};
   }
   return kept.list;
 }
@@ -43,16 +45,25 @@ const packOf = set => { const all = products().filter(p => p.sets[0] === set); r
 const called = ({g: {name, type}}) => /\bcase\b/i.test(name) ? 'case' : type === 'Case / multi-buy' ? 'lot' : type.includes('Tin') ? 'tin' : {bundle: type === 'Booster Bundle' ? 'bundle' : 'box', pack: 'pack', blister: 'blister'}[groupOf(type)] || 'box';
 
 // ---------- a card ----------
-// The real picture goes over a drawn card, which shows until it's here and when there isn't one.
+// The real picture, from the first place that has it. Until it's here the card is blank, and it's only drawn when nowhere has it.
 const INKS = {G: ['#1f6b3c', '#57b66a', '#bfe58a', '#f1ffd9'], F: ['#8f2413', '#ee6a34', '#ffc15a', '#fff0cf'], W: ['#124a8c', '#3d9be6', '#a5dcff', '#eefaff'], L: ['#8a6200', '#f3bd25', '#ffe37a', '#fffbe0'], P: ['#4f2480', '#a25fd0', '#f0a6de', '#fdeaff'],
   I: ['#6f3a1c', '#c7753f', '#f1b680', '#fff0df'], D: ['#171a30', '#414a7d', '#8b7fd0', '#e5e2ff'], M: ['#414c5c', '#8495a9', '#c6d3df', '#ffffff'], N: ['#3d4a12', '#9a8b2d', '#e0c65a', '#fff8d2'], C: ['#55524b', '#a39d90', '#d9d3c4', '#ffffff'], T: ['#2b3170', '#6f7de0', '#b1bbfd', '#ffffff']};
 function front(c, big) {
-  const inks = INKS[c.type] || INKS.T, src = cardPhoto(c.art, big), e = h('span', {class: 'front' + (c.shiny || fuss(c) || c.r === 'R' ? ' sheen' : '')}, h('span', {class: 'pic'}, h('img', {src: scrap(c.id, inks), alt: ''})), h('strong', null, c.name), h('small', null, `${title(c)}, ${c.no}`),
-    src && h('img', {class: 'real-card', alt: '', draggable: 'false', ...painted(() => { e.classList.add('real'); e.here?.(); }, x => { x.target.remove(); e.here?.(); }), src}));
+  const inks = INKS[c.type] || INKS.T, from = cardPhotos(c, big), e = h('span', {class: 'front' + (c.shiny || fuss(c) || c.r === 'R' ? ' sheen' : '')}, h('span', {class: 'pic'}, h('img', {src: scrap(c.id, inks), alt: ''})), h('strong', null, c.name), h('small', null, `${title(c)}, ${c.no}`));
+  const done = cls => { e.classList.add(cls); e.here?.(); }, next = () => { const src = from.shift(); if (src) i.src = src; else { i.remove(); done('drawn'); } };
+  // three old cards were printed sideways, so their pictures are turned to fit
+  const i = h('img', {class: 'real-card', alt: '', draggable: 'false', ...painted(() => { i.classList.toggle('sideways', i.naturalWidth > i.naturalHeight); done('real'); }, next)});
+  e.append(i); next();
   return style(e, {'--k': inks[0]});
 }
+function rear() {
+  const e = h('span', {class: 'rear'}, svg({viewBox: '0 0 24 24'}, {d: 'M2 3.6A1.6 1.6 0 0 1 3.6 2h8.1c.5 0 .9.2 1.2.5l8.6 8.6a1.8 1.8 0 0 1 0 2.5l-7.9 7.9a1.8 1.8 0 0 1-2.5 0L2.5 12.9A1.7 1.7 0 0 1 2 11.7ZM7 9.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4Z', 'fill-rule': 'evenodd'})), src = cardBack();
+  if (src) e.append(h('img', {class: 'real-card', alt: '', draggable: 'false', ...painted(() => e.classList.add('real'), x => { x.target.remove(); e.classList.add('drawn'); }), src})); else e.classList.add('drawn');
+  return e;
+}
 const seen = new Map(); // pictures asked for early, so they're here when their card turns over
-const fetchEarly = cards => cards.forEach(c => { const src = cardPhoto(c.art, fuss(c) >= STAR); if (src && !seen.has(src)) { const i = new Image(); i.src = src; seen.set(src, i); if (seen.size > 60) seen.delete(seen.keys().next().value); } });
+const early = src => { if (!src || seen.has(src)) return; const i = new Image(); i.src = src; seen.set(src, i); if (seen.size > 60) seen.delete(seen.keys().next().value); };
+const fetchEarly = cards => { early(cardBack()); cards.forEach(c => early(cardPhotos(c, fuss(c) >= STAR)[0])); };
 const worth = c => c.worth === undefined ? 'no price yet' : counted(c) ? 'worth ' + money(c.worth) : 'worth less than $1';
 const says = c => `${c.name}, ${title(c)}, ${worth(c)}`;
 const tagFor = c => counted(c) ? h('span', {class: 'price-tag', 'aria-hidden': 'true'}, price(c.worth)) : null;
@@ -222,7 +233,7 @@ async function unbox(b) { // it jumps, the packs fly out of it, and it's gone. I
   if (now.busy) return;
   const t = turn;
   now.busy = true; pay(); put(acts); heads(); deal(); music.box(); look();
-  const n = Math.min(now.packs.length, innerWidth < 760 ? 8 : 12), flying = Array.from({length: n}, (_, i) => { const k = style(packEl(now.packs[i], 200), {'--w': '82px'}); k.classList.add('flying'); stage.prepend(k); return k; }), wide = Math.min(62, stage.clientWidth / (n + 1));
+  const n = Math.min(now.packs.length, innerWidth < 760 ? 8 : 12), flying = Array.from({length: n}, (_, i) => { const k = style(packEl(now.packs[i], 200, {design: i}), {'--w': '82px'}); k.classList.add('flying'); stage.prepend(k); return k; }), wide = Math.min(62, stage.clientWidth / (n + 1));
   go(b, [{translate: '0 0', scale: '1 1'}, {scale: '1.08 .9', offset: .14}, {translate: '0 -5%', scale: '.97 1.04', offset: .3}, {translate: '0 0', scale: '1.05 .95', offset: .46}, {translate: '0 0', scale: '1 1', opacity: 1, offset: .6}, {scale: .5, opacity: 0, offset: .84}, {scale: .5, opacity: 0}], 1350, {fill: 'forwards', easing: 'ease-in-out'});
   const up = flying.map((k, i) => { const x = (i - (n - 1) / 2) * wide, high = -96 - (i % 3) * 24; return go(k, [{translate: '0 30px', scale: .4, opacity: 0}, {translate: `${x * .8}px ${high}px`, scale: 1, opacity: 1, rotate: `${x / 14}deg`, offset: .46}, {translate: `${x}px ${high + 12}px`, scale: 1, opacity: 1, rotate: `${x / 12}deg`, offset: .66}, {translate: '0 0', scale: 1.5, rotate: '0deg', opacity: i ? 0 : 1}], 1500, {delay: 190 + i * 24, fill: 'both', easing: 'ease-in-out'}); });
   await Promise.all(up);
@@ -232,7 +243,7 @@ async function unbox(b) { // it jumps, the packs fly out of it, and it's gone. I
 
 // a pack on the table. Drag across the top to tear it, or press the button
 function sealed(from) {
-  const k = packEl(now.packs[now.at], 500), pull = h('div', {class: 'pull'}, k, h('div', {class: 'tear-line', 'aria-hidden': 'true'})), left = now.packs.length - now.at - 1;
+  const k = packEl(now.packs[now.at], 500, {design: now.at}), pull = h('div', {class: 'pull'}, k, h('div', {class: 'tear-line', 'aria-hidden': 'true'})), left = now.packs.length - now.at - 1;
   const was = from?.getBoundingClientRect();
   put(stage, pull); heads();
   if (now.open) deal();
@@ -277,12 +288,18 @@ async function tear(pull, k, p, back) {
   grid.firstChild.focus({preventScroll: true});
 }
 function turned(c, i) { // face down. Once it's turned over, pressing it looks closer
-  const e = h('button', {class: 'cd', type: 'button', 'aria-label': `Card ${i + 1}, face down`, onclick: () => e.up ? closer(c) : flip(e)}, h('span', {class: 'cd-in'}, front(c, fuss(c) >= STAR), h('span', {class: 'rear'}, svg({viewBox: '0 0 24 24'}, {d: 'M2 3.6A1.6 1.6 0 0 1 3.6 2h8.1c.5 0 .9.2 1.2.5l8.6 8.6a1.8 1.8 0 0 1 0 2.5l-7.9 7.9a1.8 1.8 0 0 1-2.5 0L2.5 12.9A1.7 1.7 0 0 1 2 11.7ZM7 9.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4Z', 'fill-rule': 'evenodd'}))));
+  const e = h('button', {class: 'cd', type: 'button', 'aria-label': `Card ${i + 1}, face down`, onclick: () => e.up ? closer(c) : flip(e)}, h('span', {class: 'cd-in'}, front(c, fuss(c) >= STAR), rear()));
   e.card = c;
   return style(e, {'--hole': setColour(c.set)});
 }
-// Gives a card's picture a moment to arrive, so it turns over as itself
-const here = e => { const f = e.querySelector('.front'); return f.classList.contains('real') || !f.querySelector('.real-card') ? null : Promise.race([new Promise(done => { f.here = done; }), new Promise(done => setTimeout(done, 700))]); };
+// A card waits for its picture, so it turns over as itself. It pulses if that takes a while, and after 8 seconds it turns over anyway
+async function here(e) {
+  const f = e.querySelector('.front');
+  if (f.matches('.real,.drawn')) return;
+  const slow = setTimeout(() => e.classList.add('waiting'), 250);
+  await Promise.race([new Promise(done => { f.here = done; }), new Promise(done => setTimeout(done, 8000))]);
+  clearTimeout(slow); e.classList.remove('waiting');
+}
 const RAYS = ['', '#ffffff', '#ffe27d', '#ffb8d6', '#ffd23d'];
 async function flip(e) {
   if (e.turning || e.classList.contains('face-up') || now.busy === 'all' && !e.due) return;
@@ -429,5 +446,5 @@ function odds() {
     h('div', null, h('h2', null, `If 1,000 people opened ${n > 1 ? 'the same ' + called(p) : 'a pack'}`), h('p', null, `${ahead < 10 ? 'Almost nobody comes' : `About ${Math.round(ahead / 10)} in 100 come`} out ahead. The person in the middle ends up ${way(middle)}, and the average is ${way(mean)}.`), chart),
     h('div', null, h('h2', null, 'The odds'), [...now.sets.values()].flatMap(oddsOf),
       h('p', {class: 'fine-print'}, 'Card prices are what they sold for on ', out('https://www.tcgplayer.com/', 'TCGplayer'), ` in the United States, read on ${day(Date.parse(record.at) / 864e5, true)} through `, out('https://tcgcsv.com/', 'TCGCSV'), `, at $${record.rate.toFixed(2)} for each US dollar. A card under $1 counts as nothing, and so do sleeves, dice and promo cards.`),
-      h('p', {class: 'fine-print'}, 'This is pretend: nothing here is bought, sold or won. Card pictures come from ', out('https://tcgdex.dev/', 'TCGdex'), ', and the cards and packs in them belong to The Pokémon Company.'))));
+      h('p', {class: 'fine-print'}, 'This is pretend: nothing here is bought, sold or won. Card pictures come from ', out('https://tcgdex.dev/', 'TCGdex'), ', TCGplayer and ', out('https://archives.bulbagarden.net/wiki/File:Cardback.jpg', 'Bulbagarden'), ', and the cards and packs in them belong to The Pokémon Company.'))));
 }

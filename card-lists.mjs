@@ -2,7 +2,8 @@
 //     git clone --depth 1 https://github.com/tcgdex/cards-database ../cards-database
 //     node card-lists.mjs ../cards-database
 // Then add the set to docs/pull-rates.js and docs/pack-photos.js. Each set gets docs/cards/NAME.json:
-//     art      where TCGdex keeps its pictures. Add a card's number and /low.webp or /high.webp. `instead` has the ones that are kept somewhere else
+//     art      where TCGdex keeps its pictures. Add a card's number and /low.webp or /high.webp
+//     missing  the rarities it has no pictures of
 //     groups   TCGplayer's numbers for the set, which card-prices.mjs reads prices by
 //     cards    [number, name, rarity, type, TCGplayer's number, and the numbers of its patterned foils]
 import {existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync} from 'node:fs';
@@ -19,9 +20,8 @@ export const SETS = {
   'Twilight Masquerade': ['Scarlet & Violet/Twilight Masquerade'], 'Temporal Forces': ['Scarlet & Violet/Temporal Forces'], 'Paldean Fates': ['Scarlet & Violet/Paldean Fates'], 'Paradox Rift': ['Scarlet & Violet/Paradox Rift'],
   'Pokémon 151': ['Scarlet & Violet/151'], 'Obsidian Flames': ['Scarlet & Violet/Obsidian Flames'], 'Paldea Evolved': ['Scarlet & Violet/Paldea Evolved'], 'Scarlet & Violet': ['Scarlet & Violet/Scarlet & Violet'],
 };
-// TCGdex has no pictures of 30th Celebration's reprinted classics. Each one has the same art as the card it copies, so these are those cards, matched by number, name and artist.
-const ORIGINALS = ['base/base1/4', 'ex/ex1/5', 'ex/ex11/11', 'bw/bw10/11', 'gym/gym1/18', 'ex/ex7/19', 'neo/neo1/25', 'sm/sm9/33', 'xy/xy9/41', 'dp/dp6/43', 'pl/pl1/47', 'swsh/swsh4/50', 'sm/sm4/57', 'base/base1/58', 'gym/gym2/69', 'bw/bw6/85', 'sm/sm1/89',
-  'hgss/hgss4/94', 'hgss/hgss4/99', 'hgss/hgss4/100', 'bw/bw3/101', 'dp/dp4/106', 'xy/xy5/106', 'neo/neo4/106', 'ex/ex10/108', 'swsh/swsh8/114', 'swsh/swsh9/123', 'swsh/swsh1/138', 'ecard/ecard2/149', 'sv/sv02/203'];
+// The rarities in a set that TCGdex has no pictures of. Those come from TCGplayer, by the same number as the price
+const MISSING = {'30th Celebration': ['CC', 'RGB']};
 const RARITY = {'Common': 'C', 'Uncommon': 'U', 'Rare': 'R', 'Double rare': 'DR', 'Ultra Rare': 'UR', 'Illustration rare': 'IR', 'Special illustration rare': 'SIR', 'Mega Hyper Rare': 'MHR', 'Mega Attack Rare': 'MAR', 'Hyper rare': 'HR',
   'ACE SPEC Rare': 'ACE', 'Shiny rare': 'SHR', 'Shiny Ultra Rare': 'SUR', 'Black White Rare': 'BWR', 'Pikachu Rare': 'PIK', 'Futuristic Rare': 'FUR', 'RGB Rare': 'RGB'};
 const TYPE = {Grass: 'G', Fire: 'F', Water: 'W', Lightning: 'L', Psychic: 'P', Fighting: 'I', Darkness: 'D', Metal: 'M', Dragon: 'N', Colorless: 'C'};
@@ -49,7 +49,7 @@ export function readSet(root, name) {
       cards.push([(part ? '+' : '') + f.slice(0, -3), c.name, r, c.type, c.id, ...(Object.keys(c.foils).length ? [c.foils] : [])]);
     }
   }
-  return {name, art: art[0], ...(SETS[name][1] ? {instead: Object.fromEntries(cards.filter(c => c[2] === 'CC').map((c, i) => [c[0], ORIGINALS[i]]))} : {}), groups, cards};
+  return {name, art: art[0], ...(MISSING[name] ? {missing: MISSING[name]} : {}), groups, cards};
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {

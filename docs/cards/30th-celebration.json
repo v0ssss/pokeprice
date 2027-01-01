@@ -1,4 +1,4 @@
-{"name":"30th Celebration","art":"https://assets.tcgdex.net/en/me/30th","instead":{"+001":"base/base1/4","+002":"ex/ex1/5","+003":"ex/ex11/11","+004":"bw/bw10/11","+005":"gym/gym1/18","+006":"ex/ex7/19","+007":"neo/neo1/25","+008":"sm/sm9/33","+009":"xy/xy9/41","+010":"dp/dp6/43","+011":"pl/pl1/47","+012":"swsh/swsh4/50","+013":"sm/sm4/57","+014":"base/base1/58","+015":"gym/gym2/69","+016":"bw/bw6/85","+017":"sm/sm1/89","+018":"hgss/hgss4/94","+019":"hgss/hgss4/99","+020":"hgss/hgss4/100","+021":"bw/bw3/101","+022":"dp/dp4/106","+023":"xy/xy5/106","+024":"neo/neo4/106","+025":"ex/ex10/108","+026":"swsh/swsh8/114","+027":"swsh/swsh9/123","+028":"swsh/swsh1/138","+029":"ecard/ecard2/149","+030":"sv/sv02/203"},"groups":[24722,24837],"cards":[
+{"name":"30th Celebration","art":"https://assets.tcgdex.net/en/me/30th","missing":["CC","RGB"],"groups":[24722,24837],"cards":[
 ["001","Exeggcute","C","G",716435],
 ["002","Alolan Exeggutor","C","G",716436],
 ["003","Volbeat","C","G",716437],

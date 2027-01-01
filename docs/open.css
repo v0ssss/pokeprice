@@ -121,8 +121,17 @@
 :is(.open,.closer) .front strong{flex:none;display:block;margin:4.5cqw 5cqw 0;font-family:var(--narrow);font-stretch:68%;font-weight:900;font-size:13.5cqw;line-height:.94;letter-spacing:-.01em;overflow-wrap:anywhere}
 :is(.open,.closer) .front small{flex:none;margin:auto 5cqw 4cqw;font-size:max(7.4cqw,10px);line-height:1.2;font-weight:650}
 :is(.open,.closer) .real-card{position:absolute;inset:0;width:100%;height:100%;opacity:0}
+:is(.open,.closer) .sideways{inset:auto;left:50%;top:50%;width:calc(100%*88/63);height:calc(100%*63/88);transform:translate(-50%,-50%) rotate(-90deg)}
+.closer:has(.sideways) .cd{aspect-ratio:88/63}
+.closer .real-card.sideways{inset:0;width:100%;height:100%;transform:none}
+/* blank until the picture can be painted, so nobody sees a drawing first */
+:is(.open,.closer) .front:not(.drawn)>:not(.real-card),:is(.open,.closer) .rear:not(.drawn)>:not(.real-card),:is(.open,.closer) .rear:not(.drawn)::before{visibility:hidden}
+:is(.open,.closer) .front:not(.real,.drawn){background:var(--lilac)}
+:is(.open,.closer) .rear:not(.drawn){background:#0b4a8f;box-shadow:none}
+:is(.open,.closer) .rear.real .real-card{opacity:1}
+:is(.open,.closer) .cd.waiting .cd-in{animation:waiting 1s ease-in-out infinite alternate}
+@keyframes waiting{to{transform:rotateY(180deg) scale(.95)}}
 :is(.open,.closer) .front.real{background:none;box-shadow:none}
-:is(.open,.closer) .front.real>:not(.real-card){visibility:hidden}
 :is(.open,.closer) .front.real .real-card{opacity:1}
 /* light runs over a shiny card, and follows the mouse */
 :is(.open,.closer) .sheen::after{content:"";position:absolute;z-index:2;inset:0;background:linear-gradient(115deg,#0000 24%,#ffd1f058 38%,#fff8c45c 45%,#c2fff058 52%,#c9c6ff58 60%,#0000 74%);background-size:260% 100%;background-position:var(--at,120%) 0;transition:background-position .5s;pointer-events:none}

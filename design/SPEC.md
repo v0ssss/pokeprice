@@ -223,7 +223,8 @@ A game at `/open`, in the menu as "Open packs". It's the one place with single c
 - **Afterwards:** what they'd have made or lost, their best cards, and how many people in 100 would have done worse.
 - **Everything you pulled** has every card, with the dearest first, and how much of the set that is.
 - **Luck and odds:** how 1,000 people would go with the same product, and the odds of each rarity with who counted them and in how many packs. Always say Pokémon doesn't publish its odds, and say when a number comes from only a few.
-- **Real pictures:** the packs are shops' photos and the cards are TCGdex's pictures. Without one, it's drawn. The backs of the cards are our own design, not Pokémon's.
+- **Real pictures of everything:** the packs are shops' photos, in two designs for each set, and every card has its own picture on both sides, including the secret Mews, the reprinted classics and the pattern in Poké Ball and Master Ball foils. A card is blank until its picture can be painted, and waits for it before turning over. Something is only drawn when every place that has its picture is down.
+- **Cards printed sideways** are turned to fit beside the others, and the right way up when they're pressed.
 - **Music** starts when a pack is torn, builds as the cards turn over and ends when they see how they went. It's ours, not Pokémon's. "Music" on the table turns it off, and that's remembered. It stops when they leave the page or the tab.
 - **Never make it look like a shop or a way to win something.** No coins, prizes, streaks or countdowns, and nothing that asks them to come back. The average result is on the page because most people lose.
 - **From a product's page,** "Open a pretend one" opens that product here, and the bar at the top of a product leads back.

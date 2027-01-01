@@ -4,7 +4,7 @@ import test from 'node:test';
 import {deepEqual, equal, ok, match, doesNotMatch, rejects, throws} from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {RATES} from '../docs/pull-rates.js';
-import {packPhoto} from '../docs/pack-photos.js';
+import {packPhotos, cardPhotos, cardBack} from '../docs/pack-photos.js';
 import {slug} from '../docs/data.js';
 import {ready, openable, openPack, isGod, average, godWorth, crowd, counted, total, kindOf, RARITY} from '../docs/pack-engine.js';
 import {cardLists, firstPrices, readPrices, refresh} from '../card-prices.mjs';
@@ -20,13 +20,15 @@ const dice = (seed = 7) => () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.im
 // made-up prices, for the sets that have none until the first read
 const made = l => ({rate: 1.5, prices: Object.fromEntries(l.cards.flatMap(c => [[c[4], [({C: .1, U: .2, R: .4, DR: 2, UR: 4, IR: 9, SIR: 60, HR: 20, ACE: 5, SHR: 3, SUR: 12, BWR: 400, MHR: 200, MAR: 8, FUR: 30, CC: 15, PIK: .5, RGB: 3000})[c[2]] * (1 + c[4] % 5 / 5), .6]], ...Object.values(c[5] || {}).map(id => [id, [1 + id % 7]])]))});
 
-test('every set has odds, cards, a real pack and the same name everywhere', () => {
+test('every set has odds, cards, two real packs and the same name everywhere', () => {
   deepEqual([...named.keys()].sort(), Object.keys(RATES).sort());
   deepEqual(Object.keys(SETS).sort(), Object.keys(RATES).sort());
   for (const [name, r] of Object.entries(RATES)) {
     const l = named.get(name), kinds = new Set(l.cards.map(c => c[2]));
     ok(readFileSync(`docs/cards/${slug(name)}.json`), name);
-    match(packPhoto(name, 400).src, /^https:\/\/cdn\.shopify\.com\/s\/files\/.+&width=\d+$/, name);
+    const packs = packPhotos(name, 400), [one, two] = packs.map(p => p.src);
+    for (const p of packs) { match(p.src, /^https:\/\/cdn\.shopify\.com\/s\/files\/[\w./%-]+\?v=\d+&width=\d+$/, name); ok(Object.values(p.place).every(v => /^-?\d+\.\d\d%$/.test(v)), name); }
+    ok(packs.length === 2 && one !== two, name); deepEqual(packPhotos(name, 400, 1).map(p => p.src), [two, one], 'the other design goes first, and this one is its spare'); deepEqual(packPhotos(name, 400, 4).map(p => p.src), [one, two]);
     for (const k of Object.keys({...r.rare, ...r.art, ...r.foil})) ok(kinds.has(k) || k === 'MB' && l.cards.some(c => c[5]?.m) || k === 'PB' && l.cards.some(c => c[5]?.p), `${name} has no ${k}`);
     for (const k of kinds) ok('CUR'.includes(k) || k === 'PIK' || [r.rare, r.art, r.foil].some(o => o?.[k]), `nobody can pull a ${RARITY[k][0]} from ${name}`);
     for (const c of l.cards) ok(RARITY[c[2]] && c[1] && Number.isInteger(c[4]) && c[4] > 0, `${name} ${c[0]}`);
@@ -70,13 +72,25 @@ test('a card is worth what it sells for, in Australian dollars, and one under a 
   const set = ready(l, {rate: 1.5, prices: {1: [.1, 2], 3: [.66], 4: [10]}}), [a] = set.all.C;
   deepEqual([a.worth, a.reverse.worth, counted(a), counted(a.reverse), set.all.U[0].worth, counted(set.all.U[0]), counted(set.all.R[0]), counted(set.all.DR[0])], [.15, 3, 0, 3, undefined, 0, 0, 15]);
   equal(openable(set), false, 'half of its good cards have no price');
-  equal(a.art, 'https://x/001');
+  deepEqual([a.dex, a.shop], ['https://x/001', 1]);
 });
 test('a patterned foil has its own price, and its own line in the odds only where it’s a prize', () => {
   const l = named.get('Prismatic Evolutions'), set = ready(l, made(l));
   ok(set.all.MB.length === 67 && set.all.PB.length === 100 && set.all.MB.every(c => c.as === 'MB' && c.shiny));
   const asc = ready(named.get('Ascended Heroes'), first);
   ok(!asc.all.PB && asc.places[2].rest.length === 140 && asc.places[3].rest.length === 140, 'every reverse foil is patterned there');
+});
+test('every card has a real picture of its own, and somewhere else to get one', () => {
+  const at = id => `https://tcgplayer-cdn.tcgplayer.com/product/${id}_400w.jpg`;
+  for (const l of lists) for (const [r, cards] of Object.entries(ready(l, first).all)) for (const c of cards) {
+    const from = cardPhotos(c), only = l.name === '30th Celebration' && ['CC', 'RGB'].includes(r);
+    equal(from.length, only ? 1 : 2, c.id); ok(from.includes(at(c.shop)) && c.shop > 0, c.id);
+    equal(from[0].includes('tcgplayer'), only || r === 'MB' || r === 'PB', `${c.id}: TCGdex has neither the reprints, the secret Mews nor the patterns`);
+  }
+  const mews = ready(named.get('30th Celebration'), first).all.RGB, big = c => cardPhotos(c, true)[0];
+  deepEqual(mews.map(c => [c.no, big(c)]), [['B', 717609], ['G', 717608], ['R', 717607]].map(([no, id]) => [no, `https://tcgplayer-cdn.tcgplayer.com/product/${id}_in_1000x1000.jpg`]));
+  const pattern = ready(named.get('Ascended Heroes'), first).places[2].rest[0]; equal(cardPhotos(pattern)[0], at(pattern.shop)); match(cardPhotos(pattern)[1], /tcgdex/);
+  match(cardBack(), /^https:\/\/archives\.bulbagarden\.net\//);
 });
 test('the page starts with real prices for the newest sets', () => {
   deepEqual(lists.filter(l => openable(ready(l, first))).map(l => l.name).sort(), ['30th Celebration', 'Ascended Heroes', 'Chaos Rising', 'Delta Reign', 'Mega Evolution', 'Perfect Order', 'Phantasmal Flames', 'Pitch Black']);
