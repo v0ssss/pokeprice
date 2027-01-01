@@ -89,11 +89,12 @@ function build() {
   name = h('h2', {id: 'on-table', tabindex: '-1'}); blocks = h('div', {class: 'pack-blocks', 'aria-hidden': 'true'}); which = h('p'); stage = h('div', {class: 'stage'}); acts = h('div', {class: 'choices'});
   label = h('span'); paid = h('span'); sum = h('span', {class: 'tally'}); pulledSum = h('span'); paper = h('ul', {class: 'paper'}); news = h('p', {class: 'hide', role: 'status'});
   tune = h('button', {class: 'b q tune', type: 'button', role: 'switch', onclick: () => { music.set(!music.on); sing(); }});
-  const sing = () => { tune.setAttribute('aria-checked', music.on); put(tune, speaker(), h('span', null, 'Music', h('span', {'aria-hidden': 'true'}, music.on ? ' on' : ' off'))); };
+  const sing = () => { tune.setAttribute('aria-checked', music.on); put(tune, speaker(), h('span', null, 'Sound', h('span', {'aria-hidden': 'true'}, music.on ? ' on' : ' off'))); };
   sing();
   table = h('section', {class: 'table', 'aria-labelledby': 'on-table'}, h('div', {class: 'table-in'},
     h('div', {class: 'mat'}, h('div', {class: 'mat-top'}, h('div', null, name, blocks), h('div', {class: 'mat-side'}, which, tune)), stage, acts, news),
-    h('div', {class: 'till'}, h('div', {class: 'till-top'}, h('p', null, label, paid), sum, h('p', null, pulledSum)), h('div', {class: 'roll', tabindex: '0', role: 'region', 'aria-label': 'Pretend receipt'}, paper))));
+    h('div', {class: 'till'}, h('div', {class: 'till-top'}, h('p', null, label, paid), sum, h('p', null, pulledSum)), h('div', {class: 'roll', tabindex: '0', role: 'region', 'aria-label': 'Pretend receipt'}, paper)),
+    h('p', {class: 'for-fun'}, h('strong', null, 'Just for fun'), ' It’s all pretend. No real money, packs or cards.')));
   for (const e of ['pointerenter', 'focusin']) table.addEventListener(e, deal);
   shelfHead = h('h2'); bays = h('div'); more = h('button', {class: 'b q after', type: 'button', onclick: () => { const n = bays.querySelectorAll('.bay-info>a').length; all = true; stock(); bays.querySelectorAll('.bay-info>a')[n]?.focus({preventScroll: true}); }});
   find = h('input', {class: 'in', type: 'search', placeholder: 'Find any product', 'aria-label': 'Find any product to open', autocomplete: 'off', enterkeyhint: 'search', oninput: () => { query = find.value.trim().toLowerCase(); all = false; stock(); }});
@@ -250,11 +251,12 @@ function sealed(from) {
   put(acts, button('Tear it open', () => tear(pull, k, 0)), left > 0 && button(now.at ? `Open the last ${left + 1} at once` : `Open all ${left + 1} at once`, () => { pay(); rest(); }, true));
   if (was?.width) { const r = k.getBoundingClientRect(); go(pull, [{translate: `${was.left + was.width / 2 - r.left - r.width / 2}px ${was.top + was.height / 2 - r.top - r.height / 2}px`, scale: was.width / r.width}, {translate: '0 0', scale: 1}], 620, {easing: OVER}); }
   else go(pull, [{translate: '0 -60%', rotate: '-7deg', opacity: 0}, {translate: '0 0', rotate: '0deg', opacity: 1}], 520, {easing: OVER});
-  let began = null;
+  let began = null, most = 0; // where they took hold of it, and the furthest they've torn
   const far = e => Math.abs(e.clientX - began) / (k.offsetWidth * .85);
-  pull.onpointerdown = e => { if (now.busy || e.button) return; began = e.clientX; pull.setPointerCapture(e.pointerId); };
-  pull.onpointermove = e => { if (began === null || now.busy) return; const p = far(e), back = e.clientX < began; if (p > .03) { pull.classList.add('ripping'); rip(k, Math.min(1, p), back); } if (p >= 1) { began = null; tear(pull, k, 1, back); } };
-  pull.onpointerup = e => { if (began === null) return; const p = far(e), back = e.clientX < began; began = null; if (p > .4) tear(pull, k, p, back); else { rip(k, 0); pull.classList.remove('ripping'); } };
+  pull.onpointerdown = e => { if (now.busy || e.button) return; music.wake(); began = e.clientX; most = 0; pull.setPointerCapture(e.pointerId); };
+  pull.onpointermove = e => { if (began === null || now.busy) return; const p = far(e), back = e.clientX < began; if (p > .03) { pull.classList.add('ripping'); rip(k, Math.min(1, p), back); if (p > most + .012) { music.rip(most, Math.min(1, p)); most = p; } } if (p >= 1) { began = null; tear(pull, k, 1, back); } };
+  pull.ontouchend = () => music.wake();
+  pull.onpointerup = e => { music.wake(); if (began === null) return; const p = far(e), back = e.clientX < began; began = null; if (p > .4) tear(pull, k, p, back); else { rip(k, 0); pull.classList.remove('ripping'); } };
   pull.onpointercancel = () => { if (began !== null) { began = null; rip(k, 0); pull.classList.remove('ripping'); } };
 }
 function rip(k, p, back) { // how far across the tear is
@@ -266,9 +268,11 @@ function rip(k, p, back) { // how far across the tear is
 async function tear(pull, k, p, back) {
   if (now.busy) return;
   const t = turn;
-  now.busy = true; pay(); heads(); put(acts); pull.classList.add('ripping'); music.tear(); look();
+  now.busy = true; pay(); heads(); put(acts); pull.classList.add('ripping'); look();
+  const ms = 560 * (1 - p);
+  music.tear(p, less.matches ? 450 : ms);
   const cards = take();
-  if (!less.matches) await new Promise(done => { const began = performance.now(), ms = 430 * (1 - p); const tick = x => { const f = ms ? Math.min(1, (x - began) / ms) : 1; rip(k, p + (1 - p) * Math.max(0, f), back); f < 1 ? requestAnimationFrame(tick) : done(); }; requestAnimationFrame(tick); setTimeout(done, ms + 200); });
+  if (!less.matches) await new Promise(done => { const began = performance.now(); const tick = x => { const f = ms ? Math.min(1, (x - began) / ms) : 1; rip(k, p + (1 - p) * Math.max(0, f), back); f < 1 ? requestAnimationFrame(tick) : done(); }; requestAnimationFrame(tick); setTimeout(done, ms + 200); });
   if (t !== turn) return;
   go(k.querySelector('.pk-strip'), [{translate: '0 0'}, {translate: `${back ? -70 : 70}% -900%`, rotate: `${back ? -60 : 60}deg`, opacity: 0}], 620, {fill: 'forwards', easing: 'cubic-bezier(.2,.5,.5,1)'});
   const grid = h('div', {class: 'cards' + (cards.length < 6 ? ' five' : ''), role: 'group', 'aria-label': 'Cards from this pack'}, cards.map(turned));
@@ -368,7 +372,7 @@ async function rest() { // everything that's left, quickly. Only cards worth som
       if (least) least.remove();
       const e = shown(c); e.worth = c.worth; pile.append(e); go(e, [{scale: .3, opacity: 0, rotate: '-12deg'}, {scale: 1, opacity: 1, rotate: '0deg'}], 300, {easing: OVER});
     }
-    won(good); music.quick(Math.max(0, ...good.map(c => c.worth)));
+    won(good); music.quick(Math.max(0, ...good.map(c => c.worth)), gap);
     await wait(gap);
     if (t !== turn) return;
   }

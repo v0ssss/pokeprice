@@ -146,13 +146,16 @@
 .closer .mut{display:block}
 
 /* ---------- the till ---------- */
+/* says what this is, in the bottom right corner of the table. On a short screen it stays in view while the table does */
+.open .for-fun{grid-area:1/2/3/3;align-self:end;position:sticky;bottom:16px;z-index:2;margin-bottom:26px;padding:14px 18px 15px;background:var(--lilac);color:var(--ink);font-size:15px;line-height:1.4;font-weight:600;text-wrap:balance}
+.open .for-fun strong{display:block;margin-bottom:5px;font:900 34px/1 var(--narrow);font-stretch:72%;letter-spacing:-.012em}
 .open .till{display:contents;color:var(--ink)}
-.open .till-top{position:relative;z-index:2;align-self:end;margin-top:20px;padding:16px 20px 15px;background:#0b0c19;color:#fff;box-shadow:inset 0 0 0 5px #2c3270}
+.open .till-top{grid-area:1/2;position:relative;z-index:2;align-self:end;margin-top:20px;padding:16px 20px 15px;background:#0b0c19;color:#fff;box-shadow:inset 0 0 0 5px #2c3270}
 .open .till-top p{display:flex;justify-content:space-between;gap:12px;font-size:14px;font-weight:650;color:#c3c8ec}
 .open .till-top .tally{display:block;margin:15px 0 13px;color:#fff;font-size:92px;line-height:1}
 .open .till-top .tally.long{font-size:66px}
 .open .till-top .tally.down .price{color:#ffb8d6}.open .till-top .tally.ahead .price{color:#9fe6bb}
-.open .roll{position:relative;z-index:1;margin:0 14px;padding-top:12px;overflow:hidden auto;scrollbar-width:none;contain:size;min-height:190px}
+.open .roll{grid-area:2/2;position:relative;z-index:1;margin:0 14px 152px;padding-top:12px;overflow:hidden auto;scrollbar-width:none;contain:size;min-height:190px}
 .open .roll::before{content:"";position:absolute;z-index:2;left:-14px;right:-14px;top:0;height:12px;background:linear-gradient(#0b0c19 60%,#0b0c1900)} /* the slot it comes out of */
 .open .paper{padding:16px 16px 26px;background:#fff;color:var(--ink);font-size:14px;line-height:1.35;--n:16px;-webkit-mask:conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) 50% 100%/var(--n) 100%;mask:conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) 50% 100%/var(--n) 100%}
 .open .paper li{display:flex;justify-content:space-between;gap:14px;padding:3px 0;font-variant-numeric:tabular-nums}
@@ -236,7 +239,7 @@
   .open .mat-top{min-height:0;margin-bottom:12px}
   .open .stage{min-height:394px}
   .open .pk{--w:196px}
-  .open .roll{margin:0;min-height:0;max-height:300px;padding-top:0;contain:none}.open .roll::before{display:none}
+  .open .for-fun{order:1;position:static;align-self:stretch;margin:0 0 20px}.open .roll{order:2;margin:0 0 20px;min-height:0;max-height:300px;padding-top:0;contain:none}.open .roll::before{display:none}
   .open .cards{grid-template-columns:repeat(4,minmax(0,1fr));gap:22px 10px}
   .open .cards.five{grid-template-columns:repeat(3,minmax(0,1fr))}
   :is(.open,.closer) .cd .price-tag{left:-4px;padding:6px 7px 5px 18px;background:radial-gradient(circle at 9px 50%,var(--tag-hole) 0 2.5px,transparent 3px) var(--tag)}

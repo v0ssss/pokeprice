@@ -26,7 +26,7 @@ The same booster box can be sold by dozens of shops, each with its own price, st
 - **Release calendar.** When new sets and boxes come out in Australia, on a calendar and in a list, with the days left and which shops have pre-orders. The dates come from Pokémon's own announcements. With an account, one tap gets you an email when a release's pre-orders open.
 - **An address for every page.** Each product, set, product type and shop has its own, such as `/product/delta-reign-booster-box-english` or `/set/delta-reign`. They show prices without JavaScript, and older links still open the same page.
 - **Shops we check.** One page has every shop, how much it has in stock and on pre-order, and why some have no prices right now. You can search it and sort it. Each shop's own page also says when it was last checked.
-- **Open pretend packs.** At [pokeprice.org/open](https://pokeprice.org/open), anyone can open a booster pack, a booster box, a blister, a tin or a whole case without buying it. Tear the pack, flip the cards, and see what they'd have made or lost at today's prices. It covers every English set since Scarlet & Violet, with the real packs and cards, odds counted by people who open packs, and music that can be turned off. Nothing in it can be bought or won.
+- **Open pretend packs.** At [pokeprice.org/open](https://pokeprice.org/open), anyone can open a booster pack, a booster box, a blister, a tin or a whole case without buying it. Tear the pack, flip the cards, and see what they'd have made or lost at today's prices. It covers every English set since Scarlet & Violet, with the real packs and cards, and odds counted by people who open packs. The foil makes a tearing sound, there's music, and both can be turned off. Nothing in it can be bought or won.
 - **Accounts.** Optional, and only needed to keep a watchlist. You log in with a link we email you, or with a password if you set one. Searching and comparing never need one.
 - **Watching.** Watch a product at every shop, or tap the bookmark beside one shop to follow only that one. Your watchlist is a shelf of your own. It has each product once, with its best price now and a box for the price you're waiting for.
 - **Email alerts.** For price drops, target prices, restocks and pre-orders on what you watch, with a daily or weekly summary if you want one. A Sunday summary and the weekly price report come in one email. A target price only counts stock, unless you tick "Count pre-orders too". If something matches several of your watches, it's one line in one email, with every reason.
@@ -93,7 +93,7 @@ Built with Python, plain HTML, CSS and JavaScript, GitHub Actions and Cloudflare
 | `docs/open.js`, `docs/open.css`, `docs/pack-parts.js` | The page that opens pretend packs, and its look |
 | `docs/pack-engine.js`, `docs/pull-rates.js` | What's in a pretend pack and what it's worth, and the odds in each set with who counted them |
 | `docs/pack-photos.js` | The pictures of packs and cards. `REAL` in it switches every one to a drawing |
-| `docs/pack-tune.js`, `docs/pack-music.js` | The music and sounds for opening packs, and what plays them |
+| `docs/pack-tune.js`, `docs/pack-music.js` | The tear, the music and the other sounds for opening packs, and what plays them |
 | `docs/cards/` | The cards in each set that can be opened, and the prices it starts with |
 | `docs/chart.js` | The price history chart and table |
 | `docs/ui.js` | Small parts the pages share, such as buttons and pictures |

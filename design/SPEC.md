@@ -225,7 +225,10 @@ A game at `/open`, in the menu as "Open packs". It's the one place with single c
 - **Luck and odds:** how 1,000 people would go with the same product, and the odds of each rarity with who counted them and in how many packs. Always say Pokémon doesn't publish its odds, and say when a number comes from only a few.
 - **Real pictures of everything:** the packs are shops' photos, in two designs for each set, and every card has its own picture on both sides, including the secret Mews, the reprinted classics and the pattern in Poké Ball and Master Ball foils. A card is blank until its picture can be painted, and waits for it before turning over. Something is only drawn when every place that has its picture is down.
 - **Cards printed sideways** are turned to fit beside the others, and the right way up when they're pressed.
-- **Music** starts when a pack is torn, builds as the cards turn over and ends when they see how they went. It's ours, not Pokémon's. "Music" on the table turns it off, and that's remembered. It stops when they leave the page or the tab.
+- **The tear** makes the sound of foil ripping. It follows their finger: drag slowly and it tears slowly, stop and it stops. Then the top snaps off, and the music waits for it. Opening a whole box makes a short rip for each pack.
+- **Music** starts once the pack is torn, builds as the cards turn over and ends when they see how they went. It's ours, not Pokémon's. It stops when they leave the page or the tab.
+- **"Sound"** on the table turns off the tear and the music together, and that's remembered.
+- **"Just for fun"** is a lilac sign in the bottom right corner of the table: "It's all pretend. No real money, packs or cards." On a computer it stays in the corner of the screen while any of the table is showing. At 860px and under it goes the full width, under the buttons and above the receipt. On a short screen it can sit over the receipt until they scroll, but it never covers a button.
 - **Never make it look like a shop or a way to win something.** No coins, prizes, streaks or countdowns, and nothing that asks them to come back. The average result is on the page because most people lose.
 - **From a product's page,** "Open a pretend one" opens that product here, and the bar at the top of a product leads back.
 

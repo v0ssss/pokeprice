@@ -2,6 +2,7 @@
 // pack-music.js plays it on the page.
 const BPM = 112, BARS = 8;
 export const STEP = 60 / BPM / 4; // a step is a sixteenth of a bar
+const FOIL = 2.4; // seconds
 const hz = note => 440 * 2 ** ((note - 69) / 12);
 
 // Eight bars in D major. Each has a low note, the notes the plucked part runs over, and the soft chord behind it.
@@ -28,11 +29,19 @@ export function band(ctx, to) {
     const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = hiss; f.type = type; f.Q.value = q; f.frequency.setValueAtTime(from, at); f.frequency.exponentialRampToValueAtTime(upTo, at + long);
     g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(loud, at + attack); g.gain.setTargetAtTime(0, at + Math.max(attack, long * .6), long / 5); s.connect(f).connect(g); for (const out of [into].flat()) g.connect(out); s.start(at, Math.random()); s.stop(at + long * 1.6);
   };
+  // A long stretch of crackling foil, to play pieces of: hundreds of tiny snaps a second, each one dying away in a few thousandths of a second, over a rustle
+  const foil = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * FOIL), ctx.sampleRate), c = foil.getChannelData(0), fades = Math.exp(-1 / (.0021 * ctx.sampleRate)), part = ctx.sampleRate / 34;
+  for (let i = 0, snap = 0, was = 0, high = 0, soft = 0, one = .5, two = .5; i < c.length; i++) {
+    if (Math.random() < 560 / ctx.sampleRate) snap = Math.max(snap, Math.random() ** 3);
+    if (i % Math.round(part) === 0) { one = two; two = Math.random(); }
+    const w = (Math.random() * 2 - 1) * (snap + .03 + .11 * (one + (two - one) * (i % Math.round(part)) / part) ** 2);
+    snap *= fades; high = .86 * (high + w - was); was = w; soft += .5 * (high - soft); c[i] = soft * 1.9; // rounded off at the top, or it's only a hiss
+  }
   // everything meets here: a little echo and a small room, then a limit on how loud it can get
-  const limit = ctx.createDynamicsCompressor(), all = ctx.createGain(), muffle = ctx.createBiquadFilter(), bus = ctx.createGain(), bells = ctx.createGain(), echo = ctx.createDelay(1), again = ctx.createGain(), room = ctx.createConvolver(), wet = ctx.createGain();
+  const limit = ctx.createDynamicsCompressor(), all = ctx.createGain(), muffle = ctx.createBiquadFilter(), bus = ctx.createGain(), bells = ctx.createGain(), echo = ctx.createDelay(1), again = ctx.createGain(), room = ctx.createConvolver(), wet = ctx.createGain(), tune = ctx.createGain(), paper = ctx.createGain();
   limit.threshold.value = -14; limit.ratio.value = 5; limit.attack.value = .004; limit.release.value = .18; all.gain.value = .62; muffle.type = 'lowpass'; muffle.frequency.value = 18000; echo.delayTime.value = STEP * 3; again.gain.value = .3; wet.gain.value = .3;
   const walls = ctx.createBuffer(2, ctx.sampleRate * 1.5, ctx.sampleRate); for (const c of [0, 1]) { const d = walls.getChannelData(c); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 3.2; } room.buffer = walls;
-  bus.connect(muffle).connect(limit); bells.connect(limit); echo.connect(again).connect(echo); echo.connect(muffle); room.connect(wet).connect(limit); limit.connect(all).connect(to);
+  paper.gain.value = 1.4; paper.connect(all); bus.connect(muffle).connect(tune).connect(limit); bells.connect(limit); echo.connect(again).connect(echo); echo.connect(muffle); room.connect(wet).connect(limit); limit.connect(all).connect(to);
 
   return {
     all, muffle,
@@ -49,7 +58,17 @@ export function band(ctx, to) {
       if (level < 3) return;
       for (const [on, note, long] of TUNE) if (on === n % (16 * BARS)) { tone('square', note, t, long * STEP * .9, .05, {cut: 4200, wide: 4, attack: .012, into: [bus, echo, room]}); tone('triangle', note + 12, t, long * STEP * .8, .03, {into: [bus, echo]}); }
     },
-    tear(at) { for (let i = 0; i < 9; i++) noise(at + i * .042 + Math.random() * .014, .05, .16 + Math.random() * .14, {type: 'bandpass', from: 1500 + i * 420, q: 1.1, into: bells}); noise(at, .42, .07, {type: 'bandpass', from: 900, upTo: 5200, into: bells}); },
+    // Foil tearing, from one part of the way across to another: 0 is where it starts and 1 is all the way. It gets brighter as it goes.
+    rip(at, from, to, long, loud = 1) {
+      const s = ctx.createBufferSource(), edge = ctx.createBiquadFilter(), air = ctx.createBiquadFilter(), thin = ctx.createGain(), g = ctx.createGain(), bright = p => 1700 * 2.6 ** p;
+      s.buffer = foil; edge.type = 'bandpass'; edge.Q.value = .7; air.type = 'highpass'; air.frequency.value = 5000; thin.gain.value = .42; edge.frequency.setValueAtTime(bright(from), at); edge.frequency.linearRampToValueAtTime(bright(to), at + long);
+      g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(loud, at + .005); g.gain.setValueAtTime(loud, at + Math.max(.006, long - .03)); g.gain.linearRampToValueAtTime(0, at + long + .03);
+      s.connect(edge).connect(g); s.connect(air).connect(thin).connect(g); g.connect(paper); s.start(at, Math.random() * (FOIL - long - .1), long + .05);
+    },
+    // the strip coming away: a snap, a low pop from the pack opening, and the foil fluttering off
+    off(at) { noise(at, .03, .5, {type: 'bandpass', from: 3400, q: .5, into: paper, attack: .001}); noise(at, .1, 1.1, {type: 'bandpass', from: 620, upTo: 260, q: .8, into: paper}); for (let i = 0; i < 5; i++) this.rip(at + .05 + i * .062, .6, 1, .045, .42 * .68 ** i); },
+    // the music drops back while a pack is torn, so the tear can be heard over it
+    duck(at, long) { tune.gain.cancelScheduledValues(at); tune.gain.setTargetAtTime(.16, at, .02); tune.gain.setTargetAtTime(1, at + long, .14); },
     thump(at) { tone('sine', 55, at, .3, .55, {bend: 38, into: bells}); noise(at, .1, .14, {type: 'lowpass', from: 900, into: bells}); noise(at + .1, .5, .05, {from: 2500, upTo: 9000, into: [bells, room], attack: .1}); },
     card(i, fuss, at) { const note = SCALE[Math.min(i, SCALE.length - 1)]; noise(at, .035, .09, {type: 'bandpass', from: 3200, q: 1.4, into: bells}); tone('sine', note, at, .32, .12, {into: [bells, echo]}); tone('sine', note + 19, at, .12, .03, {into: bells}); if (fuss) for (const [k, up] of [7, 12].entries()) tone('triangle', note + up, at + .07 * (k + 1), .4, .07, {into: [bells, echo, room]}); },
     coin(at) { tone('square', 88, at, .06, .03, {into: bells}); tone('square', 93, at + .06, .28, .035, {into: [bells, echo], cut: 6000}); },
