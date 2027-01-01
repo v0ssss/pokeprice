@@ -415,7 +415,7 @@ const PRICES = {home, product, set: setPage, shops: shopsPage, releases: release
 }};
 const LISTS = {dashboard: pages.dashboard, watchlist: pages.watchlist, alerts: alerts.alerts}; // these need the prices, and a login
 const FORMS = {login: () => pages.login(), register: pages.register, reset: pages.reset, 'new-password': r => pages.newPassword(r.params), confirm: r => pages.confirm(r.params), unsubscribe: r => alerts.unsubscribe(r.params)};
-const READ = {privacy: legal.privacy, terms: legal.terms, missing: () => missing()};
+const READ = {privacy: legal.privacy, terms: legal.terms, 'my-visits': legal.myVisits, missing: () => missing()};
 const ALL = {...PRICES, ...READ, ...(account.on ? {...LISTS, ...FORMS, settings: r => pages.settings(r.params)} : {})};
 const HIDDEN = ['new-password', 'confirm', 'unsubscribe']; // their codes stay after the #, because browsers never send that part to a server
 let from = '', fromBack; // the product or search someone was on before they went to log in, and the way back it had
