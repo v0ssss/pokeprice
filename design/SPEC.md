@@ -70,14 +70,15 @@ All of them are at the top of `docs/style.css`.
 | Shops we check, and a page for each shop | Everyone | Growth 3a |
 | Release calendar | Everyone | Growth 3c |
 | Weekly price report | Everyone | Growth 3e |
+| Opening pretend packs | Everyone | January 2027 |
 | Log in, Create account, Reset password | Logged out | 2 |
 | Dashboard, Watchlist, Settings | Logged in | 2 |
 | Alerts and emails | Logged in | 3 |
-| Single cards | Not in version one | Later |
+| Single cards | Not in version one, except in pretend packs | Later |
 
-**Header:** logo, Browse, Releases, Shops and Watchlist, a search box, then Log in and Create account. Logged in, a Dashboard link, the bell and the account's letter replace those two, and Watchlist has a count. Home and Browse have their own search, so the header's is hidden there. On phones the four links are a second row, Create account is on Home and in the footer, and the search is on Home and Browse.
+**Header:** logo, Browse, Releases, Shops, Open packs and Watchlist, a search box, then Log in and Create account. Logged in, a Dashboard link, the bell and the account's letter replace those two, and Watchlist has a count. Home and Browse have their own search, so the header's is hidden there. On phones the four links are a second row, Create account is on Home and in the footer, and the search is on Home and Browse.
 
-**Footer:** the theme switch, links to Browse, the weekly price report, the release calendar and the shops, the three newest sets, the account pages, the privacy policy and the terms. Then "Prices don't include postage. Confirm the price and stock on the shop's own page before you pay.", and a line saying the site isn't affiliated with The Pokémon Company or any shop.
+**Footer:** the theme switch, links to Browse, the weekly price report, the release calendar, the shops and opening pretend packs, the three newest sets, the account pages, the privacy policy and the terms. Then "Prices don't include postage. Confirm the price and stock on the shop's own page before you pay.", and a line saying the site isn't affiliated with The Pokémon Company or any shop.
 
 "Skip to content" comes first on every page.
 
@@ -209,6 +210,27 @@ The top is in the page as sent, before any prices arrive, and it can be used str
 - One product that already has pre-orders gets the usual Watch button instead.
 - What someone asked for is on their watchlist under "Pre-order emails", and with their alerts on single items. Either place can remove it.
 - The button needs accounts and alert emails to be on. Without them, the page has everything else.
+
+## Opening pretend packs
+
+A game at `/open`, in the menu as "Open packs". It's the one place with single cards. They aren't in the search, have no pages and can't be watched.
+
+- **On the pegs:** every set's booster pack, newest first, in a row that slides sideways. Pressing one puts a pack on the table.
+- **The table** is the set's own colour. Drag across the top of the pack or press "Tear it open". The cards come out face down, and turn over one at a time or with "Flip them all". A rare one comes up close while everything else goes dark. Once a card is face up, pressing it shows it bigger.
+- **Anything we can open:** English products in stock, listed or on pre-order, from a set with cards here. Boxes, blisters and cases have all their packs, which can be opened one at a time or all at once. When we aren't sure how many packs something has, the page says so and asks.
+- **The till** has what they're up or down, from the cheapest price today. A receipt lists each card worth something, and its first line says nothing was really bought.
+- **A card under $1 counts as nothing,** because nobody buys those one at a time. So do sleeves, dice and promo cards. A card with no price yet says so and counts as nothing.
+- **Afterwards:** what they'd have made or lost, their best cards, and how many people in 100 would have done worse.
+- **Everything you pulled** has every card, with the dearest first, and how much of the set that is.
+- **Luck and odds:** how 1,000 people would go with the same product, and the odds of each rarity with who counted them and in how many packs. Always say Pokémon doesn't publish its odds, and say when a number comes from only a few.
+- **Real pictures of everything:** the packs are shops' photos, in two designs for each set, and every card has its own picture on the front, including the secret Mews, the reprinted classics and the pattern in Poké Ball and Master Ball foils. A card is blank until its picture can be painted, and waits for it before turning over. Something is only drawn when every place that has its picture is down. The backs of the cards are PokePrice's own design.
+- **Cards printed sideways** are turned to fit beside the others, and the right way up when they're pressed.
+- **The tear** makes the sound of foil ripping. It follows their finger: drag slowly and it tears slowly, stop and it stops. Then the top snaps off, and the music waits for it. Opening a whole box makes a short rip for each pack.
+- **Music** starts once the pack is torn, builds as the cards turn over and ends when they see how they went. It's ours, not Pokémon's. It stops when they leave the page or the tab.
+- **"Sound"** on the table turns off the tear and the music together, and that's remembered.
+- **"Just for fun"** is a lilac sign in the bottom right corner of the table: "It's all pretend. No real money, packs or cards." On a computer it stays in the corner of the screen while any of the table is showing. At 860px and under it goes the full width, under the buttons and above the receipt. On a short screen it can sit over the receipt until they scroll, but it never covers a button.
+- **Never make it look like a shop or a way to win something.** No coins, prizes, streaks or countdowns, and nothing that asks them to come back. The average result is on the page because most people lose.
+- **From a product's page,** "Open a pretend one" opens that product here, and the bar at the top of a product leads back.
 
 ## Weekly price report
 

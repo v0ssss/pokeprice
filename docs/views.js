@@ -1,7 +1,7 @@
 // Parts of a page that are the same in the browser and in the page Cloudflare sends first. cloudflare/html.mjs runs them there,
 // so nothing in here may look at the browser: no window, no location, no waiting. Shop titles only ever go in as text.
 import {STOCK, PLURAL, LANGS, GROUPS, groupOf, shops, slug, today, dayOf, isOut, weekChange, goodPrice, typical, listingNotes, priceLimits, shopsWithin, newFilters, maxPrice, DEFAULT_STOCK, sorts, browseLink, releaseMonths, SHOP_SORTS, sortShops, stockStep, showcase} from './data.js';
-import {packsInside, perPack} from './packs.js';
+import {packsInside, perPack, toOpen} from './packs.js';
 import {h, put, icon, svg, shape, slider, money, price, plural, day, productLink, status, photo, face, picture, shopLink, flag, cross, mark, send, letter} from './ui.js';
 import {setColour} from './art.js';
 import {historyPanel} from './chart.js';
@@ -300,6 +300,7 @@ export function productView(g, {hist = [], at = Date.now() / 1000, checked, noti
         change && h('p', {class: 'mut sm'}, change.percent ? [h('span', {class: change.percent < 0 ? 'dn' : 'up'}, `${change.percent < 0 ? '▼' : '▲'} ${Math.abs(change.percent)}%`), ` since last week, was ${money(change.was)}.`] : 'About the same as last week.'),
         best.late && lateNote(), notice,
         h('div', {class: 'buy'}, shopLink(best, true), watch || still && hold('b q', mark(), 'Watch'), share || still && hold('b q', send(), 'Share')),
+        !sold && best.price < Infinity && toOpen(g) && h('a', {class: 'see', href: '/open?' + new URLSearchParams({p: g.slug})}, 'Open a pretend one'),
         h('dl', {class: 'facts'}, fact(`Each of ${packsInside(g)} packs`, eachPack(g, best)), fact(g.total > 1 ? 'Compared at' : 'Sold by', plural(g.total, 'shop')), fact('Release date', release && dateOf(release), '/releases')),
         good && goodBar(good))),
     compareShops(g, {checked, watching, bookmark, report, open, still, usual}),

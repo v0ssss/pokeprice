@@ -1,0 +1,253 @@
+/* The pack opening page. It goes on top of style.css, and uses its colours, letters, buttons, shelves and price tags. Every rule starts with .open, because this file
+   stays loaded when someone goes on to another page. A card can also be in the small window over the page, which is .closer. */
+.open .mid-part{padding-inline:max(var(--side),calc(50% - 680px + var(--side)))}
+
+/* ---------- the packs on their pegs ---------- */
+.open .pegs{display:grid;grid-template-columns:minmax(290px,4fr) minmax(0,8fr);gap:22px 48px;align-items:center;padding-block:24px;background:var(--lilac);color:var(--ink)}
+.open .pegs h1{font-size:clamp(40px,4.5vw,60px)}
+.open .pegs p{max-width:44ch;margin-top:12px}
+.open .peg-ways{display:flex;gap:8px;margin-top:18px}
+.open .pegs .b{background:var(--ink);color:#fff}
+.open .pegs .b:hover{background:#2a3075}
+.open .peg-rail{overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none;margin-right:calc(-1*max(var(--side),50vw - 680px + var(--side)));padding:4px 0}
+.open .peg-rail::-webkit-scrollbar{display:none}
+.open .peg-row{position:relative;display:flex;gap:0 16px;width:max-content;padding:9px 32px 4px 12px}
+.open .peg-row::before{content:"";position:absolute;left:0;right:0;top:0;height:11px;background:linear-gradient(#fff,#8f9bf0 45%,#5f6bc2)} /* the bar they hang from */
+.open .peg{position:relative;flex:none;display:flex;flex-direction:column;align-items:center;gap:9px;width:92px;padding:0;border:0;background:none;color:var(--ink);font-size:14px;font-weight:750;line-height:1.15;text-align:center;text-decoration:none;cursor:pointer}
+.open .peg .pk{--w:100%;transform-origin:50% 6%;transition:rotate .5s cubic-bezier(.3,2.6,.5,1)}
+.open .peg .pk::before{content:"";position:absolute;z-index:3;left:50%;top:-13px;width:4px;height:22px;margin-left:-2px;background:linear-gradient(90deg,#fff,#6974ca)}
+.open .peg:hover .pk{rotate:4deg}
+.open .peg[aria-pressed=true] .pk{opacity:.32;filter:grayscale(.4)} /* it's on the table */
+.open .peg[aria-pressed=true] span:last-child{text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:4px}
+.open .peg:focus-visible{outline-offset:4px;box-shadow:none!important}
+
+/* ---------- a booster pack: a shop's photo, or a drawing when there isn't one ---------- */
+.open .pk{--w:226px;position:relative;display:block;flex:none;width:var(--w);aspect-ratio:560/1024;container-type:inline-size;color:#fff;font-family:var(--narrow)}
+.open .pk:not(:has(*))::after{content:"";position:absolute;inset:0;background:#8f9bf0} /* before the script */
+.open .pk-strip,.open .pk-body{position:absolute;left:0;right:0}
+.open .pk-strip{top:0;height:12.6%;z-index:2}
+.open .pk-strip i{position:absolute;inset:0;clip-path:var(--teeth-top)}
+.open .pk-strip i,.open .pk-foot{background:repeating-linear-gradient(90deg,#ffffff2e 0 1cqw,#0000 1cqw 2.6cqw),linear-gradient(#fff5,#0000 30%,#0003),var(--c1)}
+.open .pk-strip i::after{content:"";position:absolute;left:50%;top:34%;width:13cqw;height:5cqw;margin-left:-6.5cqw;border-radius:3cqw;background:#080a26a0}
+.open .pk-body{top:12.4%;bottom:0;overflow:hidden;background:var(--c0);clip-path:var(--teeth-foot)}
+.open .pk-body .cloth{position:absolute;left:0;top:0;width:100%;height:69%;object-fit:cover}
+.open .pk-body b{position:absolute;left:7%;right:7%;top:72%;font-size:15.5cqw;font-stretch:70%;font-weight:900;line-height:.88;letter-spacing:-.01em;text-wrap:balance}
+.open .pk-foot{position:absolute;left:0;right:0;bottom:0;height:7%}
+.open .pk-body::after{content:"";position:absolute;inset:0;background:linear-gradient(97deg,#ffffff38,#0000 14%,#ffffff12 24%,#ffffff5e 31%,#0000 42%,#0000 62%,#080a2638 78%,#ffffff2e 88%,#080a2660)}
+/* until the photo comes, only the pack's colour shows. The photo is in three pieces: each one is the whole pack, cut to its own part */
+.open .pk:not(.drawn) :is(.cloth,b,.pk-foot){visibility:hidden}
+/* every pack narrows a little between its ends, and some photos are white there */
+.open .wrap{position:absolute;left:0;width:100%;overflow:hidden;opacity:0;clip-path:polygon(0 0,100% 0,100% 7.5%,99.4% 9.5%,98.6% 12.5%,97.8% 16.5%,97.7% 50%,97.8% 83.5%,98.6% 87.2%,99.5% 89.8%,100% 91.5%,100% 100%,0 100%,0 91.5%,.5% 89.8%,1.4% 87.2%,2.2% 83.5%,2.3% 50%,2.2% 16.5%,1.4% 12.5%,.6% 9.5%,0 7.5%)}
+.open .pk-strip .wrap{top:0;height:calc(100%/.126)}
+.open .pk-body .wrap{bottom:0;height:calc(100%/.876)}
+.open .wrap img{position:absolute;left:0;top:0;width:100%;height:100%;max-width:none}
+.open .real .wrap{opacity:1}
+.open .real .pk-strip i{background:none;clip-path:none}
+.open .real .pk-strip i::after{display:none}
+.open .real .pk-body{background:none;clip-path:none}
+.open .real .pk-body::after{background:linear-gradient(97deg,#fff3,#0000 12%,#0000 24%,#ffffff3a 31%,#0000 40%,#0000 74%,#080a2633)}
+.open .pk.torn .pk-body::before{content:"";position:absolute;z-index:2;left:1.4%;right:1.4%;top:0;height:3.4%;background:#fff;clip-path:polygon(0 0,100% 0,100% 40%,94% 100%,88% 45%,80% 90%,71% 40%,63% 95%,55% 50%,46% 100%,37% 45%,29% 85%,20% 40%,12% 100%,5% 50%,0 80%)}
+.open .pk .left{transform-origin:var(--tear,0%) 100%}
+
+/* ---------- the table ---------- */
+.open .table{position:relative;overflow:clip;background:var(--set,var(--ink));color:#fff;--text-muted:#ffffffc9;transition:background .5s;scroll-margin-top:8px}
+.open .table-in{display:grid;grid-template-columns:minmax(0,1fr) 316px;grid-template-rows:auto 1fr;gap:0 clamp(24px,4vw,60px);width:100%;max-width:1360px;margin:auto;padding-inline:var(--side)}
+.open .mat{grid-row:1/3;display:flex;flex-direction:column;padding-block:20px 26px;min-height:612px}
+.open .mat-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px 24px;min-height:52px}
+.open .mat-top h2{font-size:clamp(25px,2.5vw,36px)}
+.open .mat-top h2.long{font-size:clamp(21px,2vw,28px)}
+.open .mat-top .pack-blocks{margin-top:10px;color:#fff;max-width:640px}
+.open .mat-top .pack-blocks i{transition:opacity .25s}
+.open .mat-top .pack-blocks .gone{opacity:.28}
+.open .mat-top .pack-blocks .next-up{outline:2px solid #fff;outline-offset:1px}
+.open .pack-blocks.many i{width:6px;height:10px}
+.open .mat-side{flex:none;display:flex;align-items:center;gap:16px;font-weight:650;white-space:nowrap}
+.open .tune{min-height:44px;padding:0 14px 0 11px}
+.open .tune[aria-checked=false]{box-shadow:inset 0 0 0 2px #fff8}
+.open .stage{position:relative;isolation:isolate;flex:1;display:grid;place-items:center;min-height:446px}
+.open .stage>*{grid-area:1/1}
+.open .stage::before{content:"";grid-area:1/1;z-index:-2;width:min(450px,92%);aspect-ratio:1;border-radius:50%;background:color-mix(in srgb,var(--set,#4450c4) 80%,#fff);transition:background .3s}
+.open .stage.white::before{background:#fff} /* so a product photo's white background disappears into it */
+.open .stage::after{content:"";position:absolute;z-index:3;inset:-90px -50vw;background:#080a18;opacity:0;pointer-events:none;transition:opacity .35s}
+.open .stage.dim::after{opacity:.76}
+.open .cards .cd{transition:opacity .3s}
+.open .stage.dim .cards .cd:not(.star){opacity:.2}
+.open .choices{margin-top:22px;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px;min-height:48px}
+.open .choices .b{background:#fff;color:var(--ink)}
+.open .choices .b:hover{background:var(--pale)}
+.open .choices .b.q{background:none;color:#fff}
+.open .choices .b.q:hover{background:#ffffff24}
+
+/* tearing */
+.open .pull{position:relative;display:grid;place-items:center;touch-action:pan-y;cursor:grab;user-select:none;-webkit-user-select:none}
+.open .pull:active{cursor:grabbing}
+.open .pull img{pointer-events:none}
+.open .tear-line{position:absolute;z-index:4;left:-16px;right:-16px;top:12.4%;height:0;border-top:3px dashed #fff;pointer-events:none;filter:drop-shadow(0 1px 1px #080a26b0)}
+.open .tear-line::before{content:"";position:absolute;left:0;top:-15px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 2px 0 #080a2680;animation:tug 1.9s cubic-bezier(.5,0,.3,1) infinite}
+@keyframes tug{0%,12%{left:0;opacity:1}78%{left:calc(100% - 26px);opacity:1}90%,100%{left:calc(100% - 26px);opacity:0}}
+.open .pull.ripping .tear-line{display:none}
+
+/* a box before it's opened */
+.open .box{position:relative;width:min(290px,59%);aspect-ratio:1;border:0;padding:0;background:none;cursor:pointer}
+.open .box img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.open .box .whole{border-radius:50%;object-fit:cover}
+.open .box img{transition:scale .25s,rotate .25s}
+.open .box:hover img{scale:1.04;rotate:-1.5deg}
+.open .flying{position:absolute;left:calc(50% - var(--w)/2);top:calc(50% - var(--w)*.9)}
+.open .howmany{display:flex;flex-direction:column;align-items:center;gap:14px;padding:26px 30px;background:#fff;color:var(--ink);text-align:center}
+.open .howmany p{max-width:34ch}
+.open .howmany div{display:flex;align-items:center;gap:8px}
+.open .howmany .in{width:128px;height:76px;padding:0 8px;background:#eef0ff;color:var(--ink);font:900 54px/1 var(--narrow);font-stretch:72%;text-align:center}
+.open .howmany .b{background:var(--ink);color:#fff;font-size:22px}
+
+/* ---------- a card ---------- */
+.open .cards{display:grid;grid-template-columns:repeat(5,minmax(0,138px));gap:26px 18px;justify-content:center;width:100%}
+.open .cards.five{grid-template-columns:repeat(5,minmax(0,158px))}
+:is(.open,.closer) .cd{position:relative;display:block;width:100%;aspect-ratio:63/88;padding:0;border:0;background:none;color:var(--ink);text-align:left;perspective:900px;container-type:inline-size;cursor:pointer}
+:is(.open,.closer) .cd-in{position:absolute;inset:0;transform-style:preserve-3d;-webkit-transform-style:preserve-3d;transition:transform .55s cubic-bezier(.35,.1,.25,1.25)}
+:is(.open,.closer) .cd:not(.face-up) .cd-in{transform:rotateY(180deg)}
+/* each side is hidden outright until the card is half turned. Safari lets a name show through the back, which would give a good card away */
+:is(.open,.closer) .front,:is(.open,.closer) .rear{transition:visibility 0s .2s}
+:is(.open,.closer) .cd:not(.face-up) .front,:is(.open,.closer) .cd.face-up .rear{visibility:hidden}
+:is(.open,.closer) .cd:not(.face-up):hover .cd-in{transform:rotateY(160deg) translateY(-3%)}
+:is(.open,.closer) button.cd.face-up:hover .cd-in{transform:translateY(-2.5%)}
+:is(.open,.closer) .front,:is(.open,.closer) .rear{position:absolute;inset:0;overflow:hidden;border-radius:4.5cqw;backface-visibility:hidden;-webkit-backface-visibility:hidden}
+:is(.open,.closer) .rear{transform:rotateY(180deg);background:var(--ink);box-shadow:inset 0 0 0 4cqw var(--lilac)}
+:is(.open,.closer) .rear svg{position:absolute;left:28%;top:34%;width:44%;fill:var(--lilac)}
+:is(.open,.closer) .rear::before{content:"";position:absolute;left:12%;right:12%;top:25%;aspect-ratio:1;border-radius:50%;background:#2a3075}
+:is(.open,.closer) .front{display:flex;flex-direction:column;background:#fff;box-shadow:inset 0 0 0 1px #10112226}
+:is(.open,.closer) .front .pic{position:relative;flex:0 1 59%;min-height:30%;margin:4cqw 4cqw 0;overflow:hidden;background:var(--k)}
+:is(.open,.closer) .front .pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+:is(.open,.closer) .front strong{flex:none;display:block;margin:4.5cqw 5cqw 0;font-family:var(--narrow);font-stretch:68%;font-weight:900;font-size:13.5cqw;line-height:.94;letter-spacing:-.01em;overflow-wrap:anywhere}
+:is(.open,.closer) .front small{flex:none;margin:auto 5cqw 4cqw;font-size:max(7.4cqw,10px);line-height:1.2;font-weight:650}
+:is(.open,.closer) .real-card{position:absolute;inset:0;width:100%;height:100%;opacity:0}
+:is(.open,.closer) .sideways{inset:auto;left:50%;top:50%;width:calc(100%*88/63);height:calc(100%*63/88);transform:translate(-50%,-50%) rotate(-90deg)}
+.closer:has(.sideways) .cd{aspect-ratio:88/63}
+.closer .real-card.sideways{inset:0;width:100%;height:100%;transform:none}
+/* blank until the picture can be painted, so nobody sees a drawing first */
+:is(.open,.closer) .front:not(.drawn)>:not(.real-card){visibility:hidden}
+:is(.open,.closer) .front:not(.real,.drawn){background:var(--lilac)}
+:is(.open,.closer) .cd.waiting .cd-in{animation:waiting 1s ease-in-out infinite alternate}
+@keyframes waiting{to{transform:rotateY(180deg) scale(.95)}}
+:is(.open,.closer) .front.real{background:none;box-shadow:none}
+:is(.open,.closer) .front.real .real-card{opacity:1}
+/* light runs over a shiny card, and follows the mouse */
+:is(.open,.closer) .sheen::after{content:"";position:absolute;z-index:2;inset:0;background:linear-gradient(115deg,#0000 24%,#ffd1f058 38%,#fff8c45c 45%,#c2fff058 52%,#c9c6ff58 60%,#0000 74%);background-size:260% 100%;background-position:var(--at,120%) 0;transition:background-position .5s;pointer-events:none}
+:is(.open,.closer) .cd:hover .sheen::after{transition:none}
+:is(.open,.closer) .cd .price-tag{position:absolute;z-index:5;left:-8px;top:-11px;margin:0;min-height:0;padding:8px 9px 7px 23px;--tag:#fff;--tag-text:#101122;--tag-hole:var(--hole,#101122);background:radial-gradient(circle at 12px 50%,var(--tag-hole) 0 3px,transparent 3.5px) var(--tag);transform-origin:12px 50%}
+:is(.open,.closer) .cd .price-tag .price{font-size:25px}
+:is(.open,.closer) .cd .rays{position:absolute;z-index:-1;left:50%;top:50%;width:330%;aspect-ratio:1;translate:-50% -50%;border-radius:50%;background:repeating-conic-gradient(from 0deg,var(--ray) 0 9deg,#0000 9deg 20deg);-webkit-mask:radial-gradient(closest-side,#000 25%,#0000);mask:radial-gradient(closest-side,#000 25%,#0000);opacity:0;pointer-events:none}
+/* one card, up close in a small window */
+.closer{display:grid;grid-template-columns:minmax(0,250px) minmax(0,1fr);gap:20px;align-items:center}
+.closer .cd{cursor:default}
+.closer .price{display:block;margin-bottom:12px;font-size:58px}
+.closer .mut{display:block}
+
+/* ---------- the till ---------- */
+/* says what this is, in the bottom right corner of the table. On a short screen it stays in view while the table does */
+.open .for-fun{grid-area:1/2/3/3;align-self:end;position:sticky;bottom:16px;z-index:2;margin-bottom:26px;padding:14px 18px 15px;background:var(--lilac);color:var(--ink);font-size:15px;line-height:1.4;font-weight:600;text-wrap:balance}
+.open .for-fun strong{display:block;margin-bottom:5px;font:900 34px/1 var(--narrow);font-stretch:72%;letter-spacing:-.012em}
+.open .till{display:contents;color:var(--ink)}
+.open .till-top{grid-area:1/2;position:relative;z-index:2;align-self:end;margin-top:20px;padding:16px 20px 15px;background:#0b0c19;color:#fff;box-shadow:inset 0 0 0 5px #2c3270}
+.open .till-top p{display:flex;justify-content:space-between;gap:12px;font-size:14px;font-weight:650;color:#c3c8ec}
+.open .till-top .tally{display:block;margin:15px 0 13px;color:#fff;font-size:92px;line-height:1}
+.open .till-top .tally.long{font-size:66px}
+.open .till-top .tally.down .price{color:#ffb8d6}.open .till-top .tally.ahead .price{color:#9fe6bb}
+.open .roll{grid-area:2/2;position:relative;z-index:1;margin:0 14px 152px;padding-top:12px;overflow:hidden auto;scrollbar-width:none;contain:size;min-height:190px}
+.open .roll::before{content:"";position:absolute;z-index:2;left:-14px;right:-14px;top:0;height:12px;background:linear-gradient(#0b0c19 60%,#0b0c1900)} /* the slot it comes out of */
+.open .paper{padding:16px 16px 26px;background:#fff;color:var(--ink);font-size:14px;line-height:1.35;--n:16px;-webkit-mask:conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) 50% 100%/var(--n) 100%;mask:conic-gradient(from -45deg at bottom,#0000,#000 1deg 89deg,#0000 90deg) 50% 100%/var(--n) 100%}
+.open .paper li{display:flex;justify-content:space-between;gap:14px;padding:3px 0;font-variant-numeric:tabular-nums}
+.open .paper li>:last-child:not(:first-child){flex:none;font-weight:750}
+.open .paper .line{margin-top:5px;padding-top:8px;border-top:2px dashed #b9bfe6;font-weight:750}
+.open .paper .big{display:block;padding-bottom:10px}
+.open .paper .big .price{display:block;margin-top:9px;font-size:58px}
+.open .paper .foot{display:block;color:#565b86}
+
+/* ---------- how it went ---------- */
+.open .end{display:flex;flex-direction:column;align-items:center;gap:20px;width:100%;text-align:center}
+.open .end h3{font:900 clamp(30px,3.4vw,46px)/1 var(--narrow);font-stretch:72%;letter-spacing:-.012em}
+.open .end h3 .price{display:block;margin-top:12px;font-size:clamp(92px,11vw,158px)}
+.open .end p{max-width:52ch;font-size:17px}
+.open .best{display:flex;justify-content:center;gap:20px;width:100%}
+.open .best .cd{width:min(124px,17vw)}
+.open .fast{display:flex;flex-wrap:wrap;align-content:center;justify-content:center;gap:24px 14px;width:100%;max-width:720px}
+.open .fast .cd{width:88px}
+
+/* ---------- the shelf ---------- */
+.open .to-open{padding-top:clamp(36px,5vw,64px)}
+.open .to-open form{width:min(340px,100%)}
+.open .to-open .in-it{color:var(--text);font-weight:650}
+.open .to-open .bay[aria-current] .bay-light::before{content:"On the table";position:absolute;z-index:2;left:0;top:5px;padding:6px 10px;background:var(--ink);color:#fff;font-size:13px;font-weight:700}
+.open .after{margin-top:20px}
+
+/* ---------- everything you pulled ---------- */
+.open .pulls{padding-top:clamp(44px,6vw,80px)}
+.open .pulls .chips{margin-bottom:24px}
+.open .wall{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:30px 18px}
+.open .wall .cd{--hole:var(--bg)!important}
+.open .wall .cd .price-tag{--tag:#101122;--tag-text:#fff}
+:root:not(.light) .open .wall .cd .price-tag{--tag:#fff;--tag-text:#101122}
+.open .times{position:absolute;z-index:4;right:-7px;top:-9px;min-width:30px;padding:4px 7px;background:var(--pink);color:var(--ink);font-weight:850;font-size:15px;line-height:1.2;text-align:center}
+.open .pulls .after{margin-top:34px}
+.open .empty{padding:34px 24px;background:var(--block);color:var(--text-muted)}
+
+/* ---------- luck and odds ---------- */
+.open .luck{margin-top:clamp(48px,6vw,84px);background:var(--pale);color:var(--ink);--text-muted:#4b5080}
+.open .luck-grid{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:40px clamp(32px,5vw,76px);align-items:start}
+.open .luck h2{margin-bottom:10px}
+.open .luck p{max-width:58ch}
+.open .luck svg{display:block;width:100%;height:270px;margin:54px 0 0;overflow:visible}
+.open .luck rect{fill:#7f8ae0}
+.open .luck rect.ahead{fill:#1f8a54}
+.open .luck rect.you{fill:var(--ink)}
+.open .luck rect:hover{opacity:.75}
+.open .luck text{fill:var(--ink);font-size:14px;font-weight:700}
+.open .luck line{stroke:var(--ink);stroke-width:2;stroke-dasharray:6 4}
+.open .luck .axis{stroke-dasharray:none;stroke:#7f8ae0}
+.open .odds{width:100%;border-collapse:collapse;font-size:15px}
+.open .fine-print+.odds{margin-top:34px}
+.open .odds th{font-weight:700;text-align:left}
+.open .odds thead th{padding:0 0 8px}
+.open .odds tbody :is(td,th){padding:10px 0;border-top:1px solid #aeb6e6;font-variant-numeric:tabular-nums}
+.open .odds tr>:is(td,th)+:is(td,th){padding-left:14px;text-align:right}
+.open .odds tbody th{font-weight:750}
+.open .odds .got>*{background:#fff}
+.open .odds .got>:first-child{box-shadow:-10px 0 #fff}.open .odds .got>:last-child{box-shadow:10px 0 #fff}
+.open .fine-print{display:block;margin-top:26px;color:var(--text-muted);font-size:14px}
+.open .fine-print+.fine-print{margin-top:10px}
+
+@media (max-width:1100px){
+  .open .pegs{grid-template-columns:1fr}
+  .open .pegs-say{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:end;gap:10px 32px}
+  .open .pegs p,.open .peg-ways{margin:0}
+  .open .peg-rail{margin-inline:calc(-1*var(--side))}
+  .open .peg-row{padding-left:var(--side)}
+  .open .table-in{grid-template-columns:minmax(0,1fr) 268px}
+  .open .till-top .tally{font-size:58px}.open .till-top .tally.long{font-size:50px}
+}
+@media (max-width:860px){
+  .open .pegs{padding-block:20px}
+  .open .pegs-say{display:block}.open .pegs p{margin-top:10px}.open .peg-ways{display:none}
+  .open .peg{width:84px}
+  .open .table-in{display:flex;flex-direction:column}
+  .open .till-top{order:-1;align-self:stretch;position:sticky;top:0;z-index:6;margin:0 calc(-1*var(--side));padding:11px var(--side) 10px;box-shadow:inset 0 -4px 0 #2c3270;display:grid;grid-template-columns:auto 1fr;align-items:center;gap:0 18px}
+  .open .till-top .tally{grid-row:1/3;margin:0;font-size:42px}.open .till-top .tally.long{font-size:34px}
+  .open .till-top p{justify-content:flex-end;font-size:13px;line-height:1.35;text-align:right}
+  .open .mat{min-height:0;padding-block:18px 24px}
+  .open .mat-top{min-height:0;margin-bottom:12px}
+  .open .stage{min-height:394px}
+  .open .pk{--w:196px}
+  .open .for-fun{order:1;position:static;align-self:stretch;margin:0 0 20px}.open .roll{order:2;margin:0 0 20px;min-height:0;max-height:300px;padding-top:0;contain:none}.open .roll::before{display:none}
+  .open .cards{grid-template-columns:repeat(4,minmax(0,1fr));gap:22px 10px}
+  .open .cards.five{grid-template-columns:repeat(3,minmax(0,1fr))}
+  :is(.open,.closer) .cd .price-tag{left:-4px;padding:6px 7px 5px 18px;background:radial-gradient(circle at 9px 50%,var(--tag-hole) 0 2.5px,transparent 3px) var(--tag)}
+  :is(.open,.closer) .cd .price-tag .price{font-size:20px}
+  .open .best{gap:12px}.open .best .cd:nth-child(n+4){display:none}.open .best .cd{width:27vw}
+  .open .fast .cd{width:62px}
+  .open .wall{grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:26px 12px}
+  .open .luck-grid{grid-template-columns:minmax(0,1fr)}
+  .open .luck svg{height:210px}
+  .open .end h3 .price{font-size:clamp(84px,27vw,130px)}
+}
+@media (max-width:600px){.open .to-open form{width:100%}.open .choices .b{flex:1 1 auto}.open .mat-side{flex-direction:column-reverse;align-items:flex-end;gap:8px}.closer{grid-template-columns:minmax(0,1fr);justify-items:center;text-align:center}.closer .cd{max-width:230px}.open .odds{font-size:14px}.open .odds tr>:is(td,th)+:is(td,th){padding-left:9px}}
+@media (prefers-reduced-motion:reduce){:is(.open,.closer) .cd-in,:is(.open,.closer) .front,:is(.open,.closer) .rear,.open .peg .pk,.open .table,.open .stage::after,.open .stage::before,.open .box img{transition:none}.open .tear-line::before{animation:none}}
