@@ -4,7 +4,7 @@
   "name": "pokeprice",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],  // cloudflare/picture.mjs packs pictures with node:zlib
-  "build": {"command": "ALERTS=on node cloudflare/build.mjs"},  // ALERTS=on: the site says alert emails are being sent
+  "build": {"command": "ALERTS=on PUSH_KEY=BG7tVwpxnnmLxtL867Sl2gPNoOkpyM5-9Qzn-RqAbfVhVKJrxTfHL7RH8DRSy-nDhb1DmdRiGIxc90a6zSqh8Xw node cloudflare/build.mjs"},  // ALERTS=on: the site says alert emails are being sent. PUSH_KEY: the public key for phone notifications
   "main": "cloudflare/worker.mjs",  // only runs for addresses that aren't a file
   "assets": {"directory": "./.site", "binding": "ASSETS"},
   "routes": [{"pattern": "pokeprice.org", "custom_domain": true}, {"pattern": "www.pokeprice.org", "custom_domain": true}],  // Cloudflare makes their DNS records and certificates
