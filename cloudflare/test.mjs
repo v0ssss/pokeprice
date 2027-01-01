@@ -1,6 +1,6 @@
 // Tests for the small files, the addresses and the pages Cloudflare sends: node --test cloudflare/test.mjs
 import test, {mock} from 'node:test';
-import {deepEqual, equal, match, doesNotMatch, ok} from 'node:assert/strict';
+import {deepEqual, equal, match, doesNotMatch, ok, throws} from 'node:assert/strict';
 import {crc32, gunzipSync, inflateSync} from 'node:zlib';
 import {addresses, split, websites, corrected} from '../split.mjs';
 import {group, fromIndex, fromFile, towards, search, results, firstLook, newFilters, browseLink, pageFilters, readFilters, slug, PLURAL, TYPES, GROUPS, ACCESSORIES, groupOf, faces, alike, coverDeal, picks, packBuys, newestSets, setFacts, showcase, stockStep, sortShops, findShops, justIn, trusted, weekMoves, bigMoves, drops, sorts, writeFilters, typeOf, typical, limitRange, shopsWithin, priceLimits, listingNotes, today, stretches, shopList, releaseList, releaseOf, releaseMonths, dayOf, WRONG} from '../docs/data.js';
@@ -1261,6 +1261,36 @@ test('a count of anything else is refused', async () => {
 test('search engines and other programs aren’t counted', async () => {
   for (const agent of ['Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)', 'Mozilla/5.0 HeadlessChrome/143.0', 'facebookexternalhit/1.1 (link preview)', '']) equal((await sendCount({page: '/'}, {agent})).saved.length, 0, agent);
   match(readFileSync(new URL('../.site/robots.txt', import.meta.url), 'utf8'), /^Disallow: \/count$/m);
+});
+test('a browser that asked not to be counted sends nothing, until it asks to be counted again', async () => {
+  const had = ['localStorage', 'navigator', 'performance', 'location'].map(k => [k, Object.getOwnPropertyDescriptor(globalThis, k)]), kept = new Map(), sent = [], on = {}, give = (k, value) => Object.defineProperty(globalThis, k, {value, configurable: true, writable: true});
+  let full = false;
+  const link = {closest: () => ({href: 'https://www.shop.example/a'})}, took = () => sent.splice(0);
+  try {
+    give('localStorage', {getItem: k => kept.get(k) ?? null, setItem(k, v) { if (full) throw new Error('full'); kept.set(k, v); }, removeItem: k => kept.delete(k)});
+    give('navigator', {sendBeacon: (to, what) => sent.push([to, JSON.parse(what)])});
+    give('performance', {getEntriesByType: () => [{type: 'navigate'}]});
+    give('location', {origin: 'https://pokeprice.org'});
+    Object.assign(document, {referrer: '', addEventListener: (name, f) => { on[name] = f; }});
+    const counts = await import('../.site/count.js');
+    counts.page('/my-visits');
+    deepEqual([counts.counted(), took()], [true, []], 'looking at the switch isn’t a visit');
+    counts.setCounted(false);
+    counts.page('/browse'); on.click({target: link, type: 'click', detail: 1}); on.auxclick({target: link, type: 'auxclick', button: 1});
+    deepEqual([counts.counted(), took(), [...kept]], [false, [], [['pp-uncounted', 'yes']]]);
+    counts.setCounted(true);
+    counts.page('/shops'); on.click({target: link, type: 'click', detail: 1});
+    deepEqual([counts.counted(), took(), kept.size], [true, [['/count', {page: '/shops', visit: false}], ['/count', {shop: 'shop.example'}]], 0]);
+    full = true;
+    throws(() => counts.setCounted(false), 'the page has to say so');
+    give('localStorage', {getItem() { throw new Error('blocked'); }});
+    equal(counts.counted(), true);
+  } finally { delete document.referrer; delete document.addEventListener; for (const [k, was] of had) if (was) Object.defineProperty(globalThis, k, was); else delete globalThis[k]; }
+});
+test('the page for not being counted opens, and search engines are asked to leave it out', async () => {
+  const p = await open('/my-visits');
+  deepEqual([p.status, hidden(p)], [200, true]);
+  match(readFileSync(new URL('../docs/legal.js', import.meta.url), 'utf8'), /href: '\/my-visits'/, 'the iPhone app has no address bar, so something has to link to it');
 });
 test('the browser, the worker and the database agree on what counts', async () => {
   const sql = readFileSync(new URL('../supabase/migrations/20261231000000_counts.sql', import.meta.url), 'utf8'), code = readFileSync(new URL('./worker.mjs', import.meta.url), 'utf8');

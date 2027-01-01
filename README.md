@@ -94,8 +94,8 @@ Built with Python, plain HTML, CSS and JavaScript, GitHub Actions and Cloudflare
 | `docs/app.webmanifest`, `docs/icon-*.png` | PokePrice's name and icons on a phone's home screen |
 | `docs/wrong-match.js` | The flag beside each listing, and the window for reporting a wrong match |
 | `docs/pass-on.js` | The Share button on a product's page, and its window |
-| `docs/count.js` | Sends each page view and shop click to be added to the day's totals |
-| `docs/guard.js`, `docs/legal.js` | The bot check on account forms, and the privacy policy and terms |
+| `docs/count.js` | Sends each page view and shop click to be added to the day's totals, unless that browser has been left out |
+| `docs/guard.js`, `docs/legal.js` | The bot check on account forms, and the privacy policy, the terms and the switch for not being counted |
 | `alerts/` | Decides who to tell, writes the emails and phone notifications and sends them, and passes reports of wrong matches on to the owner |
 | `docs/config.js` | Settings for accounts. It stays empty here, and Cloudflare fills it in when it publishes the site |
 | `docs/vendor/supabase.js` | [Supabase's](https://github.com/supabase/supabase-js) login library, only loaded when someone uses an account |
@@ -193,7 +193,9 @@ In Supabase, open **Table Editor** and change the schema from `public` to `stats
 | `pages` | The same for each page |
 | `counts` | The totals the others are made from |
 
-They count visits, not people: someone who comes back three times is three visits. Your own visits count too. The real numbers are a little higher, because some ad blockers stop the counting. Deleted accounts drop out of `accounts made`.
+They count visits, not people: someone who comes back three times is three visits. The real numbers are a little higher, because some ad blockers stop the counting. Deleted accounts drop out of `accounts made`.
+
+**Leave out your own visits.** Open <https://pokeprice.org/my-visits> in each browser you use, and turn off **Count this browser**. In PokePrice on an iPhone's home screen, get there from the privacy policy, at the foot of every page. The browser remembers it until its data is cleared. Safari also forgets after about a week of use without opening PokePrice, so check it now and then. Visits from before you turned it off stay in the totals.
 
 </details>
 
