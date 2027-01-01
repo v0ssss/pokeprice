@@ -73,6 +73,7 @@ Built with Python, plain HTML, CSS and JavaScript, GitHub Actions and Cloudflare
 |---|---|
 | `check.py` | Reads the shops, saves the prices and keeps the record of every day |
 | `catalog.py` | Works out set, type and language, and matches products |
+| `singles.py` | Works out which single card a listing is, for the page that opens pretend packs |
 | `split.mjs` | Splits the prices into small files, and keeps the record of product addresses |
 | `price-report.mjs` | Makes the weekly price report, and keeps every one |
 | `card-prices.mjs` | Reads what single cards sell for, once a day, from [TCGCSV](https://tcgcsv.com), for the page that opens pretend packs |

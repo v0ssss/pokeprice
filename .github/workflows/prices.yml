@@ -27,6 +27,7 @@ jobs:
             git show FETCH_HEAD:names.json > docs/names.json || rm docs/names.json  # the record of product addresses. The first check has none
             git show FETCH_HEAD:price-reports.json > docs/price-reports.json || rm docs/price-reports.json  # the record of weekly price reports
             git show FETCH_HEAD:card-prices.json > docs/card-prices.json || rm docs/card-prices.json  # what single cards sell for. Without it, it starts again from docs/cards/prices.json
+            git show FETCH_HEAD:card-shops.json > docs/card-shops.json || rm docs/card-shops.json  # what each shop charges for single cards. Without it, it starts again
             cp docs/data.json before.json
           fi
       - run: python check.py
@@ -40,7 +41,7 @@ jobs:
       - name: Split them into small files for the website
         run: |
           node split.mjs docs small before.json
-          cp docs/data.json docs/history.json docs/days.json.gz small
+          cp docs/data.json docs/history.json docs/days.json.gz docs/card-shops.json small
       - name: Read what single cards sell for
         # Once a day, for the page that opens pretend packs. Trouble here never holds up the shops' prices
         continue-on-error: true

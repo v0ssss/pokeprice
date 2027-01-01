@@ -9,6 +9,7 @@ from datetime import date, datetime, timedelta, timezone
 from statistics import median
 from urllib.parse import urljoin, urlsplit
 import requests
+import singles
 from catalog import RELEASES, SETS, classify, covers, norm, release
 
 ROOT = pathlib.Path(__file__).parent
@@ -152,6 +153,11 @@ def listing(store, url, title, price, available, tags, image):
         return None
     title = html.unescape(title)[:300]
     c = classify(title, url)
+    if not c and available and price < TOO_HIGH and "cards" in store:
+        try:
+            singles.note(store["cards"], title, price, tags)
+        except Exception:  # trouble with a single card never costs a shop its sealed products
+            pass
     if not c or c["kind"] == "accessory" and not available:
         return None
     return {"url": url, "store": store["name"], "title": title, "price": price, "image": image if isinstance(image, str) else "",
@@ -381,6 +387,12 @@ def attempt(store, said):
         return None, reason(e), said
 
 
+def visit(store, said):
+    """attempt(), and the single cards the shop had in stock. They come with everything else it sells, so nothing more is asked of it."""
+    cards = {"prices": {}, "missed": []}
+    return [*attempt({**store, "cards": cards}, said), cards]
+
+
 # ---------- the record of every day ----------
 # days.json.gz has each product's days: [date, cheapest price, its shop, typical price, shops with stock]. A row is only added when something
 # changes, so it holds until the next one. A date on its own means no shop had it in stock. The first rows are [date, price], because that's
@@ -519,16 +531,16 @@ def main():
         wait = max(s.get("every", 25), 85 if h.get("pages", 0) > 60 else 0) if h.get("ok") else 25 if h.get("last_ok") else 170
         return force or "last_ok" not in h and "error" not in h or now - h.get("at", 0) > wait * 60
 
-    def visit(s):
+    def look(s):
         said = health.get(s["name"], {}).get("asks")
         fresh = said and not force and now - said["at"] <= 86400  # robots.txt rarely changes, so once a day is enough
-        answer, trouble = alone(attempt, {**s, "feed": feeds.get(s.get("id"), "").strip()} if "feed" in s else s, said if fresh else None)
+        answer, trouble = alone(visit, {**s, "feed": feeds.get(s.get("id"), "").strip()} if "feed" in s else s, said if fresh else None)
         return s, *(answer or (None, trouble, said))
 
-    items = {}
+    items, cards = {}, read("docs/card-shops.json", {})  # what each shop charges for single cards, for the page that opens pretend packs
     todo = [s for s in shops if due(s)]
     with ThreadPoolExecutor(24) as pool:  # different shops at once, one gentle request at a time to each
-        for s, new, error, said in pool.map(visit, todo):
+        for s, new, error, said, *more in pool.map(look, todo):
             name, h = s["name"], health.get(s["name"], {})
             if error:
                 health[name] = {**h, "ok": False, "error": error, "at": now, "asks": said}
@@ -540,12 +552,17 @@ def main():
                     i["since"] = o["since"] if o and o.get("since") and o["status"] == i["status"] else now if "last_ok" in h else 0
                 items.update(new)
                 health[name] = {"ok": True, "at": now, "last_ok": now, "pages": pages, "asks": said}
+                cards[name] = {"at": now, **(more[0] if more else {"prices": {}, "missed": []})}
                 print("ok", name, len(new))
     names = {s["name"]: s.get("id", "") for s in shops}
     done = {s["name"] for s in todo if health[s["name"]]["ok"]}
     refused = {n for n in names if health.get(n, {}).get("error") == REFUSED}
     # shops that failed or weren't due keep their last known prices. Ones that ask to be left alone are taken off the site.
     items.update({u: i for u, i in before.items() if i["store"] in names.keys() - done - refused})
+
+    # like the rest, a shop that couldn't be read keeps its last prices, but only for a few days, and ones that ask to be left alone go
+    cards = {n: c for n, c in sorted(cards.items()) if n in names.keys() - refused and now - c["at"] < 3 * 86400 and (c["prices"] or c["missed"])}
+    (ROOT / "docs/card-shops.json").write_text(json.dumps(cards, separators=(",", ":")), encoding="utf8")
 
     items = believable(items)
 
@@ -558,7 +575,7 @@ def main():
     listed = lambda rows: "{" + ",\n".join(f"{json.dumps(k, ensure_ascii=False)}:{json.dumps(v, ensure_ascii=False)}" for k, v in sorted(rows.items())) + "}\n"
     record.write_bytes(gzip.compress(listed(days).encode("utf8", "replace"), mtime=0))
     (ROOT / "docs/history.json").write_text(listed({k: h for k, rows in days.items() if (h := changes(rows))}), encoding="utf8", errors="replace")
-    print(len(items), "listings")
+    print(len(items), "listings, and single cards at", sum(bool(c["prices"]) for c in cards.values()), "shops")
 
 
 if __name__ == "__main__":
@@ -566,6 +583,6 @@ if __name__ == "__main__":
         if sys.platform == "linux":  # where GitHub runs this. Other systems don't all have this limit
             import resource
             resource.setrlimit(resource.RLIMIT_AS, (MEMORY, MEMORY))
-        print(json.dumps({"attempt": attempt}[sys.argv[1]](*json.load(sys.stdin)), allow_nan=False))
+        print(json.dumps({"visit": visit}[sys.argv[1]](*json.load(sys.stdin)), allow_nan=False))
     else:
         main()

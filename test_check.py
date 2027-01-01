@@ -5,7 +5,7 @@ from urllib.parse import urlsplit
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest import mock
 import requests
-import catalog, check
+import catalog, check, singles
 
 
 class Rules(unittest.TestCase):
@@ -220,6 +220,48 @@ class NotOutYet(unittest.TestCase):
         for early in ("2027-02-06", "2027-02-07", "23 January"):
             with self.assertRaises(ValueError, msg=early):
                 catalog.dates([{"name": "Flowing Fists", "date": "2027-02-06", "prerelease": early}])
+
+
+class Singles(unittest.TestCase):
+    """Which single card a listing is, for the page that opens pretend packs."""
+
+    def test_a_listing_counts_when_its_number_total_and_name_agree(self):
+        for title, want in [
+            ("Pikachu ex - 238/191 - Surging Sparks", "590027"), ("Charizard ex (199/165) [Scarlet & Violet: 151] (Near Mint Holofoil)", "517045"), ("Iono SIR PAL 269/193 NM", "497689"),
+            ("Bulbasaur 001/165 (Near Mint Reverse Holofoil)", "502552r"), ("Bulbasaur - 1/165 [Scarlet & Violet 151]", "502552"),
+            ("Exeggcute 001/131 Master Ball Pattern", "610637"), ("Exeggcute 001/131 Pok\u00e9 Ball Foil", "610536"), ("Exeggcute 001/131 (Near Mint Reverse Holofoil)", singles.CARDS[1, 131][0]["id"] + "r"),
+        ]:
+            self.assertEqual(singles.find("Pokemon " + title)[0], want, title)
+
+    def test_anything_else_is_left_out(self):
+        for title in [
+            "Charizard ex (199/165) [Scarlet & Violet: 151] (Lightly Played Holofoil)", "Umbreon ex 161/131 HP", "PSA 10 Umbreon ex 161/131", "Umbreon ex 161/131 CGC 9.5", "Pikachu 025/165 Japanese sv2a",
+            "Pikachu ex 238/191 x2", "4x Pikachu 025/165", "Umbreon ex 161/131 Jumbo", "Umbreon ex 161/131 Proxy", "Pikachu ex 239/191", "Pikachu ex SSP 238", "Charizard ex 161/131", "Blaziken VMAX 201/198 Chilling Reign",
+            "Pikachu ex 238/191 [Chilling Reign]", "Bulbasaur 001/165 Cosmos Holo", "Bulbasaur 001/165 (Near Mint Holofoil)", "Exeggcute 001/131 Friend Ball", "Bulbasaur 001/165 Master Ball", "Surging Sparks Booster Box",
+        ]:
+            self.assertIsNone(singles.find(title)[0], title)
+        self.assertIsNone(singles.find("Pikachu 025/165", "Singles Japanese")[0], "the shop's own tags say so")
+
+    def test_every_card_finds_itself(self):
+        for (number, total), cards in singles.CARDS.items():
+            for c in cards:
+                name = " ".join(sorted(c["words"]))
+                self.assertEqual(singles.find(f"{name} {number:03}/{total} {'' if c['set'] == 'Scarlet & Violet' else c['set']}")[0], c["id"], (c, number, total))
+
+    def test_what_a_shop_charges(self):
+        seen, shop = {"prices": {}, "missed": []}, {"name": "Card Shop"}
+        for title, price, can in [("Pikachu ex 238/191", 900.0, True), ("Pikachu ex 238/191 (NM)", 850.0, True), ("Pikachu ex 238/191 (Damaged)", 10.0, True), ("Pikachu ex 238/191 ", 1.0, False), ("Pikachu ex 238/191", 9999.0, True),
+                                  ("Zoroark ex 185/159", 200.0, True), ("Surging Sparks Booster Pack", 7.0, True)]:
+            check.listing({**shop, "cards": seen}, "https://cards.au/p/1", "Pokemon " + title, price, can, "", "")
+        self.assertEqual(seen, {"prices": {"590027": 850.0}, "missed": ["Pokemon Zoroark ex 185/159"]})
+        with mock.patch.object(singles, "find", side_effect=ValueError):  # trouble here costs nothing else
+            self.assertIsNone(check.listing({**shop, "cards": seen}, "https://cards.au/p/1", "Pokemon Pikachu ex 238/191", 5.0, True, "", ""))
+
+    def test_a_nasty_title_is_still_quick(self):
+        began = time.time()
+        for nasty in ("1/" * 150, "0" * 300, "1 " * 150, "238/191 " + "play " * 50, "238/191" + " ball" * 50):
+            singles.find("Pikachu ex " + nasty)
+        self.assertLess(time.time() - began, 1)
 
 
 class Dates(unittest.TestCase):
@@ -452,6 +494,18 @@ class WholeCheck(unittest.TestCase):
                 check.main()
         self.assertEqual(given, {"open.au": None, "Fed": "https://feeds.test/?key=private", "Lost": ""})
         self.assertNotIn("private", str(said.call_args_list) + (self.root / "docs/data.json").read_text(encoding="utf8"))
+
+    def test_single_cards_are_kept_for_a_few_days(self):
+        now = int(time.time())
+        had = lambda ago: {"at": now - ago * 86400, "prices": {"590027": 850.0}, "missed": []}
+        self.save("docs/card-shops.json", {"open.au": had(0), "broken.au": had(1), "slow.au": had(0), "shut.au": had(0), "gone.au": had(0)})
+        self.run_once()
+        kept = json.loads((self.root / "docs/card-shops.json").read_text(encoding="utf8"))
+        # read again without any, can't be read right now, and asks to be left alone or isn't on the list
+        self.assertEqual(set(kept), {"broken.au"})
+        self.save("docs/card-shops.json", {"broken.au": had(4)})
+        self.run_once()
+        self.assertEqual(json.loads((self.root / "docs/card-shops.json").read_text(encoding="utf8")), {})
 
     def test_a_wrong_match_takes_its_price_with_it(self):
         key = "English|Booster Bundle|Pok\u00e9mon 151"
