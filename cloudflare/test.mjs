@@ -110,7 +110,7 @@ test('the record of every day opens out into stretches, and stops at the last ch
 });
 test('the sitemap has the pages search engines are asked to list, and no others', () => {
   const five = ['A', 'B', 'C', 'D', 'E'].map(s => listing({store: 'Shop ' + s})), map = run([...five, loose('Rare Box')]).get('sitemap.xml'), links = [...map.matchAll(/<loc>([^<]*)<\/loc>/g)].map(m => m[1].replace('https://pokeprice.org', ''));
-  deepEqual(links, ['/', '/browse', '/releases', '/shops', '/type/booster-boxes', '/type/collection-boxes', '/set/delta-reign', '/product/delta-reign-booster-box-english']);
+  deepEqual(links, ['/', '/browse', '/releases', '/shops', '/open', '/type/booster-boxes', '/type/collection-boxes', '/set/delta-reign', '/product/delta-reign-booster-box-english']);
 });
 test('the list of shops counts products the way each shop’s own page does', () => {
   const thing = (key, store, status, more) => listing({key, name: key, title: key, store, status, ...more});

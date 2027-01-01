@@ -18,6 +18,7 @@ const LOOKS = {
 };
 // what goes behind white words about a set: its own colour, or a darker one where that's too pale to read them on
 const DARKER = {'White Flare': '#8a5a3c', 'Prismatic Evolutions': '#7c60cc', '30th Celebration': '#9b6b10'};
+export const setLook = name => lookOf(name); // its pattern and four colours
 export const setColour = name => DARKER[known(name)] || lookOf(name)[1];
 const known = name => { const as = String(name || '').replace(/'/g, '’'); return Object.hasOwn(LOOKS, as) ? as : ''; }, lookOf = name => LOOKS[known(name)] || PLAIN;
 
@@ -84,3 +85,5 @@ function address(key, view, draw) {
 export const pattern = set => address(`pattern|${known(set)}`, '100 100" preserveAspectRatio="xMidYMid slice"', () => cloth(lookOf(set)));
 // `kind` is one of the six in GROUPS in data.js. `packs` goes on the box, so only give it when we're sure.
 export const drawing = (kind, set, packs = 0) => address(`${kind}|${known(set)}|${packs}`, '200 196"', () => `<defs><symbol id="art" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice">${cloth(lookOf(set))}</symbol>${LIGHT}</defs>${SHAPES[kind](lookOf(set), packs > 1 && packs)}`);
+// a pattern in any four colours, for a card we have no picture of on the pack opening page. The same `key` always gets the same pattern
+export const scrap = (key, colours) => address('scrap|' + key, '100 100" preserveAspectRatio="xMidYMid slice"', () => cloth([Object.keys(PATTERNS)[[...key].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7) % Object.keys(PATTERNS).length], ...colours]));

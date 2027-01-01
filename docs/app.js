@@ -404,9 +404,24 @@ function weeklyPage({name}) {
   put(main, weeklyView(d || {}, {button: account.on && config.ALERTS === 'on' && weeklyButton, corner: g => account.on && watchButton(asItem(g), g)}));
 }
 
-// ---------- pages and addresses: /, /browse?q=etb, /product/NAME, /set/NAME, /type/NAME, /shop/ID, /shops, /releases, /price-report and the account pages ----------
+// ---------- opening packs. Its code and its look only load when someone goes there ----------
+let packs;
+const packStyle = () => new Promise((done, failed) => {
+  const href = new URL('open.css', import.meta.url).href, here = [...document.querySelectorAll('link[rel=stylesheet]')].find(l => l.href === href);
+  if (here) return here.sheet ? done() : (here.addEventListener('load', done), here.addEventListener('error', failed));
+  const link = h('link', {rel: 'stylesheet', href, onload: done, onerror: e => { link.remove(); failed(e); }});
+  document.head.append(link);
+});
+async function getPacks() {
+  const [m] = await Promise.all([import('./open.js'), load(), packStyle()]);
+  if (!data) return; // load() has said why
+  await m.prepare(shared);
+  packs = m;
+}
+
+// ---------- pages and addresses: /, /browse?q=etb, /product/NAME, /set/NAME, /type/NAME, /shop/ID, /shops, /releases, /open?p=NAME, /price-report and the account pages ----------
 // Cloudflare sends the first page with its words already in it (cloudflare/pages.mjs). From then on, pages are drawn here.
-const PRICES = {home, product, set: setPage, shops: shopsPage, releases: releasesPage, 'price-report': weeklyPage, browse({kind, name, params}) {
+const PRICES = {home, product, set: setPage, shops: shopsPage, releases: releasesPage, open: r => packs.open(r.params), 'price-report': weeklyPage, browse({kind, name, params}) {
   landed = null;
   f = kind ? pageFilters(kind, name, data) : readFilters(params);
   if (!f) { f = newFilters(); return missing(); }
@@ -425,7 +440,7 @@ const here = () => location.pathname + location.search;
 // The browser's own Back button brings a list back as they left it: see remember(). The bar over a product goes back the same way, so nothing is lost.
 // Each page someone opens knows how many came before it, and a product also knows which of those was the list. A product opened from another one keeps the first one's list.
 let listed; // what to call the list on the screen
-const PLACES = {home: 'home', releases: 'releases', 'price-report': 'the price report', watchlist: 'your watchlist', alerts: 'your alerts', dashboard: 'your dashboard'};
+const PLACES = {home: 'home', releases: 'releases', open: 'opening packs', 'price-report': 'the price report', watchlist: 'your watchlist', alerts: 'your alerts', dashboard: 'your dashboard'};
 const before = () => history.state?.before || 0;
 function wayBack(href) {
   if (!/^\/product[/?]/.test(href)) return;
@@ -476,6 +491,9 @@ function ready({page, name, id}, moved) {
     const kept = weeks.get(name);
     if (kept && Date.now() - kept.at < 10 * 60e3) return true;
     read(name ? `price-report/${name}.json` : 'price-report.json').catch(e => { if (e.message === '404') return null; if (kept) return kept.d; throw e; }).then(d => { weeks.set(name, {d, at: Date.now()}); }, () => { failed = true; }).then(again);
+  } else if (page === 'open') {
+    if (packs && data) return true;
+    getPacks().catch(() => { failed = true; }).then(again);
   } else if (!PRICES[page] && !LISTS[page] || data) return true;
   else load().then(again);
   return false;
@@ -488,6 +506,7 @@ function show(moved) {
   if (asking.open) asking.close();
   const r = route(), {page} = r, state = history.state || {};
   if (['login', 'register', 'reset'].includes(page) && account.user) return go('/dashboard', true);
+  if (view === 'open' && page !== 'open') packs?.leave();
   view = page;
   updateBrowse = null;
   if (PRICES[page]) { from = page === 'home' ? '' : here(); fromBack = state.back; }
@@ -658,7 +677,7 @@ const load = () => loading ??= (async () => {
 })().finally(() => { loading = null; });
 // new prices while someone is reading: refresh the page they're on without moving them. Never while they're filling in a form.
 function redraw() {
-  if (!drawn || Object.hasOwn(FORMS, view) || Object.hasOwn(READ, view) || ['settings', 'price-report'].includes(view)) return;
+  if (!drawn || Object.hasOwn(FORMS, view) || Object.hasOwn(READ, view) || ['settings', 'price-report', 'open'].includes(view)) return;
   if (updateBrowse) updateBrowse(); else { const y = scrollY; show(); scrollTo(0, y); }
 }
 async function renew() {
@@ -679,7 +698,7 @@ function laterLink(g, pick = full => inStock(full) || full.items[0]) {
   details(g).then(full => { const i = pick(full); a.replaceWith(i && shopLink(i) || a); }, () => { /* the product page still works */ });
   return a;
 }
-const shared = {main, header, load, go, known, arrive, ask, watchPrompt, closeAsk: () => asking.close(), toast, unwatch, compare, checked, lens, shopLink: laterLink, shopName, checks, relist,
+const shared = {main, header, load, go, known, arrive, read, corner: g => account.on && watchButton(asItem(g), g), ask, watchPrompt, closeAsk: () => asking.close(), toast, unwatch, compare, checked, lens, shopLink: laterLink, shopName, checks, relist,
   get data() { return data; }, get groups() { return groups; }, get past() { return past; },
   releases: names => releaseList(data, groups, r => names.includes(r.name)), // `data` is here on every page that asks
   suggestions: () => search(groups, {...newFilters(), stock: ['in']}, data.sets).filter(x => x.g.image).slice(0, 5).map(({g, best}) => bay(g, best))};

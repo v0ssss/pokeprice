@@ -6,7 +6,9 @@ import {existsSync, readFileSync, statSync, writeFileSync} from 'node:fs';
 import {extname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {gunzipSync, gzipSync} from 'node:zlib';
+import {tmpdir} from 'node:os';
 import {split, websites, corrected} from '../split.mjs';
+import {ask, cardLists, firstPrices, refresh} from '../card-prices.mjs';
 import {HEADERS, PAGE} from './headers.mjs';
 
 await import('./build.mjs'); // makes .site/
@@ -26,6 +28,18 @@ const [prices, history, days, names, reports] = await Promise.all([get(folder ? 
 if (!prices) { console.error('Today’s prices didn’t load. Check your connection, then try again.'); process.exit(1); }
 const data = folder ? prices : gunzipSync(prices), text = b => JSON.parse(b || '{}');
 const files = split({data: text(data), past: text(history), days: text(days && gunzipSync(days)), old: text(names), sites: websites(), reports: text(reports), wrong: corrected()}).set('history.json', history || '{}').set('data.json.gz', gzipSync(data));
+
+// What cards sell for. Until the live site has a record of them, this reads them here, and keeps them so they're asked for once a day at most.
+async function cards() {
+  const live = await get('card-prices.json').catch(() => null), docs = fileURLToPath(new URL('../docs', import.meta.url)), here = tmpdir() + '/pokeprice-card-prices.json';
+  if (live || folder) return live;
+  let old = firstPrices(docs);
+  try { old = JSON.parse(readFileSync(here, 'utf8')); } catch { /* the first time */ }
+  console.error('Reading what cards sell for. The first time takes about 20 seconds.'); // preview.py only shows this kind before the site is ready
+  try { const {record} = await refresh(old, cardLists(docs), ask); writeFileSync(here, JSON.stringify(record)); return JSON.stringify(record); } catch { console.log('Card prices didn’t load, so the page for opening packs has only the newest sets.'); return null; }
+}
+const sold = await cards();
+if (sold) files.set('card-prices.json', sold);
 
 const file = path => { const at = SITE + (path === '/' ? 'index.html' : path.slice(1)); return !path.includes('..') && existsSync(at) && statSync(at).isFile() ? readFileSync(at) : null; };
 const site = async request => { // what Cloudflare does for a file

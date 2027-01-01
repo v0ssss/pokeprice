@@ -83,6 +83,8 @@ export function photo(g, size = '') {
   const instead = e => { if (e.target.className) { e.target.className = ''; e.target.removeAttribute('srcset'); e.target.src = drawn(); } };
   return h('img', {class: g.dark ? 'photo whole' : 'photo', alt: '', ...(small ? {srcset: `${small.href} 400w, ${u.href} 800w`, sizes: '(max-width: 760px) 300px, 46vw'} : {}), loading: size === 'l' ? null : 'lazy', decoding: 'async', onerror: instead, src: u.href});
 }
+// Calls `ready` once a picture can be drawn straight away, which is a moment after it loads, and `lost` if it doesn't load
+export const painted = (ready, lost) => ({decoding: 'async', onload: e => (e.target.decode ? e.target.decode() : Promise.resolve()).catch(() => { /* it's here anyway */ }).then(ready), onerror: lost});
 // only a photo, and an empty space without one
 export const face = image => { const u = source(image); return h('span', {class: 'face'}, u && h('img', {alt: '', decoding: 'async', src: u.href})); };
 export const picture = (g, size = '') => h('div', {class: `th type-${groupOf(g.type)} ${size}`.trim()}, photo(g, size));

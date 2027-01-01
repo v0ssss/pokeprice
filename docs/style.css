@@ -879,12 +879,14 @@ dialog::backdrop{background:#0b0c19cc}
 .tg[aria-checked=true]::after{left:30px;background:var(--bg)}
 @media (prefers-reduced-motion:no-preference){.tg::after{transition:left .15s}}
 
+@media (max-width:1150px){.hd:has([data-who]:not([hidden])) .srch{display:none}} /* no room beside the account links */
 @media (max-width:1040px){
-  .hd:has([data-who]:not([hidden])) .srch{display:none} /* no room beside the account links */
   .auth{grid-template-columns:minmax(0,480px)}
   .set{grid-template-columns:184px minmax(0,1fr)}
   .dash{grid-template-columns:minmax(0,1fr)}
 }
+@media (min-width:761px) and (max-width:940px){.who-out .b:last-child{display:none}.nav{gap:16px}} /* five links in the menu need the room, and Log in leads to it */
+@media (max-width:860px){.nav [data-nav=dashboard]{display:none}} /* it's on the homepage and at the foot of the page */
 @media (max-width:900px){
   .hd>div{gap:0 18px}.nav{gap:16px}.hd .bell{margin-right:-10px}
   .hd .b:not(.ic){padding:0 14px}
@@ -897,13 +899,13 @@ dialog::backdrop{background:#0b0c19cc}
   .alert-band .says{min-height:4.5em} /* it changes as they type, and the form under it must stay still */
   .alert-band.hold{min-height:449px}
   .w{padding-bottom:48px;row-gap:40px}
-  /* the menu is a row of its own under the logo. The dashboard is on the homepage and at the foot of the page */
+  /* the menu is a row of its own under the logo */
   .hd>div{flex-wrap:wrap;gap:0 8px;padding-top:8px}
   .hd .bell{margin:0}
   .logo{margin-right:auto;min-height:44px}
   .hd .b{min-height:44px}.hd .b.ic,.av{width:44px;height:44px}
   .nav{order:3;flex:1 0 100%;gap:0;justify-content:space-between}
-  .nav [data-nav=dashboard],.who-out .b:last-child,.hd .srch{display:none}
+  .who-out .b:last-child,.hd .srch{display:none}
   #ask{width:100%}
   #toast{bottom:calc(16px + env(safe-area-inset-bottom))}
   .why{padding:20px 16px}
@@ -923,6 +925,10 @@ dialog::backdrop{background:#0b0c19cc}
   .only{display:block}
   dialog{width:100%;max-width:none;max-height:88vh;max-height:88dvh;margin:auto 0 0}
 }
+/* narrower letters keep the menu on one row */
+@media (max-width:430px){.nav a{font-stretch:86%}}
+@media (max-width:389px){.nav a{font-stretch:79%}.nav b{margin-left:4px;padding:0 4px}}
+@media (max-width:374px){.nav a{font-size:15px;font-stretch:70%}}
 @media (max-width:380px){.strip :is(select,.pick){font-stretch:80%}}
 @media (max-width:370px){.alert-band.hold{min-height:497px}.cover-deal{min-height:372px}}
 @media (max-width:560px){

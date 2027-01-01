@@ -26,6 +26,7 @@ The same booster box can be sold by dozens of shops, each with its own price, st
 - **Release calendar.** When new sets and boxes come out in Australia, on a calendar and in a list, with the days left and which shops have pre-orders. The dates come from Pokémon's own announcements. With an account, one tap gets you an email when a release's pre-orders open.
 - **An address for every page.** Each product, set, product type and shop has its own, such as `/product/delta-reign-booster-box-english` or `/set/delta-reign`. They show prices without JavaScript, and older links still open the same page.
 - **Shops we check.** One page has every shop, how much it has in stock and on pre-order, and why some have no prices right now. You can search it and sort it. Each shop's own page also says when it was last checked.
+- **Open pretend packs.** At [pokeprice.org/open](https://pokeprice.org/open), anyone can open a booster pack, a booster box, a blister, a tin or a whole case without buying it. Tear the pack, flip the cards, and see what they'd have made or lost at today's prices. It covers every English set since Scarlet & Violet, with the real packs and cards, odds counted by people who open packs, and music that can be turned off. Nothing in it can be bought or won.
 - **Accounts.** Optional, and only needed to keep a watchlist. You log in with a link we email you, or with a password if you set one. Searching and comparing never need one.
 - **Watching.** Watch a product at every shop, or tap the bookmark beside one shop to follow only that one. Your watchlist is a shelf of your own. It has each product once, with its best price now and a box for the price you're waiting for.
 - **Email alerts.** For price drops, target prices, restocks and pre-orders on what you watch, with a daily or weekly summary if you want one. A Sunday summary and the weekly price report come in one email. A target price only counts stock, unless you tick "Count pre-orders too". If something matches several of your watches, it's one line in one email, with every reason.
@@ -34,7 +35,7 @@ The same booster box can be sold by dozens of shops, each with its own price, st
 - **Second-hand links.** The same search on eBay and Facebook Marketplace.
 - **Light and dark themes.** Auto is light from 7 am to 7 pm. The switch is at the foot of every page.
 
-It covers sealed products such as booster boxes, Elite Trainer Boxes, tins and collection boxes, plus accessories. It doesn't cover single cards or other card games, and leaves out promo cards on their own, code cards, empty boxes, and stock a shop says is opened or damaged.
+It covers sealed products such as booster boxes, Elite Trainer Boxes, tins and collection boxes, plus accessories. It doesn't compare single cards or cover other card games, and leaves out promo cards on their own, code cards, empty boxes, and stock a shop says is opened or damaged.
 
 Several of the same thing sold together, such as a 5-pack of Elite Trainer Boxes, go under **Case / multi-buy**, so their price isn't compared with one. A 36-pack booster box and a 6-pack bundle are ordinary products.
 
@@ -53,7 +54,7 @@ flowchart LR
 2. `catalog.py` works out each listing's set, product type and language from its title. `corrections.json` puts right the ones it gets wrong, and `releases.json` says when things come out.
 3. `check.py` adds the day to each product's record: the cheapest price and its shop, the typical price, and how many shops have stock.
 4. `split.mjs` gives each product an address that lasts and makes the small files the website reads: one for each product, a light index for searching, the list of shops and the release calendar. On Sunday mornings `price-report.mjs` adds the weekly price report. If better matching changes a product, its old address leads to the new one.
-5. All of it is saved to the `data` branch.
+5. `card-prices.mjs` reads what single cards sell for, once a day, only for the page that opens pretend packs. All of it is saved to the `data` branch.
 6. Cloudflare sends each page with its prices already in it, and draws the picture that goes with a shared link. From then on the browser reads the small files itself.
 
 Built with Python, plain HTML, CSS and JavaScript, GitHub Actions and Cloudflare.
@@ -74,6 +75,8 @@ Built with Python, plain HTML, CSS and JavaScript, GitHub Actions and Cloudflare
 | `catalog.py` | Works out set, type and language, and matches products |
 | `split.mjs` | Splits the prices into small files, and keeps the record of product addresses |
 | `price-report.mjs` | Makes the weekly price report, and keeps every one |
+| `card-prices.mjs` | Reads what single cards sell for, once a day, from [TCGCSV](https://tcgcsv.com), for the page that opens pretend packs |
+| `card-lists.mjs` | Makes the lists of cards in `docs/cards/` from [TCGdex](https://tcgdex.dev)'s card database. Run it by hand when a set comes out |
 | `corrections.json` | Wrong matches, preferred names and split products, put right by hand |
 | `releases.json` | When sets and products come out, each with the page on Pokémon's site that says so |
 | `test_check.py` | Tests the matching and price rules, and that the checker follows each shop's rules and copes with shops that misbehave, without contacting any |
@@ -86,7 +89,12 @@ Built with Python, plain HTML, CSS and JavaScript, GitHub Actions and Cloudflare
 | `docs/price-report.js` | The weekly price report's page |
 | `docs/data.js` | Matching, search, filters, addresses, price history, and which photo a product has |
 | `docs/art.js` | Each set's colour, and drawings for products no shop has a photo of |
-| `docs/packs.js` | How many packs are in each product. The site doesn't use it until the numbers have been checked |
+| `docs/packs.js` | How many packs are in each product. Only the page that opens pretend packs uses it until the numbers have been checked |
+| `docs/open.js`, `docs/open.css`, `docs/pack-parts.js` | The page that opens pretend packs, and its look |
+| `docs/pack-engine.js`, `docs/pull-rates.js` | What's in a pretend pack and what it's worth, and the odds in each set with who counted them |
+| `docs/pack-photos.js` | The pictures of packs and cards. `REAL` in it switches every one to a drawing |
+| `docs/pack-tune.js`, `docs/pack-music.js` | The music and sounds for opening packs, and what plays them |
+| `docs/cards/` | The cards in each set that can be opened, and the prices it starts with |
 | `docs/chart.js` | The price history chart and table |
 | `docs/ui.js` | Small parts the pages share, such as buttons and pictures |
 | `docs/account.js`, `docs/account-pages.js`, `docs/alert-pages.js`, `docs/forms.js` | Accounts, watchlists and alert settings |
@@ -132,7 +140,7 @@ It prints the address to open. Emails aren't really sent: read them at `/_mail` 
 
 ```bash
 python3 test_check.py
-node --test alerts/test.mjs cloudflare/test.mjs
+node --test alerts/test.mjs cloudflare/test.mjs cloudflare/open.test.mjs
 npx supabase@3.8.0 test db
 ```
 

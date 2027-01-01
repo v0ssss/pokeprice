@@ -6,6 +6,7 @@ import {h, money, plural, productLink} from '../docs/ui.js';
 import {fromFile, typeOf, slug, newFilters, groupOf, GROUPS, PLURAL} from '../docs/data.js';
 import {productView, productHead, listHead, pictureWords, pictureLink, pictureAlt, bay, shelf, darkShelf, kinds, filterSpace, compareWords, preNote, shopsView, shopPanel, SHOPS, setView, releasesView, RELEASES} from '../docs/views.js';
 import {weeklyView, weeklyHead} from '../docs/price-report.js';
+import {OPEN, SETS, pegs} from '../docs/pack-parts.js';
 
 const SITE = 'https://pokeprice.org', MANY = 5; // the same as in split.mjs: search engines are asked to list a product once this many shops sell it
 // the pages docs/app.js draws by itself. Search engines are asked to leave out the ones about someone's account
@@ -39,7 +40,8 @@ const checked = usual => (before = '', seconds = usual) => h('time', {datetime: 
 // The first price and date take far longer to write than the rest. Write one of each while starting up, before anyone is waiting.
 money(1); plural(1, 'shop'); checked(0)();
 
-const build = (shell, about, parts, data = '') => swap(swap(shell, 'head', head(about)), 'main', `<main class="w" id="main" tabindex="-1" data-first="${esc(about.path)}">${html(parts)}</main>${data}`);
+// `look` is a stylesheet that only this page has. It goes after the site's own
+const build = (shell, about, parts, data = '') => swap(swap(about.look ? shell.replace('</head>', `<link rel="stylesheet" href="${about.look}">\n</head>`) : shell, 'head', head(about)), 'main', `<main class="w" id="main" tabindex="-1" data-first="${esc(about.path)}">${html(parts)}</main>${data}`);
 const loading = () => h('div', null, darkShelf());
 // app.js reads the same file from the page, so it doesn't have to ask for it again. Text in a script like this never runs.
 const kept = text => `<script type="application/json" id="first">${text.replace(/</g, '\\u003c')}</script>`;
@@ -81,6 +83,12 @@ export async function answer(path, search, {shell, read}) {
   if (first === 'releases' && !name) { // the same goes for this one
     const text = await read('releases.json'), {checked: at, releases} = text ? JSON.parse(text) : {};
     return {status: 200, page: build(shell, {...RELEASES, path: '/releases', index: true}, releases ? releasesView(releases, {checked: checked(at)}) : [loading()])};
+  }
+
+  if (first === 'open' && !name) { // the top of it. Opening anything needs a script, so until then each pack leads to its set. The first set of a series has no page of its own
+    const prices = set => ['Mega Evolution', 'Scarlet & Violet'].includes(set) ? '/browse?' + new URLSearchParams({q: set}) : '/set/' + slug(set);
+    return {status: 200, page: build(shell, {...OPEN, path: '/open', index: true, look: '/open.css'}, h('div', {class: 'wide open'}, pegs(SETS, (s, inside) => h('a', {class: 'peg', href: prices(s)}, inside)).box,
+      h('section', {class: 'table'}, h('div', {class: 'table-in'}, h('div', {class: 'mat'}, h('div', {class: 'stage'}, h('p', {role: 'status', class: 'js'}, 'Getting the packs…'), h('noscript', null, h('p', null, 'Opening packs needs JavaScript. Each set’s name leads to its prices.'))))))))};
   }
 
   if (first === 'price-report') { // the newest one, or the one from a Sunday
