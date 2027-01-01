@@ -4,7 +4,7 @@ import {packPhotos} from './pack-photos.js';
 import {h, icon, painted} from './ui.js';
 import {pattern, setLook} from './art.js';
 
-export const OPEN = {title: 'Pokémon pack opening simulator, with Australian prices | PokePrice', description: 'Open pretend Pokémon TCG packs, booster boxes, tins and Elite Trainer Boxes. Flip every card and see what you’d have made or lost at today’s Australian prices.'};
+export const OPEN = {title: 'Pokémon pack opening simulator, in Australian dollars | PokePrice', description: 'Open pretend Pokémon TCG packs, booster boxes, tins and Elite Trainer Boxes. Flip every card and see what you’d have made or lost, in Australian dollars.'};
 
 // ---------- a booster pack ----------
 // A shop's photo, in the parts that come apart: the body, and the strip along the top in two halves. While it loads the pack is its set's colour. If it

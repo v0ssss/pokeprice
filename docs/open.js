@@ -5,7 +5,7 @@ import {h, put, icon, shape, money, price, plural, day, photo, painted, svg} fro
 import {bay} from './views.js';
 import {setColour, scrap} from './art.js';
 import {toOpen} from './packs.js';
-import {cardPhotos, cardBack} from './pack-photos.js';
+import {cardPhotos} from './pack-photos.js';
 import {ready, openPack, isGod, average, godWorth, crowd, counted, total, kindOf, RARITY} from './pack-engine.js';
 import {OPEN, SETS, packEl, pegs} from './pack-parts.js';
 import {music} from './pack-music.js';
@@ -56,14 +56,13 @@ function front(c, big) {
   e.append(i); next();
   return style(e, {'--k': inks[0]});
 }
+// The back is our own design, because the picture we found of the real one is on a site that asks others not to show it from there
 function rear() {
-  const e = h('span', {class: 'rear'}, svg({viewBox: '0 0 24 24'}, {d: 'M2 3.6A1.6 1.6 0 0 1 3.6 2h8.1c.5 0 .9.2 1.2.5l8.6 8.6a1.8 1.8 0 0 1 0 2.5l-7.9 7.9a1.8 1.8 0 0 1-2.5 0L2.5 12.9A1.7 1.7 0 0 1 2 11.7ZM7 9.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4Z', 'fill-rule': 'evenodd'})), src = cardBack();
-  if (src) e.append(h('img', {class: 'real-card', alt: '', draggable: 'false', ...painted(() => e.classList.add('real'), x => { x.target.remove(); e.classList.add('drawn'); }), src})); else e.classList.add('drawn');
-  return e;
+  return h('span', {class: 'rear'}, svg({viewBox: '0 0 24 24'}, {d: 'M2 3.6A1.6 1.6 0 0 1 3.6 2h8.1c.5 0 .9.2 1.2.5l8.6 8.6a1.8 1.8 0 0 1 0 2.5l-7.9 7.9a1.8 1.8 0 0 1-2.5 0L2.5 12.9A1.7 1.7 0 0 1 2 11.7ZM7 9.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4Z', 'fill-rule': 'evenodd'}));
 }
 const seen = new Map(); // pictures asked for early, so they're here when their card turns over
 const early = src => { if (!src || seen.has(src)) return; const i = new Image(); i.src = src; seen.set(src, i); if (seen.size > 60) seen.delete(seen.keys().next().value); };
-const fetchEarly = cards => { early(cardBack()); cards.forEach(c => early(cardPhotos(c, fuss(c) >= STAR)[0])); };
+const fetchEarly = cards => cards.forEach(c => early(cardPhotos(c, fuss(c) >= STAR)[0]));
 const worth = c => c.worth === undefined ? 'no price yet' : counted(c) ? 'worth ' + money(c.worth) : 'worth less than $1';
 const says = c => `${c.name}, ${title(c)}, ${worth(c)}`;
 const tagFor = c => counted(c) ? h('span', {class: 'price-tag', 'aria-hidden': 'true'}, price(c.worth)) : null;
@@ -73,7 +72,7 @@ function closer(c) {
   const on = day(Date.parse(record.at) / 864e5, true);
   site.ask(c.name, h('div', {class: 'closer'}, h('div', {class: 'cd face-up', role: 'img', 'aria-label': `The ${c.name} card`}, h('span', {class: 'cd-in'}, front(c, true))),
     h('div', {class: 'col'}, h('p', null, h('strong', null, title(c)), h('br'), `${c.set}, number ${c.no}`, c.shiny && !c.as && h('span', null, h('br'), 'Reverse foil')),
-      c.worth === undefined ? h('p', null, 'No price yet.') : h('p', null, price(c.worth), h('span', {class: 'mut sm'}, `What it sold for on TCGplayer, on ${on}${counted(c) ? '' : '. Under $1, so it counts as nothing'}.`)))),
+      c.worth === undefined ? h('p', null, 'No price yet.') : h('p', null, price(c.worth), h('span', {class: 'mut sm'}, `What it sold for in the United States, in Australian dollars, on ${on}${counted(c) ? '' : '. Under $1, so it counts as nothing'}.`)))),
     h('button', {class: 'b', type: 'button', onclick: site.closeAsk}, 'Close'));
 }
 function glint(e) { const c = e.target.closest?.('.cd.face-up'); if (!c) return; const r = c.getBoundingClientRect(); c.style.setProperty('--at', `${110 - (e.clientX - r.left) / r.width * 120}%`); }
@@ -450,5 +449,5 @@ function odds() {
     h('div', null, h('h2', null, `If 1,000 people opened ${n > 1 ? 'the same ' + called(p) : 'a pack'}`), h('p', null, `${ahead < 10 ? 'Almost nobody comes' : `About ${Math.round(ahead / 10)} in 100 come`} out ahead. The person in the middle ends up ${way(middle)}, and the average is ${way(mean)}.`), chart),
     h('div', null, h('h2', null, 'The odds'), [...now.sets.values()].flatMap(oddsOf),
       h('p', {class: 'fine-print'}, 'Card prices are what they sold for on ', out('https://www.tcgplayer.com/', 'TCGplayer'), ` in the United States, read on ${day(Date.parse(record.at) / 864e5, true)} through `, out('https://tcgcsv.com/', 'TCGCSV'), `, at $${record.rate.toFixed(2)} for each US dollar. A card under $1 counts as nothing, and so do sleeves, dice and promo cards.`),
-      h('p', {class: 'fine-print'}, 'This is pretend: nothing here is bought, sold or won. Card pictures come from ', out('https://tcgdex.dev/', 'TCGdex'), ', TCGplayer and ', out('https://archives.bulbagarden.net/wiki/File:Cardback.jpg', 'Bulbagarden'), ', and the cards and packs in them belong to The Pokémon Company.'))));
+      h('p', {class: 'fine-print'}, 'This is pretend: nothing here is bought, sold or won. Card pictures come from ', out('https://tcgdex.dev/', 'TCGdex'), ' and TCGplayer, and the cards and packs in them belong to The Pokémon Company.'))));
 }

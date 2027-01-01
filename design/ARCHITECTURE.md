@@ -246,7 +246,7 @@ Built in January 2027. `/open?p=NAME` puts one product on the table.
 - **Pictures:** `pack-photos.js` says where each one is, the best first, and the page tries them in turn. They all load from other websites, so nothing of Pokémon's is kept here. Each shows once it can be painted, and is only drawn when none of them load.
   - **Packs:** two shops' photos for each set, usually of different designs. Packs in a box take turns, and each is the other's spare.
   - **Cards:** TCGdex, then TCGplayer, which has every card by the number its price has. `missing` in a set's list is the rarities TCGdex has no pictures of: 30th Celebration's reprinted classics and its three secret Mews. Those 33 only come from TCGplayer. So do the patterns in foils, with the ordinary card as the spare.
-  - **The back of a card** is from Bulbagarden Archives. There's no spare, so if it goes the backs turn into our own design.
+  - **The back of a card** is our own design. Bulbagarden Archives has a picture of the real one, but asks other sites not to show its pictures from there.
   - **To check TCGdex has every picture in a set:** `https://api.tcgdex.net/v2/en/cards?id=like:me06-&image=null:` lists the ones it doesn't, for the set with that id.
 - **The risk:** the packs, cards and names belong to The Pokémon Company, and TCGCSV warns that pack simulators with card pictures often get shut down. If anyone objects, set `REAL` in `pack-photos.js` to `false`. Every pack and card is then drawn, and the page works as before.
 - **Music:** `pack-tune.js` has the notes and makes every sound with the browser's own audio, so there are no files. `pack-music.js` plays it a quarter of a second ahead. Browsers only allow sound after someone presses something, and tearing the pack is that.

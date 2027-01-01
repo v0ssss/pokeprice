@@ -4,7 +4,7 @@ import test from 'node:test';
 import {deepEqual, equal, ok, match, doesNotMatch, rejects, throws} from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {RATES} from '../docs/pull-rates.js';
-import {packPhotos, cardPhotos, cardBack} from '../docs/pack-photos.js';
+import {packPhotos, cardPhotos} from '../docs/pack-photos.js';
 import {slug} from '../docs/data.js';
 import {ready, openable, openPack, isGod, average, godWorth, crowd, counted, total, kindOf, RARITY} from '../docs/pack-engine.js';
 import {cardLists, firstPrices, readPrices, refresh} from '../card-prices.mjs';
@@ -90,7 +90,6 @@ test('every card has a real picture of its own, and somewhere else to get one', 
   const mews = ready(named.get('30th Celebration'), first).all.RGB, big = c => cardPhotos(c, true)[0];
   deepEqual(mews.map(c => [c.no, big(c)]), [['B', 717609], ['G', 717608], ['R', 717607]].map(([no, id]) => [no, `https://tcgplayer-cdn.tcgplayer.com/product/${id}_in_1000x1000.jpg`]));
   const pattern = ready(named.get('Ascended Heroes'), first).places[2].rest[0]; equal(cardPhotos(pattern)[0], at(pattern.shop)); match(cardPhotos(pattern)[1], /tcgdex/);
-  match(cardBack(), /^https:\/\/archives\.bulbagarden\.net\//);
 });
 test('the page starts with real prices for the newest sets', () => {
   deepEqual(lists.filter(l => openable(ready(l, first))).map(l => l.name).sort(), ['30th Celebration', 'Ascended Heroes', 'Chaos Rising', 'Delta Reign', 'Mega Evolution', 'Perfect Order', 'Phantasmal Flames', 'Pitch Black']);
@@ -155,7 +154,7 @@ const shell = readFileSync('docs/index.html', 'utf8');
 test('the page Cloudflare sends has every set, its own words and its own look, and no prices it might get wrong', async () => {
   const {status, page} = await answer('/open', '', {shell, read: async () => null});
   equal(status, 200);
-  match(page, /<title>Pokémon pack opening simulator, with Australian prices \| PokePrice<\/title>[^]*<link rel="canonical" href="https:\/\/pokeprice\.org\/open">/);
+  match(page, /<title>Pokémon pack opening simulator, in Australian dollars \| PokePrice<\/title>[^]*<link rel="canonical" href="https:\/\/pokeprice\.org\/open">/);
   ok(page.indexOf('href="/open.css"') > page.indexOf('href="style.css"'), 'its look goes on top of the site’s');
   doesNotMatch(page, /noindex/); equal(page.match(/class="peg"/g).length, PEGS.length);
   match(page, /href="\/set\/delta-reign"[^]*href="\/browse\?q=Scarlet\+%26\+Violet"|href="\/set\/delta-reign"[^]*href="\/browse\?q=Scarlet\+&#38;/);

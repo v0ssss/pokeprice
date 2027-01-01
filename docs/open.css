@@ -125,10 +125,8 @@
 .closer:has(.sideways) .cd{aspect-ratio:88/63}
 .closer .real-card.sideways{inset:0;width:100%;height:100%;transform:none}
 /* blank until the picture can be painted, so nobody sees a drawing first */
-:is(.open,.closer) .front:not(.drawn)>:not(.real-card),:is(.open,.closer) .rear:not(.drawn)>:not(.real-card),:is(.open,.closer) .rear:not(.drawn)::before{visibility:hidden}
+:is(.open,.closer) .front:not(.drawn)>:not(.real-card){visibility:hidden}
 :is(.open,.closer) .front:not(.real,.drawn){background:var(--lilac)}
-:is(.open,.closer) .rear:not(.drawn){background:#0b4a8f;box-shadow:none}
-:is(.open,.closer) .rear.real .real-card{opacity:1}
 :is(.open,.closer) .cd.waiting .cd-in{animation:waiting 1s ease-in-out infinite alternate}
 @keyframes waiting{to{transform:rotateY(180deg) scale(.95)}}
 :is(.open,.closer) .front.real{background:none;box-shadow:none}

@@ -72,5 +72,3 @@ export function cardPhotos({dex, shop, own}, big) {
   const one = dex && `${dex}/${big ? 'high' : 'low'}.webp`, two = `https://tcgplayer-cdn.tcgplayer.com/product/${shop}_${big ? 'in_1000x1000' : '400w'}.jpg`;
   return !REAL ? [] : own ? [two, one].filter(Boolean) : [one, two].filter(Boolean);
 }
-// the back of every English card, from Bulbagarden Archives: https://archives.bulbagarden.net/wiki/File:Cardback.jpg
-export const cardBack = () => REAL ? 'https://archives.bulbagarden.net/media/upload/thumb/1/17/Cardback.jpg/429px-Cardback.jpg' : null;

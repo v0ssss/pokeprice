@@ -23,7 +23,7 @@ export function privacy() {
     part('Who we are', p('PokePrice is run by ', config.RUN_BY || '[name to come]', '. For questions, requests and complaints about your details, write to ', contact(), '.')),
     part('If you don’t have an account',
       p('We don’t ask for your details. Other companies send parts of the site to your browser. As with any website, each one sees your IP address and which browser you use:'),
-      list('Cloudflare sends the site itself.', 'GitHub sends the prices.', 'Google sends the font.', 'The shops, and the companies that host their sites, send the product photos.', 'TCGdex, TCGplayer and Bulbagarden send the pictures of cards, only on the page for opening pretend packs.'),
+      list('Cloudflare sends the site itself.', 'GitHub sends the prices.', 'Google sends the font.', 'The shops, and the companies that host their sites, send the product photos.', 'TCGdex and TCGplayer send the pictures of cards, only on the page for opening pretend packs.'),
       p('When you follow a link to a shop, that shop’s own privacy policy applies.'),
       p('The Share button copies a product’s link or hands it to an app you choose. We don’t find out who you send it to.')),
     part('What we count',
