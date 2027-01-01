@@ -136,6 +136,12 @@ The top is in the page as sent, before any prices arrive, and it can be used str
 
 ## Product
 
+- **The way back:** a bar under the header, from edge to edge, that stays at the top of the screen as the page scrolls. All of it is one link.
+  - From Browse it says "Back to 28 products", with the search and filters that were on beside it. With nothing chosen it says "Back to all products".
+  - From a page with a name it says that name: "Back to Delta Reign", "Back to Elite Trainer Boxes", "Back to Gameology", "Back to home", "Back to your watchlist".
+  - It brings the list back as they left it: filters, sort, how many were showing and how far down they were. The product they came from has an outline and says "Just viewed" until the list changes.
+  - Someone who opens another product from "More like this", reloads, or logs in on the way still goes back to the same list.
+  - Someone who came from another site or a shared link has no list, so it says "Browse Elite Trainer Boxes, from every set". The page Cloudflare sends says that too, so the bar is always there and nothing moves.
 - On wide screens the photo is on the left, on the kind's colour, with everything else beside it. On phones the photo comes first. After that every width has the same order: the slider, the shops, the alert, price history with second-hand links, then "More like this".
 - Name, type, set, language, the best in-stock price and its shop. How far under the typical price it is comes just under the price. Then Buy, Watch and Share.
 - **Release date**, if we know it, in the details. Until that day it's under the name too, with the days left.
