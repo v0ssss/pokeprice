@@ -2,7 +2,7 @@
 
 PokePrice compares sealed Pokémon TCG prices and stock across Australian shops. It is being redesigned and opened to the public.
 
-Read `design/PROMPT.md` first, then `design/SPEC.md` and `design/ARCHITECTURE.md`. Screens are in `design/screenshots/` and `design/pages/`.
+Read `design/PROMPT.md` first, then `design/SPEC.md` and `design/ARCHITECTURE.md`. The live site, https://pokeprice.org, shows how the screens look.
 
 ## Never break these
 1. **One result per product.** Never one result per shop. Every shop's listing sits inside the product, and **Compare** opens them side by side.
@@ -23,4 +23,4 @@ Read `design/PROMPT.md` first, then `design/SPEC.md` and `design/ARCHITECTURE.md
 - At the end of each phase, update `README.md`. Describe only features that are live.
 - Australian English, plain wording, prices as `$1,234.50`.
 - Every control at least 44 px tall. Check at 390, 768 and 1280 px wide, in light and dark.
-- Preview: `python3 -m http.server 8000 -d docs`, then open port 8000 from the Ports tab.
+- Preview: `python3 preview.py --simple` (`python` on Windows), then open http://localhost:8000, or port 8000 from the Ports tab in a codespace. Leave out `--simple` to try accounts too, which needs Docker.

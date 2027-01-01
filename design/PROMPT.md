@@ -19,18 +19,14 @@ You are taking over PokePrice in this repository. The design is finished and the
 | `README.md` | Public introduction to the project, describing the site as it is today |
 | `design/SPEC.md` | Every page: contents, behaviour, states |
 | `design/ARCHITECTURE.md` | Current code, real data, target backend, database draft, risks |
-| `design/screenshots/desktop`, `design/screenshots/phone` | What each screen should look like |
-| `design/pages/*.html` | The same screens as plain HTML. Use their markup and `pokeprice.css` as the base |
-| `design/source/` | Original prototype source. `Browse.dc.html` holds the filter, sort and Compare logic. Don't ship these files: they need a separate tool to run |
 | `design/ORIGINAL-BRIEF.md` | The owner's first brief, for background only. `SPEC.md` wins where they differ |
 
 ## Before you write code
 
 1. Read the files above, then `docs/index.html`, `check.py`, `catalog.py` and `.github/workflows/check.yml`.
-2. Look at the screenshots, phone ones included.
-3. Run `git status` and `git log --oneline -5`. Later updates (an admin page, visit counts) were prepared in another chat and weren't on `main` when this was written. If you find any of that work here, keep it and ask about it.
-4. Work on the `redesign` branch. Create it if it doesn't exist.
-5. Reply with a short plan for phase 1 and any question that blocks you. Wait for a yes.
+2. Run `git status` and `git log --oneline -5`. Later updates (an admin page, visit counts) were prepared in another chat and weren't on `main` when this was written. If you find any of that work here, keep it and ask about it.
+3. Work on the `redesign` branch. Create it if it doesn't exist.
+4. Reply with a short plan for phase 1 and any question that blocks you. Wait for a yes.
 
 ## Phase 1: new design on the current data
 
