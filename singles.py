@@ -29,7 +29,7 @@ def load():
         total = max(int(c[0]) for c in cards["cards"] if c[2] in (*PLAIN, "DR", "ACE") and c[0].isdigit())
         for number, name, rarity, _, product, *foils in cards["cards"]:
             if number.isdigit():
-                found.setdefault((int(number), total), []).append({"id": str(product), "set": cards["name"], "words": set(norm(name).split()) - {"ex"}, "rarity": rarity, "foils": foils[0] if foils else {}})
+                found.setdefault((int(number), total), []).append({"id": str(product), "set": cards["name"], "words": set(norm(name).split()) - {"ex", "&", "and", "basic"}, "rarity": rarity, "foils": foils[0] if foils else {}})
     return found
 
 

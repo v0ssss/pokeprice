@@ -7,7 +7,7 @@ import {RATES} from '../docs/pull-rates.js';
 import {packPhotos, cardPhotos} from '../docs/pack-photos.js';
 import {slug} from '../docs/data.js';
 import {ready, openable, openPack, isGod, average, godWorth, crowd, counted, total, kindOf, RARITY} from '../docs/pack-engine.js';
-import {cardLists, firstPrices, readPrices, refresh} from '../card-prices.mjs';
+import {atShops, cardLists, firstPrices, readPrices, refresh} from '../card-prices.mjs';
 import {SETS, readCard} from '../card-lists.mjs';
 import {toOpen} from '../docs/packs.js';
 import {SETS as PEGS} from '../docs/pack-parts.js';
@@ -73,6 +73,14 @@ test('a card is worth what it sells for, in Australian dollars, and one under a 
   deepEqual([a.worth, a.reverse.worth, counted(a), counted(a.reverse), set.all.U[0].worth, counted(set.all.U[0]), counted(set.all.R[0]), counted(set.all.DR[0])], [.15, 3, 0, 3, undefined, 0, 0, 15]);
   equal(openable(set), false, 'half of its good cards have no price');
   deepEqual([a.dex, a.shop], ['https://x/001', 1]);
+});
+test('a card costs what the cheapest Australian shop asks, and a price that can’t be right doesn’t count', () => {
+  const shop = prices => ({at: 1, prices, missed: []}), record = {rate: 1.5, prices: {1: [10, 20], 2: [10], 4: [.1]}}; // $15, $30 reverse, $15 and 15 cents
+  const au = atShops({A: shop({1: 12, '1r': 31, 2: 14, 3: 5, 4: .5}), B: shop({1: 18, '1r': 29, 2: 16, 3: 6, 4: .8}), C: shop({1: 14, '1r': 33, 2: 1500, 3: 9, 4: .9}), D: shop({1: 17, 2: 'x'}), E: {}}, record);
+  deepEqual(au, {1: [12, 4], '1r': [29, 3], 2: [14, 2], 4: [.5, 3]}, 'card 2 has one price that can’t be right, and card 3 has nothing to check it against');
+  deepEqual([atShops(undefined, record), atShops({}, record)], [{}, {}]);
+  const l = {name: 'Surging Sparks', art: 'https://x', cards: [['001', 'A', 'C', 'G', 1], ['002', 'B', 'SIR', 'G', 2]]}, set = ready(l, {...record, au});
+  deepEqual([set.all.C[0], set.all.C[0].reverse, set.all.SIR[0]].map(c => [c.worth, c.shops]), [[12, 4], [29, 3], [14, 2]]);
 });
 test('a patterned foil has its own price, and its own line in the odds only where it’s a prize', () => {
   const l = named.get('Prismatic Evolutions'), set = ready(l, made(l));

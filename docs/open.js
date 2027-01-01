@@ -72,7 +72,7 @@ function closer(c) {
   const on = day(Date.parse(record.at) / 864e5, true);
   site.ask(c.name, h('div', {class: 'closer'}, h('div', {class: 'cd face-up', role: 'img', 'aria-label': `The ${c.name} card`}, h('span', {class: 'cd-in'}, front(c, true))),
     h('div', {class: 'col'}, h('p', null, h('strong', null, title(c)), h('br'), `${c.set}, number ${c.no}`, c.shiny && !c.as && h('span', null, h('br'), 'Reverse foil')),
-      c.worth === undefined ? h('p', null, 'No price yet.') : h('p', null, price(c.worth), h('span', {class: 'mut sm'}, `What it sold for in the United States, in Australian dollars, on ${on}${counted(c) ? '' : '. Under $1, so it counts as nothing'}.`)))),
+      c.worth === undefined ? h('p', null, 'No price yet.') : h('p', null, price(c.worth), h('span', {class: 'mut sm'}, `${c.shops ? `The ${c.shops > 1 ? `cheapest price at ${c.shops} Australian shops` : 'price at an Australian shop'} with it in stock` : `What it sold for in the United States, in Australian dollars, on ${on}. No Australian shop we check has it in stock near that price`}${counted(c) ? '' : '. Under $1, so it counts as nothing'}.`)))),
     h('button', {class: 'b', type: 'button', onclick: site.closeAsk}, 'Close'));
 }
 function glint(e) { const c = e.target.closest?.('.cd.face-up'); if (!c) return; const r = c.getBoundingClientRect(); c.style.setProperty('--at', `${110 - (e.clientX - r.left) / r.width * 120}%`); }
@@ -448,6 +448,6 @@ function odds() {
   put(luck, h('div', {class: 'luck-grid'},
     h('div', null, h('h2', null, `If 1,000 people opened ${n > 1 ? 'the same ' + called(p) : 'a pack'}`), h('p', null, `${ahead < 10 ? 'Almost nobody comes' : `About ${Math.round(ahead / 10)} in 100 come`} out ahead. The person in the middle ends up ${way(middle)}, and the average is ${way(mean)}.`), chart),
     h('div', null, h('h2', null, 'The odds'), [...now.sets.values()].flatMap(oddsOf),
-      h('p', {class: 'fine-print'}, 'Card prices are what they sold for on ', out('https://www.tcgplayer.com/', 'TCGplayer'), ` in the United States, read on ${day(Date.parse(record.at) / 864e5, true)} through `, out('https://tcgcsv.com/', 'TCGCSV'), `, at $${record.rate.toFixed(2)} for each US dollar. A card under $1 counts as nothing, and so do sleeves, dice and promo cards.`),
+      h('p', {class: 'fine-print'}, 'A card’s price is the cheapest at the Australian shops we check, when they have it in stock, new or nearly new. That’s what shops ask, and selling it to one would get less. If none has it, or only at under half or over 3 times what it sells for overseas, it has what it sold for on ', out('https://www.tcgplayer.com/', 'TCGplayer'), ` in the United States, read on ${day(Date.parse(record.at) / 864e5, true)} through `, out('https://tcgcsv.com/', 'TCGCSV'), `, at $${record.rate.toFixed(2)} for each US dollar. A card under $1 counts as nothing, and so do sleeves, dice and promo cards.`),
       h('p', {class: 'fine-print'}, 'This is pretend: nothing here is bought, sold or won. Card pictures come from ', out('https://tcgdex.dev/', 'TCGdex'), ' and TCGplayer, and the cards and packs in them belong to The Pokémon Company.'))));
 }

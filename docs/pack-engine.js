@@ -11,15 +11,16 @@ export const kindOf = c => c.as || c.r;
 export const counted = card => card.worth >= WORTH ? card.worth : 0;
 export const total = cards => cards.reduce((sum, c) => sum + counted(c), 0);
 
-// A set that's ready to open. `list` is its file from cards/, and `prices` is card-prices.json. A card nobody has a price for has no `worth`.
+// A set that's ready to open. `list` is its file from cards/, and the rest is card-prices.json. A card is worth what the cheapest Australian shop
+// asks, and `shops` is how many have it, or else what it sold for in the United States. One nobody has a price for has no `worth`.
 // `dex` and `shop` are for its picture: see cardPhotos() in pack-photos.js. A patterned foil has one of its `own`.
-export function ready(list, {rate, prices}) {
-  const aud = usd => usd === undefined ? undefined : Math.round(usd * rate * 100) / 100, all = {C: [], U: [], R: []}, balls = [], energy = [];
+export function ready(list, {rate, prices, au = {}}) {
+  const cost = (key, usd) => au[key] ? {worth: au[key][0], shops: au[key][1]} : {worth: usd === undefined ? undefined : Math.round(usd * rate * 100) / 100}, all = {C: [], U: [], R: []}, balls = [], energy = [];
   for (const [no, name, r, type, id, foils = {}] of list.cards) {
-    const [usual, reverse = usual] = prices[id] || [], about = {id: `${list.name} ${no}`, no: no.replace('+', ''), name, r, type, set: list.name, dex: list.missing?.includes(r) ? null : `${list.art}/${no}`, shop: id}, card = {...about, worth: aud(usual)};
+    const [usual, reverse = usual] = prices[id] || [], about = {id: `${list.name} ${no}`, no: no.replace('+', ''), name, r, type, set: list.name, dex: list.missing?.includes(r) ? null : `${list.art}/${no}`, shop: id}, card = {...about, ...cost(id, usual)};
     (all[r] ||= []).push(card);
-    if (PLAIN.includes(r)) card.reverse = {...about, worth: aud(reverse), shiny: true};
-    for (const [key, to, as] of [['m', all.MB ||= [], 'MB'], ['p', all.PB ||= [], 'PB'], ['e', energy]]) if (foils[key]) to.push({...about, id: `${about.id} ${key}`, shop: foils[key], own: true, worth: aud(prices[foils[key]]?.[0]), shiny: true, ...(as && !RATES[list.name].patterned ? {as} : {})});
+    if (PLAIN.includes(r)) card.reverse = {...about, ...cost(id + 'r', reverse), shiny: true};
+    for (const [key, to, as] of [['m', all.MB ||= [], 'MB'], ['p', all.PB ||= [], 'PB'], ['e', energy]]) if (foils[key]) to.push({...about, id: `${about.id} ${key}`, shop: foils[key], own: true, ...cost(foils[key], prices[foils[key]]?.[0]), shiny: true, ...(as && !RATES[list.name].patterned ? {as} : {})});
   }
   if (RATES[list.name].patterned) { balls.push(...all.PB); delete all.PB; }
   for (const k of Object.keys(all)) if (!all[k].length) delete all[k];
