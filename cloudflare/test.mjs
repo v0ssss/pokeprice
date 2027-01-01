@@ -2,8 +2,8 @@
 import test, {mock} from 'node:test';
 import {deepEqual, equal, match, doesNotMatch, ok} from 'node:assert/strict';
 import {crc32, gunzipSync, inflateSync} from 'node:zlib';
-import {addresses, split, websites} from '../split.mjs';
-import {group, fromIndex, fromFile, towards, search, results, firstLook, newFilters, browseLink, pageFilters, readFilters, slug, PLURAL, TYPES, GROUPS, ACCESSORIES, groupOf, faces, alike, coverDeal, picks, packBuys, newestSets, setFacts, showcase, stockStep, sortShops, findShops, justIn, drops, sorts, writeFilters, typeOf, typical, limitRange, shopsWithin, priceLimits, listingNotes, today, stretches, shopList, releaseList, releaseOf, releaseMonths, dayOf, WRONG} from '../docs/data.js';
+import {addresses, split, websites, corrected} from '../split.mjs';
+import {group, fromIndex, fromFile, towards, search, results, firstLook, newFilters, browseLink, pageFilters, readFilters, slug, PLURAL, TYPES, GROUPS, ACCESSORIES, groupOf, faces, alike, coverDeal, picks, packBuys, newestSets, setFacts, showcase, stockStep, sortShops, findShops, justIn, trusted, weekMoves, bigMoves, drops, sorts, writeFilters, typeOf, typical, limitRange, shopsWithin, priceLimits, listingNotes, today, stretches, shopList, releaseList, releaseOf, releaseMonths, dayOf, WRONG} from '../docs/data.js';
 
 import {COUNTS, TABLE, packsInside, perPack, bestBuy} from '../docs/packs.js';
 
@@ -707,9 +707,150 @@ test('what just came into stock: the last week, newest first, and nothing from a
   equal(justIn(group(world([listing({since: 0}), listing({since: NOW - 5})]))).length, 0, 'the first time a shop is read, everything looks new');
 });
 test('the week’s biggest price drops need a week of prices and four real drops', () => {
-  const groups = group(world(['A', 'B', 'C', 'D', 'E'].flatMap((s, k) => sold('Tin', s, [100 - k * 10])))), was = (keys, days = -9) => Object.fromEntries(keys.map(s => [`English|Tin|${s}`, [[on(days), 100]]]));
-  deepEqual(drops(groups, was(['A', 'B', 'C', 'D', 'E'])).map(d => [d.g.name, d.change.percent]), [['E Tin', -40], ['D Tin', -30], ['C Tin', -20], ['B Tin', -10]]);
+  const groups = group(world(['A', 'B', 'C', 'D', 'E'].flatMap((s, k) => sold('Tin', s, same(5, 100 - k * 10))))), was = (keys, days = -9) => Object.fromEntries(keys.map(s => [`English|Tin|${s}`, [[on(days), 100]]]));
+  deepEqual(drops(groups, was(['A', 'B', 'C', 'D', 'E'])).map(d => [d.g.name, d.was, d.now, d.percent]), [['E Tin', 100, 60, -40], ['D Tin', 100, 70, -30], ['C Tin', 100, 80, -20], ['B Tin', 100, 90, -10]]);
   deepEqual([drops(groups, was(['A', 'B', 'C', 'D'])), drops(groups, was(['A', 'B', 'C', 'D', 'E'], -6)), drops(groups, {})], [[], [], []], 'three drops, six days, and nothing yet');
+});
+
+// ---------- the weekly price report ----------
+const one = (prices, more, type = 'Tin') => group(world(sold(type, 'X', prices, more))).values().next().value;
+test('a price only counts in the week’s changes when five shops have it and it doesn’t look like a mistake', () => {
+  deepEqual(trusted(one([90, 100, 110, 120, 130])), {price: 110, shops: 5});
+  equal(trusted(one([90, 100, 110, 120])), null, 'four shops');
+  equal(trusted(one(same(9), {status: 'preorder'})), null, 'nobody has it yet');
+  equal(trusted(one([60, ...same(5)])).shops, 6);
+  equal(trusted(one([59, ...same(5)])), null, 'over 40% under the typical price');
+  equal(trusted(one(same(6), {}, 'Case / multi-buy')), null, 'a case');
+  equal(trusted(one(same(6), {kind: 'accessory'})), null, 'a binder');
+  equal(trusted(group(world([listing({price: 90, title: 'Delta Reign Booster Box (pre-owned)'}), ...sold('Booster Box', 'Delta Reign', same(6))])).values().next().value), null, 'the cheapest is pre-owned');
+  equal(trusted(group(world([listing({price: 90, store: 'Shop C'}), ...sold('Booster Box', 'Delta Reign', same(6))])).values().next().value), null, 'the cheapest is from a shop that didn’t answer');
+});
+test('the week’s changes: 5% and $2 or more, the biggest first, and never from a price that was a mistake', () => {
+  const groups = group(world(Object.entries({A: 87.5, B: 95, C: 95.6, D: 100, E: 105, F: 130, G: 100}).flatMap(([set, price]) => sold('Tin', set, same(5, price))).concat(sold('Booster Pack', 'P', same(5, 9))))), was = {G: {price: 62, typical: 110}, P: {price: 10.9}};
+  const moves = weekMoves(groups, g => g.set === 'D' ? null : was[g.set] || {price: 100}), list = way => bigMoves(moves, way).map(m => [m.g.set, m.was, m.now, m.percent]);
+  deepEqual(moves.map(m => m.g.set), ['A', 'B', 'C', 'E', 'F', 'P'], 'nothing to compare D with, and G’s old price was a mistake');
+  deepEqual(list(-1), [['A', 100, 87.5, -13], ['B', 100, 95, -5]], 'not 4.4%, and not 17% of a $10.90 pack');
+  deepEqual(list(1), [['F', 100, 130, 30], ['E', 100, 105, 5]]);
+});
+
+const sundays = (date, time = '07:12') => Date.parse(`${date}T${time}+11:00`) / 1000, tins = (prices, more) => Object.entries(prices).flatMap(([set, price]) => sold('Tin', set, [price, ...same(5, Math.round(price * 105) / 100)], more));
+const week = (prices, from = '2027-01-01') => Object.fromEntries(Object.entries(prices).map(([set, price]) => [`English|Tin|${set}`, [[from, price, 'Shop 1', price * 1.1, 6]]]));
+const LAST = {A: 100, B: 100, C: 100, D: 100, E: 50}, NOW_ = {A: 80, B: 90, C: 130, D: 99.5, E: 55};
+const morning = (when = sundays('2027-01-10'), {items = tins(NOW_), days = week(LAST), ...more} = {}) => { const files = split({data: {...world(items), checked: when}, days, ...more}); return {files, page: json(files, 'price-report.json'), record: json(files, 'price-reports.json')}; };
+test('a report is made at the first check from 7 am on a Sunday, once there’s a full week to compare', () => {
+  const early = morning(sundays('2027-01-10', '06:59'));
+  deepEqual([early.record, early.page.first, early.page.date, early.page.picks.length], [{}, '2027-01-10', undefined, 2], 'until then the page says when, with a few popular products');
+  ok(early.page.picks.every(g => g.image && g.slug && g.items.length === 1));
+  doesNotMatch(early.files.get('sitemap.xml'), /price-report/);
+  const {page, record, files} = morning(sundays('2027-01-10', '07:00'));
+  deepEqual([Object.keys(record), page.date, page.since, page.time, page.newest, page.earlier], [['2027-01-10'], '2027-01-10', '2027-01-03', '7:00 am', '2027-01-10', []]);
+  equal(files.get('price-report/2027-01-10.json'), files.get('price-report.json'));
+  match(files.get('sitemap.xml'), /org\/price-report<\/loc>.*\n.*org\/price-report\/2027-01-10<\/loc>/);
+  for (const [when, first] of [['2027-01-09', '2027-01-10'], ['2027-01-11', '2027-01-17']]) deepEqual([morning(sundays(when)).record, morning(sundays(when)).page.first], [{}, first], when);
+  const short = morning(sundays('2027-01-10'), {days: week(LAST, '2027-01-04')});
+  deepEqual([short.record, short.page.first], [{}, '2027-01-17'], 'six days of prices');
+  deepEqual(morning(sundays('2027-01-10'), {days: {}}).page.first, '2027-01-17', 'none at all');
+});
+test('trouble with the report never stops the prices, and its record goes on as it was', () => {
+  const {error} = console, said = [], reports = {...morning().record, '2027-01-17': {date: '2027-01-17'}};
+  console.error = (...x) => said.push(x);
+  try {
+    const {files, record} = morning(sundays('2027-01-18'), {reports});
+    deepEqual([record, said.length, files.has('price-report.json')], [reports, 1, false]);
+    ok(['product/a-tin-english.json', 'search.json.gz', 'sitemap.xml'].every(name => files.has(name)));
+  } finally { console.error = error; }
+});
+test('a report has what got cheaper and dearer, and what each kind costs', () => {
+  const {page, record} = morning();
+  deepEqual([page.of, page.down, page.up], [5, 2, 2], 'half a per cent isn’t cheaper');
+  equal(morning(undefined, {days: {'English|Tin|A': [['2027-01-01', 200], ['2027-01-03', 100], ['2027-01-04', 60]]}}).page.drops[0].was, 100, 'the price a week ago to the day, not before or after');
+  deepEqual(page.drops.map(d => [d.name, d.was, d.items[0].price, d.items[0].store, d.total]), [['A Tin', 100, 80, 'Shop 1', 6], ['B Tin', 100, 90, 'Shop 1', 6]]);
+  deepEqual(page.rises.map(d => [d.name, d.was, d.price, d.shops]), [['C Tin', 100, 130, 6], ['E Tin', 50, 55, 6]]);
+  doesNotMatch(JSON.stringify([page.rises, page.guide]), /Shop/, 'no shop is named for a dearer price');
+  doesNotMatch(JSON.stringify(page), /https:\/\/shop\.example/, 'links to shops stay in the record');
+  ok(record['2027-01-10'].drops.every(d => d.url.startsWith('https://shop.example/')));
+  const many = Object.fromEntries(Array.from({length: 20}, (_, k) => ['S' + k, 80])), long = morning(undefined, {items: tins(many), days: week(Object.fromEntries(Object.keys(many).map((s, k) => [s, 90 + k])))});
+  deepEqual([long.page.down, long.page.drops.length, long.record['2027-01-10'].drops.length, long.page.drops[0].name], [20, 8, 12, 'S19 Tin'], 'the record keeps spares');
+  const box = (set, shops, price, more) => sold('Booster Box', set, [price, ...same(shops - 1, price + 20)], more), {page: {guide}} = morning(undefined, {items: [box('A', 5, 200), box('B', 9, 300), box('C', 4, 90), box('J', 6, 90, {lang: 'Japanese', key: 'Japanese|Booster Box|J'})].flat(),
+    days: {'English|Booster Box|B': [['2027-01-01', 310, 'Shop 1', 350, 9]], 'English|Booster Box|A': [['2026-12-28', 200]]}});
+  deepEqual(guide.map(k => [k.type, k.lang, k.rows.map(r => [r.name, r.price, r.typical, r.before, r.shops])]), [['Booster Box', 'English', [['B Booster Box', 300, 320, 350, 9], ['A Booster Box', 200, 220, undefined, 5]]], ['Booster Box', 'Japanese', [['J Booster Box', 90, 110, undefined, 6]]]], 'the ones most shops have, and only kinds with something in them');
+});
+test('a report keeps the prices of its morning, and says what has changed since', () => {
+  const {record} = morning(), later = (prices, more = {}) => morning(sundays('2027-01-10', '15:00'), {items: tins(prices), reports: record, ...more});
+  const same_ = later(NOW_);
+  deepEqual([same_.record, same_.page.time, same_.page.drops.map(d => d.now)], [record, '7:12 am', [undefined, undefined]]);
+  const {page, record: kept} = later({...NOW_, A: 85, C: 99});
+  deepEqual(kept, record);
+  deepEqual([page.drops.map(d => [d.items[0].price, d.now]), page.rises.map(d => [d.price, d.now])], [[[80, 85], [90, undefined]], [[130, 99], [55, undefined]]]);
+  const none = morning(sundays('2027-01-12'), {items: [...tins({A: 80}, {status: 'sold'}), ...tins({C: 130})], reports: record}).page;
+  deepEqual(none.drops.map(d => [d.name, d.now, d.gone]), [['A Tin', 0, undefined], ['B Tin', undefined, true]], 'sold out everywhere, and not listed any more');
+  const next = morning(sundays('2027-01-17'), {items: tins({A: 70, B: 90}), days: week({A: 80, B: 90}), reports: record});
+  deepEqual([Object.keys(next.record), next.page.date, next.page.newest, next.page.earlier, next.page.drops.map(d => [d.name, d.was])], [['2027-01-10', '2027-01-17'], '2027-01-17', '2027-01-17', ['2027-01-10'], [['A Tin', 80]]]);
+  deepEqual([json(next.files, 'price-report/2027-01-10.json').newest, json(next.files, 'price-report/2027-01-10.json').earlier], ['2027-01-17', []], 'an old one leads to the newest');
+  const without = morning(sundays('2027-01-12'), {items: tins(NOW_).map(i => ({...i, store: i.store.replace('Shop 1', 'Shop 9')})), reports: record}).page;
+  deepEqual(without.drops.map(d => d.items), [[{status: 'in', price: 80}], [{status: 'in', price: 90}]], 'a shop that’s off the site isn’t named');
+});
+test('a listing that turns out to be another product takes its row out of the report, for good', () => {
+  const items = tins(NOW_), first = morning(undefined, {items}), url = items[0].url, again = (more, list = items) => morning(sundays('2027-01-10', '09:00'), {items: list, reports: first.record, ...more});
+  equal(first.page.drops[0].name, 'A Tin');
+  for (const [what, wrong] of [['left out by hand', {[url]: null}], ['every option of it', {[url]: null, x: 'y'}]]) deepEqual(again({wrong}).page.drops.map(d => d.name), ['B Tin'], what);
+  const option = items.map(i => i.url === url ? {...i, url: url + '?variant=1'} : i), moved = items.map(i => i.url === url ? {...i, key: 'English|Tin|Other', name: 'Other Tin', set: 'Other'} : i);
+  deepEqual(morning(sundays('2027-01-10', '09:00'), {items: option, reports: morning(undefined, {items: option}).record, wrong: {[url]: null}}).page.drops.map(d => d.name), ['B Tin'], 'a page with several options');
+  const after = again({}, moved);
+  deepEqual(after.page.drops.map(d => d.name), ['B Tin'], 'matched to another product now');
+  deepEqual(again({reports: after.record}).page.drops.map(d => d.name), ['B Tin'], 'and it doesn’t come back');
+  deepEqual(again({wrong: {'https://elsewhere.example/1': null}}).record, first.record);
+  const better = items.map(i => i.set === 'A' ? {...i, key: 'English|Tin|A2', name: 'A2 Tin'} : i), renamed = again({old: record(first.files), before: items}, better).page;
+  deepEqual([renamed.drops[0].name, renamed.drops[0].key, renamed.drops[0].slug, renamed.drops[0].items[0].price], ['A2 Tin', 'English|Tin|A2', 'a2-tin-english', 80], 'a product with a better name keeps its row');
+  ok(corrected() && typeof corrected() === 'object');
+});
+test('the report’s page arrives whole, and stays off search engines until there’s a report', async () => {
+  const waits = morning(sundays('2027-01-09')), done = morning(sundays('2027-01-17'), {items: tins({...NOW_, A: 70}, {name: undefined}), days: week(NOW_), reports: morning().record}), kept = new Map(files);
+  const at = async (from, path) => { files.clear(); for (const [k, v] of from) files.set(k, v); const p = await open(path); equal(asked.length <= 1, true, 'one small file'); return p; };
+  try {
+    const before = await at(waits.files, '/price-report');
+    equal(before.status, 200);
+    ok(hidden(before));
+    for (const words of ['>Weekly price report</h1>', 'The first one comes out on ', 'Sunday 10 January 2027', 'A Tin']) ok(before.main.includes(words), words);
+    const now = await at(done.files, '/price-report');
+    equal(now.status, 200);
+    equal(hidden(now), false);
+    for (const words of ['<title>Pokémon TCG prices in Australia this week | PokePrice</title>', '<link rel="canonical" href="https://pokeprice.org/price-report">', 'The week to 17 January 2027 at Australian shops: 1 product cheaper and 0 dearer']) ok(now.head.includes(words), words);
+    for (const words of ['Sunday 17 January 2027', '>1</b>', '>0</b>', 'Out of 5 products in stock at five shops or more. In-stock prices from 7:12 am Sydney time, postage not included.', 'At Shop 1, best of 6', 'href="/product/a-tin-english"', '▼ 13%', 'was $80.00', 'How we work it out', 'on 17 January next to its cheapest price on 10 January', 'not advice', 'href="/price-report/2027-01-10"']) ok(now.main.includes(words), words);
+    doesNotMatch(now.main, /See the newest report/, 'it is the newest');
+    for (const p of [before, now]) { doesNotMatch(p.main, /<button|style=| on[a-z]+=|undefined|NaN|\[object/); equal(p.body.match(/<h1/g).length, 1); match(p.main, /class="b[^"]* hold" aria-hidden="true"/); }
+    equal(JSON.parse(/<script type="application\/json" id="first">([^]*?)<\/script>/.exec(now.body)[1]).date, '2027-01-17', 'the browser reads the same file from the page');
+    const old = await at(done.files, '/price-report/2027-01-10');
+    for (const words of ['<title>Pokémon TCG prices in Australia, 10 January 2027 | PokePrice</title>', '<link rel="canonical" href="https://pokeprice.org/price-report/2027-01-10">']) ok(old.head.includes(words), words);
+    for (const words of ['href="/price-report">See the newest report', 'Now $70.00', 'Dearer this week', '▲ 30%, was $100.00. In stock at 6 shops']) ok(old.main.includes(words), words);
+    for (const path of ['/price-report/2027-01-11', '/price-report/soon', '/price-report/..%2Fdata']) { const p = await at(done.files, path); equal(p.status, 404, path); match(p.main, /We can’t find that report/); }
+    const nothing = await at(new Map(), '/price-report');
+    deepEqual([nothing.status, hidden(nothing), /comes out on a Sunday soon/.test(nothing.main)], [200, true, true], 'before the first check that makes the file');
+  } finally { files.clear(); for (const [k, v] of kept) files.set(k, v); }
+});
+test('a shop’s words can’t become part of the report', async () => {
+  const kept = new Map(files), bad = tins(NOW_).map(i => ({...i, name: `${i.set} ${NASTY}`}));
+  try {
+    files.clear(); for (const [k, v] of morning(undefined, {items: bad}).files) files.set(k, v);
+    const p = await open('/price-report');
+    doesNotMatch(p.body, /<img src=x|<script>alert/);
+    ok(p.main.includes('&#60;img src=x onerror=alert(1)&#62;'));
+  } finally { files.clear(); for (const [k, v] of kept) files.set(k, v); }
+});
+test('the browser adds the email and watch buttons, and nothing leads to a product that has gone', async () => {
+  const {weeklyView} = await import('../docs/price-report.js'), made = [], tools = {button: (cls, words) => { made.push([cls, words]); return h('button', {class: cls}, words); }, corner: g => h('button', {class: 'corner'}, g.name)};
+  const {page} = morning(), first = html(weeklyView(page, tools));
+  deepEqual(made, [['b', 'Email me this on Sundays'], ['b ink', 'Email me this on Sundays']]);
+  equal(first.match(/class="corner"/g).length, 2);
+  doesNotMatch(html(weeklyView(page, {})), /button|hold|Get it by email/, 'without email there’s no way to ask for it');
+  const later = morning(sundays('2027-01-17'), {items: tins({C: 140}), days: week({C: 140}), reports: morning().record}), old = json(later.files, 'price-report/2027-01-10.json'), text = html(weeklyView(old, tools));
+  match(text, /See the newest report/);
+  equal(text.match(/No shop lists it now/g).length, 3, 'two drops and one rise');
+  deepEqual([...new Set(text.match(/href="\/product[^"]*"/g))], ['href="/product/c-tin-english"']);
+  equal(text.match(/class="corner"/g), null);
+  match(html(weeklyView(morning(sundays('2027-01-12'), {items: tins({A: 80}, {status: 'sold'}), reports: morning().record}).page, {})), /At Shop 1, best of 6.*Not in stock now/s);
+  for (const [n, wide, xl] of [[1, 0, 1], [2, 2, 0], [3, 1, 0], [4, 0, 0], [5, 3, 0], [8, 0, 0]]) { const p = {...page, drops: Array.from({length: n}, () => page.drops[0])}, out = html(weeklyView(p, {})); deepEqual([out.match(/tile-wide/g)?.length || 0, out.match(/tile-xl/g)?.length || 0], [wide, xl], `${n} drops fill their rows`); }
+  match(html(weeklyView({...page, drops: [], down: 0}, {})), /class="mosaic of-1"/);
 });
 // ---------- a set's own page ----------
 test('the photos at the top of a set: its booster box, then another kind of product each time', () => {
@@ -1126,6 +1267,22 @@ test('the browser, the worker and the database agree on what counts', async () =
   equal(/p_shop ~ '([^']+)'/.exec(sql)[1], /SHOP = \/(.+?)\/;/.exec(code)[1].replace('(?=.{4,100}$)', ''));
   const {PRIVATE, APP} = await import('./pages.mjs');
   for (const page of Object.keys({...PRIVATE, ...APP})) ok(/^[a-z-]{1,20}$/.test(page), page); // each of the site's own pages can be counted
+});
+
+// ---------- the Unsubscribe button email apps show ----------
+async function stops(query, method = 'POST') {
+  const saved = [];
+  globalThis.fetch = async (url, options) => { saved.push([String(url).split('/').at(-1), JSON.parse(options.body)]); return new Response('true'); };
+  try { const r = await worker.fetch(new Request('https://pokeprice.org/unsubscribe?' + query, {method, body: method === 'POST' ? 'List-Unsubscribe=One-Click' : undefined}), {ASSETS: {fetch: async () => new Response(shell)}}, {waitUntil() {}}); return {status: r.status, to: r.headers.get('Location'), saved}; } finally { globalThis.fetch = real; }
+}
+test('the Unsubscribe button works without a page, and the one in the price report only stops that email', async () => {
+  const code = '0b0bf219-0000-4000-8000-000000000001';
+  deepEqual(await stops('token=' + code), {status: 200, to: null, saved: [['unsubscribe', {p_token: code}]]});
+  deepEqual(await stops(`token=${code}&only=report`), {status: 200, to: null, saved: [['unsubscribe', {p_token: code, p_only: 'report'}]]});
+  deepEqual((await stops(`token=${code}&only=everything`)).saved, [['unsubscribe', {p_token: code}]], 'anything else stops them all');
+  deepEqual(await stops('token=nonsense&only=report'), {status: 400, to: null, saved: []});
+  deepEqual(await stops(`token=${code}&only=report`, 'GET'), {status: 302, to: `https://pokeprice.org/unsubscribe#token=${code}&only=report`, saved: []}, 'in a browser, the page asks');
+  equal((await stops('token=' + code, 'GET')).to, 'https://pokeprice.org/unsubscribe#token=' + code);
 });
 
 // ---------- reports of wrong matches ----------

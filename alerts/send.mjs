@@ -1,23 +1,27 @@
 // Emails people about the products they watch, and the owner about listings that visitors say are wrong. It runs after each price check, on
 // its own, so it can't slow down or break the prices.
 //
-//     node alerts/send.mjs folder-with-data.json-history.json-and-names.json
+//     node alerts/send.mjs folder-with-data.json-history.json-names.json-and-price-report.json
 //
 // The settings come from the environment: see connect() below. Its output is public, so it only ever says how many, never who.
 import {existsSync, readFileSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
 import {group, released} from '../docs/data.js';
-import {finder, sees, plan, describe, summary, summaryDue, sydney} from './plan.mjs';
+import {finder, sees, plan, settingsOf, describe, summary, summaryDue, weeklyDue, weeklyNews, sydney} from './plan.mjs';
 import {render, reported} from './email.mjs';
 
 const sleep = ms => new Promise(done => setTimeout(done, ms));
+// How many people a day get the weekly price report in an email of its own. Resend's free plan takes 100 emails a day, and price alerts and logins need some.
+// The rest get it on Monday and Tuesday, so with more than 180 people some would miss out: upgrade before that, then make this bigger.
+const REPORTS = 60;
 
-export async function run({data, past, addresses = {}, db, mail, site, contact, runBy, now = Date.now(), hold = true, pause = 150}) {
+export async function run({data, past, addresses = {}, weekly, db, mail, site, contact, runBy, now = Date.now(), hold = true, pause = 150}) {
   if (now / 1000 - data.checked > 3 * 3600) throw new Error('The prices are too old to send alerts about');
   const groups = group(data), facts = {find: finder(groups, addresses.moved), stores: data.stores, past, checked: data.checked, releases: released(data.releases, groups)}, count = {people: 0, sent: 0, later: 0, refused: 0, problems: 0};
   for (const g of groups.values()) g.slug = addresses.names?.[g.key]; // where its page is
-  let closed = false; // the email service won't take any more for now
+  let closed = false, left; // closed: the email service won't take any more for now. left: how many more price reports can go today
+  const room = async () => (left ??= await db.weekly(new Date(now - 12 * 3600e3).toISOString(), REPORTS).then(list => REPORTS - list.length, () => { count.problems++; return 0; })) > 0;
 
   async function deliver(person, token, email) {
     if (closed) { count.later++; return; }
@@ -30,18 +34,22 @@ export async function run({data, past, addresses = {}, db, mail, site, contact, 
   }
   async function turn(person) {
     // left over from a run that was cut short. Someone who has unsubscribed since then gets none of them.
-    const on = person.settings?.email_on ?? true;
-    for (const email of person.unsent) if (on || email.kind === 'test') await deliver(person, person.token, email);
+    const {email_on, report} = settingsOf(person);
+    for (const email of person.unsent) if (email.kind === 'test' || email_on && (report || email.kind !== 'report')) await deliver(person, person.token, email);
 
     const {items, hits, seen, prices} = plan(person, facts, now, {hold}), emails = [];
     const add = (kind, detail) => emails.push({id: randomUUID(), kind, detail});
     if (items.length) add('alert', {items});
-    const due = summaryDue(person, now);
-    if (due) {
-      const {detail, prices} = summary(person, facts, now);
-      if (detail) add('summary', detail);
-      for (const [id, last] of Object.entries(prices)) seen[id] = {...seen[id], last};
-    }
+    // Their summary, and the weekly price report. Both go in one email when they're due together, and then it doesn't count towards the limit.
+    const week = weeklyDue(person, weekly, now), due = week !== 'wait' && summaryDue(person, now), sum = due ? summary(person, facts, now) : {prices: {}}, best = week === 'now' && weeklyNews(weekly);
+    for (const [id, last] of Object.entries(sum.prices)) seen[id] = {...seen[id], last};
+    if (person.seen.report) seen.report = person.seen.report; // the last one they were sent
+    const goes = best && best.drops.length + best.rises.length > 0 && (sum.detail || await room());
+    if (goes) {
+      add('report', {...best, ...(sum.detail ? {summary: sum.detail} : {})});
+      seen.report = best.date;
+      if (!sum.detail) left--;
+    } else if (sum.detail) add('summary', sum.detail);
     if (person.test_at) {
       const {g, view} = person.watches.map(w => sees(w, facts)).find(x => x.view?.items.length) || {}, i = view?.items[0];
       add('test', {items: g ? [describe(g, {why: 'now', from: i}, past[g.key], data.stores[i.store]?.last_ok || data.checked)] : []});
@@ -98,6 +106,8 @@ export function database(url, key, get = fetch) {
     work: after => call('POST', 'rpc/alert_work', after ? {p_after: after} : {}),
     record: args => call('POST', 'rpc/record_alerts', args),
     update: (id, change) => call('PATCH', `emails?id=eq.${id}`, change),
+    // the weekly price reports made since then, without the ones that went with a summary
+    weekly: (since, limit) => call('GET', `emails?select=id&kind=eq.report&detail-%3Esummary=is.null&made_at=gt.%22${since}%22&limit=${limit}`),
     // the reports from visitors that haven't been passed on, and any that were since then
     reports: since => call('GET', `reports?select=id,product,url,why,note,sent_at&or=(sent_at.is.null,sent_at.gt.%22${since}%22)&order=id&limit=1000`),
     passed: (ids, sent_at) => call('PATCH', `reports?id=in.(${ids})`, {sent_at}),
@@ -140,8 +150,8 @@ export function connect(env) {
   return {site, contact, runBy, db: database(need('SUPABASE_URL').replace(/\/+$/, ''), need('SUPABASE_SECRET_KEY')), mail: test ? mailbox(test) : resend(need('RESEND_API_KEY'), need('ALERTS_FROM'), contact)};
 }
 export function prices(folder) {
-  const read = name => JSON.parse(readFileSync(`${folder}/${name}.json`, 'utf8'));
-  return {data: read('data'), past: read('history'), addresses: existsSync(`${folder}/names.json`) ? read('names') : {}};
+  const read = name => JSON.parse(readFileSync(`${folder}/${name}.json`, 'utf8')), maybe = name => existsSync(`${folder}/${name}.json`) ? read(name) : undefined;
+  return {data: read('data'), past: read('history'), addresses: maybe('names'), weekly: maybe('price-report')};
 }
 export function report({people, sent, later, refused, problems, reports}) {
   console.log(`${people} people checked, ${sent} emails sent, ${later} waiting, ${refused} refused, ${problems} problems${reports ? `, ${reports} reports passed on` : ''}`);

@@ -2,7 +2,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {CASES, group, released, search, newFilters} from '../docs/data.js';
-import {finder, plan, summary, summaryDue, sydney} from './plan.mjs';
+import {finder, plan, summary, summaryDue, weeklyDue, weeklyNews, sydney} from './plan.mjs';
 import {render} from './email.mjs';
 import {run, resend, database} from './send.mjs';
 
@@ -300,6 +300,18 @@ test('summaries go out from 7 am in Sydney, once', () => {
   ok(summaryDue({settings: null, weekly: true}, sunday) && !summaryDue({settings: null, weekly: false}, sunday), 'the tick box when signing up');
   equal(sydney(Date.parse('2027-07-03T21:05Z')).hour, 7, 'winter time too');
 });
+test('the weekly price report is due on the Sunday morning it’s from, for people who asked for it', () => {
+  const report = {date: '2027-01-10', at: Date.parse('2027-01-09T20:10Z') / 1000}, asked = {settings: {...SET, report: true, report_at: '2027-01-05T00:00Z'}, seen: {}}; // 7:10 am on Sunday 10 January in Sydney
+  const due = (time, person = {}, r = report) => weeklyDue({...asked, ...person}, r, Date.parse(time));
+  deepEqual(['2027-01-09T20:15Z', '2027-01-10T00:59Z', '2027-01-10T01:00Z'].map(t => due(t)), ['now', 'now', ''], 'from 7 am until noon');
+  deepEqual([due('2027-01-09T20:15Z', {settings: SET}), due('2027-01-09T20:15Z', {settings: null}), due('2027-01-09T20:15Z', {settings: {...asked.settings, email_on: false}}), due('2027-01-09T20:15Z', {seen: {report: '2027-01-10'}})], ['', '', '', ''], 'not asked, emails off, or had it already');
+  deepEqual([due('2027-01-09T20:15Z', {settings: null, report: true, joined: '2027-01-01T00:00Z'}), due('2027-01-09T20:15Z', {seen: {report: '2027-01-03'}})], ['now', 'now'], 'they ticked the box when they signed up, or had last week’s');
+  deepEqual(['2027-01-10T20:15Z', '2027-01-11T20:15Z', '2027-01-12T20:15Z', '2027-01-10T04:00Z'].map(t => due(t)), ['now', 'now', '', ''], 'whoever is left over gets it on Monday or Tuesday morning');
+  const late = {settings: {...asked.settings, report_at: '2027-01-10T00:30Z'}};
+  deepEqual([due('2027-01-10T00:45Z', late), due('2027-01-10T20:15Z', late), due('2027-01-10T20:15Z', {settings: null, report: true, joined: '2027-01-10T05:00Z'})], ['now', '', ''], 'asking on Sunday morning gets it then, and asking later gets the next one');
+  deepEqual(['2027-01-16T19:59Z', '2027-01-16T20:01Z', '2027-01-16T21:59Z', '2027-01-16T22:00Z', '2027-01-15T20:01Z'].map(t => due(t, {seen: {report: '2027-01-10'}})), ['', 'wait', 'wait', '', ''], 'the next Sunday, before that one is made');
+  deepEqual([due('2027-01-09T20:01Z', {}, {first: '2027-01-10'}), due('2027-01-09T20:01Z', {}, {first: '2027-01-17'}), due('2027-01-09T20:01Z', {}, null)], ['wait', '', ''], 'the very first one');
+});
 test('a release has no place in a summary', () => {
   const about = (watches, seen = {}) => summary({settings: {...SET, summary: 'weekly'}, seen, watches}, facts([listing(30), fists('Tin', 30)]), NOW);
   deepEqual(about([watch(ASKED)]), {detail: null, prices: {}});
@@ -384,6 +396,40 @@ test('emails about a release', () => {
   match(mail([{...box, name: 'Valentine’s Box', release: 'Valentine’s Box'}]).text, /You asked to hear about its pre-orders\.\n/, 'one box has no other kinds');
   equal(mail([{...box, release: undefined}, {...etb, release: undefined}]).subject, '2 changes on your watchlist', 'two watched products aren’t a release');
 });
+const dropped = (name, price, was, more) => ({key: name, slug: name.toLowerCase().replace(/ /g, '-'), name, type: 'Tin', lang: 'English', image: `https://cdn.shopify.com/${name[0]}.jpg`, total: 9, items: [{store: 'Shop ' + name[0], status: 'in', price}], was, ...more});
+const dearer = (name, price, was, more) => ({key: name, slug: name.toLowerCase().replace(/ /g, '-'), name, type: 'Tin', lang: 'English', price, was, shops: 6, ...more});
+const REPORT = {date: '2027-01-10', since: '2027-01-03', at: Date.parse('2027-01-09T20:10Z') / 1000, time: '7:10 am', of: 201, down: 28, up: 32, guide: [], newest: '2027-01-10', earlier: [],
+  drops: [dropped('A Tin', 70, 100), dropped('B Tin', 80, 100, {lang: 'Japanese'}), dropped('C Tin', 82, 100, {now: 90}), dropped('D Tin', 83, 100, {gone: true}), dropped('E Tin', 84, 100, {now: 0}), dropped('F Tin', 85, 100), dropped('G Tin', 86, 100), dropped('H Tin', 87, 100), dropped('I Tin', 88, 100)],
+  rises: [dearer('W Tin', 140, 100), dearer('X Tin', 130, 100, {now: 120}), dearer('Y Tin', 120, 100), dearer('Z Tin', 110, 100), dearer('V Tin', 109, 100)]};
+test('the weekly price report email: five drops and three rises, with the date, and no shop named as dear', () => {
+  const best = weeklyNews(REPORT), send = {site: 'https://s.example/', contact: 'c@s.example', runBy: 'R', token: 'code'}, e = render({kind: 'report', detail: best}, send);
+  deepEqual([best.drops.map(d => d.name[0]).join(''), best.rises.map(d => d.name[0]).join('')], ['ABFGH', 'WYZ'], 'without what has another price by now');
+  equal(JSON.stringify(best).length < 2500, true, 'one is kept for each person, so it’s small');
+  equal(e.subject, 'Pokémon TCG prices this week: 28 cheaper, 32 dearer');
+  for (const [what, part] of [['html', e.html.replace(/<[^>]*>/g, ' ').replace(/ +/g, ' ')], ['text', e.text]]) {
+    for (const words of ['Weekly price report', 'In the week to Sunday 10 January, 28 products got cheaper at Australian shops and 32 got dearer, out of 201 that five shops or more have in stock.', 'Biggest price drops', 'At Shop A, was $100.00', 'B Tin (Japanese)', '▼ 30%', 'Dearer this week', '▲ 40%',
+      'In-stock prices from 7:10 am, 10 January (Sydney time), postage not included.', 'Sent by PokePrice, run by R', 'c@s.example']) ok(part.includes(words), `${what}: ${words}`);
+    doesNotMatch(part, /Shop [WYZ]|undefined|NaN|null|\[object/);
+  }
+  match(e.html, /You get this on Sundays because you asked for our price report\./);
+  for (const link of ['https://s.example/price-report/2027-01-10', 'https://s.example/product/a-tin', 'https://s.example/alerts', 'https://s.example/unsubscribe#token=code&#38;only=report']) ok(e.html.includes(`href="${link}"`), link);
+  match(e.text, /See the whole report: https:\/\/s\.example\/price-report\/2027-01-10/);
+  match(e.text, /Unsubscribe: https:\/\/s\.example\/unsubscribe#token=code&only=report/);
+  equal(e.headers['List-Unsubscribe'], '<https://s.example/unsubscribe?token=code&only=report>');
+  equal(e.html.match(/<img/g).length, 5, 'a photo of each drop');
+  equal(e.html.match(/<h1/g).length, 1);
+  const quiet = render({kind: 'report', detail: {...best, rises: [], down: 1}}, send);
+  match(quiet.text, /1 product got cheaper/);
+  doesNotMatch(quiet.html, /Dearer this week/);
+  const nasty = render({kind: 'report', detail: weeklyNews({...REPORT, drops: [dropped('<img src=x onerror=1>', 70, 100, {image: 'javascript:1', items: [{store: '<b>Shop</b>', price: 70}]})]})}, send);
+  doesNotMatch(nasty.html, /<img src=x|<b>Shop|javascript/);
+});
+test('someone’s summary and the price report are one email, with theirs first', () => {
+  const items = [{key: 'X', name: 'My Tin', all: true, status: 'in', price: 90, was: 100}], detail = {...weeklyNews(REPORT), summary: {period: 'weekly', at: REPORT.at, items}}, e = render({kind: 'report', detail}, {site: 'https://s.example/', token: 'code'});
+  equal(e.subject, 'Your watchlist is $10.00 cheaper this week, plus the price report');
+  match(e.html, /<h1[^>]*>Your watchlist is \$10\.00 cheaper this week<\/h1>.*My Tin.*Open your watchlist.*<h2[^>]*>Weekly price report<\/h2>.*Biggest price drops.*See the whole report/s);
+  match(e.text, /My Tin: \$90\.00.*Weekly price report.*A Tin: \$70\.00 \(▼ 30%\)\. At Shop A, was \$100\.00/s);
+});
 test('shop wording can’t break out of an email', () => {
   const bad = '<img src=x onerror=alert(1)>"\'&\r\nBcc: x', e = mail([item({name: bad, store: bad, image: 'javascript:alert(1)'})]), many = mail([item({name: bad, store: bad}), item({why: 'drop', name: bad, was: 90})]);
   for (const m of [e, many]) { doesNotMatch(m.html, /<img src=x|javascript:/); doesNotMatch(m.subject, /[\r\n]/); }
@@ -407,24 +453,27 @@ test('every kind of news reads properly', () => {
 
 // ---------- the sender, with a pretend database and email service ----------
 function pretend(people, answer = () => 'sent', reports = []) {
-  const log = {mail: [], records: [], updates: []}, saved = new Map(people.map(p => [p.id, {email: p.id + '@example.com', settings: null, weekly: false, token: 'code-' + p.id, turn: 0, seen: {}, price_at: null, summary_at: null, test_at: null, unsent: [], watches: [watch()], ...p}]));
-  return {log, saved, reports, mail: async m => { log.mail.push(m); return answer(m, log.mail.length); }, db: {
+  const log = {mail: [], records: [], updates: [], weekly: []}, saved = new Map(people.map(p => [p.id, {email: p.id + '@example.com', settings: null, weekly: false, token: 'code-' + p.id, turn: 0, seen: {}, price_at: null, summary_at: null, test_at: null, unsent: [], watches: [watch()], ...p}]));
+  const world = {log, saved, reports, clock: NOW, mail: async m => { log.mail.push(m); return answer(m, log.mail.length); }, db: {
     work: async after => JSON.parse(JSON.stringify([...saved.values()].filter(p => !after || p.id > after).slice(0, 2))),
     record: async a => {
       const p = saved.get(a.p_user);
       if (p.turn !== a.p_turn) return null;
       log.records.push(a);
+      log.weekly.push(...a.p_emails.filter(e => e.kind === 'report' && !e.detail.summary).map(e => ({id: e.id, at: world.clock})));
       Object.assign(p, {turn: p.turn + 1, seen: a.p_seen, unsent: [...p.unsent, ...a.p_emails], price_at: a.p_price_at || p.price_at, summary_at: a.p_summary_at || p.summary_at, test_at: a.p_tested ? null : p.test_at});
       p.watches.forEach(w => { if (a.p_hits.includes(w.id)) w.alert = null; });
       return p.token;
     },
     update: async (id, change) => { log.updates.push(change); for (const p of saved.values()) p.unsent = p.unsent.filter(e => e.id !== id); },
+    weekly: async (since, limit) => log.weekly.filter(e => e.at > Date.parse(since)).slice(0, limit),
     tidy: async () => {},
     reports: async since => JSON.parse(JSON.stringify(reports.filter(r => !r.sent_at || r.sent_at > since))),
     passed: async (ids, sent_at) => reports.forEach(r => { if (ids.includes(r.id)) r.sent_at = sent_at; }),
   }};
+  return world;
 }
-const go = (world, price, more = {}) => run({...facts([listing(price)], more.now || NOW), site: 'https://s.example/', contact: 'c@s.example', now: NOW, pause: 0, ...world, ...more});
+const go = (world, price, more = {}) => { world.clock = more.now || NOW; return run({...facts([listing(price)], world.clock), site: 'https://s.example/', contact: 'c@s.example', now: NOW, pause: 0, ...world, ...more}); };
 
 test('everyone gets their own email, a page of people at a time', async () => {
   const w = pretend(['a', 'b', 'c', 'd', 'e'].map(id => ({id})));
@@ -504,6 +553,74 @@ test('daily summaries: each covers what changed since the last, and quiet days s
   const said = [];
   for (const [n, price] of [100, 95, 95, 105].entries()) { await go(w, price, {now: seven + n * DAY}); await go(w, price, {now: seven + n * DAY + H}); said.push(w.log.mail.map(m => m.subject)); }
   deepEqual(said, [[], ['Your watchlist is $5.00 cheaper since yesterday'], ['Your watchlist is $5.00 cheaper since yesterday'], ['Your watchlist is $5.00 cheaper since yesterday', 'Your watchlist is $10.00 dearer since yesterday']]);
+});
+const SUNDAY = Date.parse('2027-01-09T20:15Z'), ASKS = {...SET, drops: false, percent_on: false, report: true, report_at: '2027-01-05T00:00Z'}, week = more => ({weekly: REPORT, now: SUNDAY, ...more}); // 7:15 am on Sunday 10 January in Sydney
+test('the weekly price report goes to the people who asked, once, in one email with their summary', async () => {
+  const w = pretend([{id: 'a', settings: ASKS, watches: []}, {id: 'b', settings: {...ASKS, summary: 'weekly'}}, {id: 'c', settings: {...ASKS, summary: 'weekly', report: false}}, {id: 'd'}, {id: 'e', report: true, joined: '2027-01-02T00:00Z', watches: []}]);
+  await go(w, 100, {now: SUNDAY - 7 * DAY});
+  w.log.mail.length = 0;
+  for (const p of w.saved.values()) if (p.seen[1]) p.seen[1].last = {price: 100, at: SUNDAY - 7 * DAY};
+  const r = await go(w, 90, week());
+  deepEqual(w.log.mail.map(m => [m.to[0], m.subject]), [['a', 'Pokémon TCG prices this week: 28 cheaper, 32 dearer'], ['b', 'Your watchlist is $10.00 cheaper this week, plus the price report'], ['c', 'Your watchlist is $10.00 cheaper this week'], ['d', 'X Tin is down to $90.00 at Shop A'], ['e', 'Pokémon TCG prices this week: 28 cheaper, 32 dearer']]);
+  equal(r.sent, 5);
+  ok(['a', 'b', 'e'].every(id => w.saved.get(id).seen.report === '2027-01-10'));
+  for (const now of [SUNDAY + H, SUNDAY + DAY, SUNDAY + 2 * DAY]) await go(w, 90, week({now}));
+  equal(w.log.mail.length, 5, 'never twice');
+  const saved = w.log.records.length;
+  await go(w, 90, week({now: SUNDAY + 3 * H}));
+  equal(w.log.records.length, saved, 'and nothing is saved when nothing changed');
+  equal(w.saved.get('b').seen.report, '2027-01-10', 'it stays remembered');
+  await go(w, 90, week({now: SUNDAY + 7 * DAY, weekly: {...REPORT, date: '2027-01-17', at: REPORT.at + 7 * 86400}}));
+  deepEqual(w.log.mail.slice(5).map(m => m.to[0]), ['a', 'b', 'e'], 'the next week, the next one. Nothing changed on b’s watchlist, so theirs has no summary');
+});
+test('a summary waits for that morning’s report until 9 am, so there’s one email', async () => {
+  const person = (last = 100) => ({settings: {...ASKS, summary: 'weekly'}, seen: {report: '2027-01-03', 1: {stock: 'in', price: 90, told: 90, pre: false, rule: '', last: {price: last, at: SUNDAY - 7 * DAY}}}}), old = {...REPORT, date: '2027-01-03', at: REPORT.at - 7 * 86400}, w = pretend([{id: 'a', ...person()}]);
+  await go(w, 90, {weekly: old, now: SUNDAY - 10 * 60e3});
+  equal(w.log.mail.length, 0, '7:05 am, before it’s made');
+  await go(w, 90, week());
+  deepEqual(w.log.mail.map(m => m.subject), ['Your watchlist is $10.00 cheaper this week, plus the price report']);
+  const without = pretend([{id: 'a', ...person()}]);
+  await go(without, 90, {weekly: old, now: SUNDAY + 2 * H});
+  deepEqual(without.log.mail.map(m => m.subject), ['Your watchlist is $10.00 cheaper this week'], 'no report that week');
+  const early = pretend([{id: 'a', ...person()}]);
+  await go(early, 90, {weekly: {first: '2027-01-17'}, now: SUNDAY - 10 * 60e3});
+  equal(early.log.mail.length, 1, 'nothing to wait for until the week of the first one');
+});
+test('60 people a day get the report, and the rest the next mornings. Going with a summary doesn’t count', async () => {
+  const id = n => 'p' + String(n).padStart(3, '0'), w = pretend([...Array.from({length: 5}, (_, n) => ({id: 'a' + n, settings: {...ASKS, summary: 'weekly'}, seen: {1: {stock: 'in', price: 90, told: 90, pre: false, rule: '', last: {price: 100, at: SUNDAY - 7 * DAY}}}})), ...Array.from({length: 150}, (_, n) => ({id: id(n), settings: ASKS, watches: []}))]);
+  const counts = [];
+  for (const now of [SUNDAY, SUNDAY + H, SUNDAY + 5 * H, SUNDAY + DAY, SUNDAY + DAY + H, SUNDAY + 2 * DAY, SUNDAY + 3 * DAY]) counts.push((await go(w, 90, week({now}))).sent);
+  deepEqual(counts, [65, 0, 0, 60, 0, 30, 0]);
+  equal(new Set(w.log.mail.map(m => m.to)).size, 155, 'everyone, once each');
+});
+test('a week with nothing worth a place in the report sends no email', async () => {
+  const w = pretend([{id: 'a', settings: ASKS, watches: []}]);
+  equal((await go(w, 100, week({weekly: {...REPORT, drops: [dropped('A Tin', 70, 100, {gone: true})], rises: []}}))).sent, 0);
+  equal((await go(w, 100, week())).sent, 1);
+});
+test('switching the report off stops one that was still waiting, and alerts carry on', async () => {
+  let up = false;
+  const w = pretend([{id: 'a', settings: {...ASKS, drops: true, frequency: 'instant'}}], () => up ? 'sent' : 'later');
+  await go(w, 100, {now: SUNDAY - H});
+  await go(w, 100, week());
+  equal(w.saved.get('a').unsent.map(e => e.kind).join(), 'report');
+  w.saved.get('a').settings.report = false;
+  up = true;
+  w.log.mail.length = 0;
+  await go(w, 90, week({now: SUNDAY + H}));
+  deepEqual(w.log.mail.map(m => m.subject), ['X Tin is down to $90.00 at Shop A']);
+});
+test('when today’s count can’t be read, no report goes out and everything else does', async () => {
+  const w = pretend([{id: 'a', settings: {...ASKS, drops: true, frequency: 'instant'}}, {id: 'b', settings: ASKS, watches: []}]);
+  await go(w, 100, {now: SUNDAY - H});
+  w.db.weekly = async () => { throw new Error('no'); };
+  const r = await go(w, 90, week());
+  deepEqual([w.log.mail.map(m => m.subject), r.problems], [['X Tin is down to $90.00 at Shop A'], 1]);
+});
+test('the database is asked for today’s reports, without the ones that went with a summary', async () => {
+  let asked;
+  const list = await database('https://abc.supabase.co', 'key', async (url, o) => { asked = [o.method, decodeURIComponent(url)]; return new Response('[{"id":"1"}]'); }).weekly('2027-01-09T08:15:00.000Z', 60);
+  deepEqual([asked, list.length], [['GET', 'https://abc.supabase.co/rest/v1/emails?select=id&kind=eq.report&detail->summary=is.null&made_at=gt."2027-01-09T08:15:00.000Z"&limit=60'], 1]);
 });
 test('trouble reaching the database says nothing about where it is', async () => {
   for (const get of [async () => { throw new Error('getaddrinfo ENOTFOUND abc.supabase.co'); }, async () => new Response('{"message":"a@example.com"}', {status: 500})])

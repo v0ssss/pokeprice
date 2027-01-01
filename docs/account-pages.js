@@ -21,9 +21,9 @@ function password(label, now, hint, side) {
 }
 const LONG = 'At least 12 characters. A few random words work well.';
 
-const waitingItem = text => {
+const waitingItem = when => { // when it's saved: "you log in"
   const w = account.waiting.get(), g = w && w.kind === 'product' && site.known(w.term);
-  return w && h('div', {class: 'note item-wait'}, g && picture(g, 's'), h('div', null, h('strong', null, {search: `Search: ${w.label}`, release: `${w.label} pre-orders`}[w.kind] || w.label), h('p', {class: 'mut sm'}, w.shop_id && `At ${w.shop}. `, text)));
+  return w && h('div', {class: 'note item-wait'}, g && picture(g, 's'), h('div', null, h('strong', null, {search: `Search: ${w.label}`, release: `${w.label} pre-orders`}[w.kind] || w.label), h('p', {class: 'mut sm'}, w.shop_id && `At ${w.shop}. `, w.kind === 'report' ? `Every Sunday by email, once ${when}` : `Added to your watchlist when ${when}`)));
 };
 const why = (heading, points) => h('aside', {class: 'panel why col g20'}, h('h2', null, heading),
   h('ul', {class: 'col g20'}, points.map(([t, d]) => h('li', null, tick(), h('div', null, h('h3', null, t), h('p', {class: 'mut sm'}, d))))));
@@ -45,7 +45,7 @@ export function login({asked, typed = ''} = {}) {
   put(site.main, h('div', {class: 'auth'},
     h('div', {class: 'col g20'},
       h('div', {class: 'col g8'}, h1(asked ? `Log in to see your ${asked}` : 'Log in'), h('p', {class: 'mut'}, 'New here? ', h('a', {href: '/register'}, 'Create a free account'))),
-      waitingItem('Added to your watchlist when you log in'),
+      waitingItem('you log in'),
       byPassword ? form('Log in', async () => {
         try { await account.logIn(email.input.value.trim(), pass.input.value, keep.checked, await bot.token()); } catch (e) {
           throw e.code === 'email_not_confirmed' ? stop('Confirm your email first. ', h('button', {class: 'link', type: 'button', onclick: other}, 'Email me a link')) : e;
@@ -62,17 +62,17 @@ export function login({asked, typed = ''} = {}) {
 export function register() {
   title('Create account');
   const name = field('Display name', {name: 'nickname', autocomplete: 'nickname', maxlength: 40, pattern: '.*\\S.*', title: 'Type a name'}, 'Only you see this.'), email = emailField();
-  const weekly = h('input', {type: 'checkbox', name: 'weekly'}), bot = guard(), read = (label, href) => h('a', {href, target: '_blank'}, label, h('span', {class: 'hide'}, ' (opens in a new tab)'));
+  const sundays = h('input', {type: 'checkbox', name: 'weekly'}), bot = guard(), read = (label, href) => h('a', {href, target: '_blank'}, label, h('span', {class: 'hide'}, ' (opens in a new tab)'));
   put(site.main, h('div', {class: 'auth'},
     h('div', {class: 'col g20'},
       h('div', {class: 'col g8'}, h1('Create your account'), h('p', {class: 'mut'}, 'Have one already? ', h('a', {href: '/login'}, 'Log in'))),
-      waitingItem('Added to your watchlist when you finish'),
+      waitingItem('you finish'),
       form('Create account', async () => {
-        const address = email.input.value.trim(), send = pass => account.register(name.input.value.trim(), address, weekly.checked, pass);
+        const address = email.input.value.trim(), send = pass => account.register(name.input.value.trim(), address, sundays.checked, pass);
         await send(await bot.token());
         checkEmail(address, 'confirm', send);
       }, name.box, email.box, h('p', {class: 'mut sm'}, 'You don’t need a password. We’ll email you a link each time you log in. If you’d rather have one, add it later in Settings.'), h('div', {class: 'col g8'}, h('p', {class: 'mut sm'}, 'We email you when something you watch drops in price or comes back in stock. You can change that or unsubscribe at any time.'),
-        h('label', {class: 'ck'}, weekly, 'Also send me a weekly summary of my watchlist')),
+        h('label', {class: 'ck'}, sundays, 'Also send me the weekly price report on Sundays, with a summary of my watchlist')),
       h('p', {class: 'mut sm'}, 'By creating an account you agree to the ', read('terms', '/terms'), ' and confirm you’re 16 or older. The ', read('privacy policy', '/privacy'), ' says what we keep.'), bot.box)),
     why('What your free account does', [['Watch any product', 'See every price you care about in one list.'], ['Name your price', 'Set a target and we’ll email you when a shop reaches it.'], ['Use it anywhere', 'Your list is the same on your phone and computer.']])));
 }

@@ -1,11 +1,11 @@
 // Decides what to email about. There is no network and no clock in here, so test.mjs can check every rule.
 // Products come from the website's own code, so an email always gives the same price as the site.
-import {CASES, inStock, preorder, meets, goodPrice, weekChange, atShops, shops, isOut, today as dayAt} from '../docs/data.js';
+import {CASES, inStock, preorder, meets, goodPrice, weekChange, atShops, shops, isOut, dayOf, today as dayAt} from '../docs/data.js';
 
 const HOUR = 3600e3, GUARD = 3 * HOUR;
 // The same as the defaults in supabase/migrations and docs/account.js: change all three together.
 const DEFAULTS = {email_on: true, drops: true, rises: false, targets: true, percent_on: true, percent: 10, back_in_stock: true, preorders: false, frequency: 'daily'};
-export const settingsOf = person => person.settings || {...DEFAULTS, summary: person.weekly ? 'weekly' : 'off'};
+export const settingsOf = person => person.settings || {...DEFAULTS, summary: person.weekly ? 'weekly' : 'off', report: Boolean(person.report)};
 const ORDER = ['target', 'stock', 'listed', 'pre', 'drop', 'percent', 'rise', 'sold'], STOCKS = ['stock', 'listed', 'pre', 'sold'], PRICES = ['drop', 'rise', 'percent'];
 
 // Finds a watched product. If better title matching has changed its key, split.mjs has recorded the new one in `moved`. Failing that, look
@@ -154,6 +154,21 @@ export function summaryDue(person, now) {
   const s = settingsOf(person), t = sydney(now);
   return s.email_on && s.summary !== 'off' && t.hour >= 7 && t.hour < 12 && (s.summary === 'daily' || t.day === 'Sun')
     && !(person.summary_at && sydney(Date.parse(person.summary_at)).date === t.date);
+}
+// The weekly price report, for people who asked for it: `now` when it's time to send this one, on the Sunday morning it's from. When that day's limit is
+// reached, the people left over get it on Monday or Tuesday, but not anyone who has only asked since. `wait` is for the minutes before this Sunday's is made,
+// until 9 am, because a summary goes in the same email.
+export function weeklyDue(person, report, now) {
+  const s = settingsOf(person), {date, day, hour} = sydney(now), ago = report?.date && dayOf(date) - dayOf(report.date);
+  if (!report || !s.email_on || !s.report || hour < 7 || hour > 11) return '';
+  if (ago === 0 || ago < 3 && !(Date.parse(person.settings?.report_at || person.joined) > report.at * 1000)) return person.seen.report === report.date ? '' : 'now';
+  return day === 'Sun' && hour < 9 && (report.date || report.first <= date) ? 'wait' : '';
+}
+// What the email has from it. On a later morning, anything with another price by then is left out.
+export function weeklyNews({date, at, of, down, up, drops, rises}) {
+  const still = r => !r.gone && r.now === undefined;
+  return {date, at, of, down, up, drops: drops.filter(still).slice(0, 5).map(({key, slug, name, lang, image, items: [i], was}) => ({key, slug, name, lang, image, store: i.store, price: i.price, was})),
+    rises: rises.filter(still).slice(0, 3).map(({key, slug, name, lang, price, was}) => ({key, slug, name, lang, price, was}))};
 }
 // `detail` is empty when no price has changed, so no email goes out. `prices` are what the next summary compares with.
 // The first one uses the price history, which only knows days in UTC, and only the cheapest price across every shop. So a watch of one

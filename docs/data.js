@@ -304,6 +304,8 @@ export const listingNotes = title => NOTES.filter(([words]) => words.test(title)
 
 // ---------- more like this ----------
 const plain = g => Boolean(g.image && !g.dark); // it has a photo with a clean background
+// what a price tile needs to know about a product, and no more
+export const brief = ({key, slug, name, type, set, lang, image, dark, total, items: [{store, shop, status, price}]}) => ({key, slug, name, type, set, lang, image, dark, total, items: [{store, shop, status, price}]});
 // Makes a function that gives four more products for the foot of a product's page, all in stock: two from its set, then the same kind of product from
 // other sets, each from the one at the most shops down. What's popular fills any gap. Ones without a clean photo come last.
 export function alike(groups) {
@@ -396,10 +398,30 @@ export function justIn(groups, most = 6, now = Date.now() / 1000) {
   return [...groups.values()].filter(g => g.kind === 'sealed').map(g => ({g, i: g.items.filter(i => i.status === 'in' && i.changed > now - 7 * 86400 && !i.late).sort((a, b) => b.changed - a.changed)[0]}))
     .filter(x => x.i).sort((a, b) => b.i.changed - a.i.changed || b.g.total - a.g.total).slice(0, most);
 }
-// The four biggest falls in the last week. That takes a week of prices and four real falls.
+
+// ---------- the week's price changes, on Home and in the weekly price report ----------
+// The typical price of a product whose cheapest one can go in these lists, or null. People see the biggest changes there, so a wrong match or one shop's
+// clearance would win every time. That's why five shops or more must have it in stock, and a case doesn't count, nor a price over 40% under the typical
+// one, a listing with a note, such as pre-owned, or one we couldn't check last time.
+export function trusted(g) {
+  const usual = g.kind === 'sealed' && g.type !== CASES && typical(g), [best] = g.items;
+  return usual && !best.late && best.price >= .6 * usual.price && !listingNotes(best.title || '').length ? usual : null;
+}
+// Each of those, next to a week ago. `before` gives a product's cheapest price then, and its typical one if that's known.
+export function weekMoves(groups, before) {
+  const moves = [];
+  for (const g of groups.values()) {
+    const usual = trusted(g), then = usual && before(g), [{price: now}] = g.items, was = then?.price;
+    if (was && was >= .6 * (then.typical ?? usual.price)) moves.push({g, usual, now, was, percent: Math.sign(now - was) * Math.round(Math.abs(now - was) / was * 100)});
+  }
+  return moves;
+}
+// the ones worth a place in a list, the biggest first: 5% and $2 or more. `way` is -1 for what got cheaper, and 1 for what got dearer
+export const bigMoves = (moves, way) => moves.filter(m => m.percent * way >= 5 && Math.abs(m.now - m.was) >= 2).sort((a, b) => (b.now / b.was - a.now / a.was) * way);
+// Home has the four biggest drops. That takes a week of prices and four real drops.
 export function drops(groups, past) {
-  const all = [...groups.values()].filter(g => g.kind === 'sealed').map(g => ({g, change: weekChange(g, past[g.key] || [])})).filter(d => d.change?.percent < 0);
-  return all.length < 4 ? [] : all.sort((a, b) => a.change.percent - b.change.percent).slice(0, 4);
+  const all = bigMoves(weekMoves(groups, g => { const change = weekChange(g, past[g.key] || []); return change && {price: change.was}; }), -1);
+  return all.length < 4 ? [] : all.slice(0, 4);
 }
 
 export const span = past => past.length ? today() - dayOf(past[0][0]) : 0;

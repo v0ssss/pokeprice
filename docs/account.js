@@ -86,7 +86,8 @@ export function logIn(email, password, keep, captchaToken) {
 // Emails a link that logs them in. It never makes an account, and it's silent when there isn't one, because the page mustn't say who has one.
 export const sendLogin = (email, captchaToken, next = '') => ask(c => c.auth.signInWithOtp({email, options: {shouldCreateUser: false, emailRedirectTo: home() + next, captchaToken}})).catch(e => { if (e.code !== 'otp_disabled') throw e; });
 // Emails a link that makes the account. Don't ask for a password here: it can only be trusted once the address is confirmed, so it's added later in Settings.
-export const register = (name, email, weekly, captchaToken) => ask(c => c.auth.signInWithOtp({email, options: {data: {display_name: name, ...(weekly ? {weekly: true} : {})}, emailRedirectTo: home(), captchaToken}}));
+// `sundays` is the tick box for the weekly price report with a summary of their watchlist. Accounts from before the report can have `weekly` on its own.
+export const register = (name, email, sundays, captchaToken) => ask(c => c.auth.signInWithOtp({email, options: {data: {display_name: name, ...(sundays ? {weekly: true, report: true} : {})}, emailRedirectTo: home(), captchaToken}}));
 export const sendReset = (email, captchaToken) => ask(c => c.auth.resetPasswordForEmail(email, {redirectTo: home(), captchaToken}));
 // Links in our own emails carry a code (token_hash). Supabase's standard emails, used until we have an email service, check the link
 // first and then open the site with a finished login, a message or an error in the address. openLink reads that and says which page to show.
@@ -154,7 +155,7 @@ export async function refresh() {
   ].map(call => ask(call).catch(() => null)));
   if (user?.id !== who) return; // someone logged out or switched account meanwhile
   const before = JSON.stringify([watches, settings, sent]);
-  if (own) settings = own[0] || {...DEFAULTS, summary: user.user_metadata?.weekly ? 'weekly' : 'off'};
+  if (own) settings = own[0] || {...DEFAULTS, summary: user.user_metadata?.weekly ? 'weekly' : 'off', report: user.user_metadata?.report === true};
   if (mails) sent = mails;
   if (list) watches = list;
   if (list && state === 'ready' && before === JSON.stringify([watches, settings, sent])) return; // nothing new, so don't redraw
@@ -182,10 +183,17 @@ export async function edit(row, change) {
 
 // ---------- email alerts ----------
 // What applies until someone changes it. The same as in supabase/migrations and alerts/plan.mjs: change all three together.
-const DEFAULTS = {email_on: true, drops: true, rises: false, targets: true, percent_on: true, percent: 10, back_in_stock: true, preorders: false, summary: 'off', frequency: 'daily'};
+const DEFAULTS = {email_on: true, drops: true, rises: false, targets: true, percent_on: true, percent: 10, back_in_stock: true, preorders: false, summary: 'off', report: false, frequency: 'daily'};
+// Straight after logging in, what they have now can still be on its way
+async function loadSettings() {
+  for (let n = 0; n < 200 && !settings && (!user || state === 'loading'); n++) await new Promise(r => setTimeout(r, 50));
+  if (!settings) await refresh();
+  if (!settings) throw new Error('Their settings didn’t load');
+}
 let saving = Promise.resolve();
 export function saveSettings(change) { // one at a time, so two quick changes can't undo each other
   const done = saving.then(async () => {
+    if (!settings) await loadSettings();
     const next = {...settings, ...change};
     await ask(c => c.from('alert_settings').upsert(next, {onConflict: 'user_id'}));
     settings = next;
@@ -194,10 +202,10 @@ export function saveSettings(change) { // one at a time, so two quick changes ca
   return done;
 }
 export const askForTest = () => ask(c => c.rpc('ask_for_test_email'));
-export const unsubscribe = token => ask(c => c.rpc('unsubscribe', {p_token: token}));
+export const unsubscribe = (token, only) => ask(c => c.rpc('unsubscribe', {p_token: token, ...(only ? {p_only: only} : {})}));
 
 // ---------- the item someone wanted to watch before logging in ----------
-// Kept for a day, because the link in the confirmation email opens a new tab. Only a product, search or release, a shop we know by its id and name, and a page of this site.
+// Kept for a day, because the link in the confirmation email opens a new tab. Only a product, search, release or the weekly price report, a shop we know by its id and name, and a page of this site.
 const WAIT = 'pp-wait';
 export const waiting = {
   set: item => long.setItem(WAIT, JSON.stringify({...item, at: Date.now()})),
@@ -205,7 +213,7 @@ export const waiting = {
   get() {
     try {
       const w = JSON.parse(long.getItem(WAIT));
-      const good = w && Date.now() - w.at < 864e5 && ['product', 'search', 'release'].includes(w.kind) && [w.term, w.label, w.path].every(v => typeof v === 'string') && /^(#\/|\/(?![/\\]))/.test(w.path);
+      const good = w && Date.now() - w.at < 864e5 && ['product', 'search', 'release', 'report'].includes(w.kind) && [w.term, w.label, w.path].every(v => typeof v === 'string') && /^(#\/|\/(?![/\\]))/.test(w.path);
       const alert = good && w.kind === 'product' && (w.alert === 'target' && w.target > 0 || w.alert === 'percent' && w.percent > 0 || ['stock', 'any'].includes(w.alert));
       const shop = good && w.kind === 'product' && /^[a-z0-9-]{1,60}$/.test(w.shop_id) && typeof w.shop === 'string';
       if (good) return {...w, ...(shop ? {} : {shop_id: null, shop: null}), ...(alert ? {} : {alert: null, target: null, percent: null}), count_preorders: Boolean(alert) && w.alert === 'target' && w.count_preorders === true};

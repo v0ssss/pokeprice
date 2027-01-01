@@ -8,17 +8,21 @@
 //     shops.json          every shop we check, for the page about them
 //     releases.json       the release calendar, with who has pre-orders
 //     sitemap.xml         the pages search engines are asked to read
-//     names.json          the record of addresses. The next check needs it, so never delete it
+//     price-report.json and price-report/, the weekly price report: see price-report.mjs
+//     names.json          the record of addresses. The next check needs it, so never delete it, and the same goes for price-reports.json
 import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {dirname} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {gunzipSync, gzipSync} from 'node:zlib';
-import {STOCK, LANGS, TYPES, PLURAL, group, faces, alike, coverDeal, newFilters, usualSlug, plainWords, browseLink, firstLook, shopList, releaseOf, releaseList, newestSets, setFacts} from './docs/data.js';
+import {STOCK, LANGS, TYPES, PLURAL, group, faces, alike, brief, coverDeal, newFilters, usualSlug, plainWords, browseLink, firstLook, shopList, releaseOf, releaseList, newestSets, setFacts} from './docs/data.js';
+import {weekly} from './price-report.mjs';
 
 export const SITE = 'https://pokeprice.org', MANY = 5; // search engines are asked to list a product once this many shops sell it
 const FIRST = 48; // as many as the site shows before "Show more"
+const own = name => JSON.parse(readFileSync(new URL(name, import.meta.url), 'utf8')); // a file kept beside this one
 // each shop's website, by its id. Some shops in stores.json have the address of one part of their site, and this is the front page
-export const websites = () => Object.fromEntries(JSON.parse(readFileSync(new URL('stores.json', import.meta.url), 'utf8')).map(s => [s.id, new URL(s.url).origin + '/']));
+export const websites = () => Object.fromEntries(own('stores.json').map(s => [s.id, new URL(s.url).origin + '/']));
+export const corrected = () => own('corrections.json').wrong; // the listings put right by hand, for the weekly price reports
 
 // ---------- addresses ----------
 // Every product keeps its first address for good. When better matching gives a product a new key, the old key points to the product
@@ -47,7 +51,7 @@ export function addresses(groups, before = [], old = {}) {
 }
 
 // ---------- the files ----------
-export function split({data, past = {}, days = {}, before = [], old = {}, sites = {}}) {
+export function split({data, past = {}, days = {}, before = [], old = {}, sites = {}, reports = {}, wrong = {}}) {
   const groups = group(data), {names, moved, end} = addresses(groups, before, old), files = new Map(), add = (path, what) => files.set(path, JSON.stringify(what));
   const health = Object.fromEntries(Object.entries(data.stores).map(([name, {asks, pages, ...s}]) => [name, {...s, site: sites[s.id]}])), shops = shopList(health, groups); // the site has no use for what a shop's robots.txt says
   const stores = Object.keys(data.stores), status = Object.keys(STOCK), types = Object.keys(TYPES), sets = data.sets || [], setNames = [...new Set([...groups.values()].map(g => g.set || ''))].sort();
@@ -69,7 +73,7 @@ export function split({data, past = {}, days = {}, before = [], old = {}, sites 
     slug: g.slug, key: g.key, name: g.name, type: g.type, set: g.set, lang: g.lang, kind: g.kind, image: g.image, dark: g.dark, ...dated(releaseOf(data.releases, g)), checked: data.checked,
     items: g.items.map(i => ({url: i.url, store: i.store, ...(i.shop ? {shop: i.shop} : {}), title: i.title, price: i.price < Infinity ? i.price : null, status: i.status, ...(i.late ? {late: true} : {})})),
     history: past[g.key] || [], ...(days[g.key] ? {days: named(days[g.key])} : {}), ...(was[g.key] ? {was: was[g.key]} : {}),
-    like: more(g).map(({key, slug, name, type, set, lang, image, dark, total, items: [{store, shop, status, price}]}) => ({key, slug, name, type, set, lang, image, dark, total, items: [{store, shop, status, price}]}))});
+    like: more(g).map(brief)});
 
   const deal = coverDeal(groups); // for the top of Home. The index has no links to shops, so this one goes with it
   const index = {checked: data.checked, ...(deal ? {deal: {key: deal.g.key, under: deal.under, url: deal.g.items[0].url}} : {}), sets, releases: data.releases, stores: health, types, setNames, moved: Object.fromEntries(Object.entries(was).flatMap(([to, keys]) => keys.map(k => [k, to]))),
@@ -91,7 +95,12 @@ export function split({data, past = {}, days = {}, before = [], old = {}, sites 
   add('shops.json', {checked: data.checked, shops});
   add('releases.json', {checked: data.checked, releases: releaseList(data, groups)});
 
-  const links = ['/', '/browse', '/releases', '/shops', ...[...pages.types, ...pages.sets].map(p => p[1]), ...[...groups.values()].filter(g => g.total >= MANY).map(g => '/product/' + g.slug).sort()];
+  let report = {record: reports, files: [], dates: []};
+  try { report = weekly({data, groups, days, reports, wrong, end}); } catch (e) { console.error('The weekly price report has a problem, and the prices go on without it:', e); }
+  for (const [path, what] of report.files) add(path, what);
+  add('price-reports.json', report.record);
+
+  const links = ['/', '/browse', '/releases', '/shops', ...(report.dates.length ? ['/price-report'] : []), ...report.dates.map(d => '/price-report/' + d), ...[...pages.types, ...pages.sets].map(p => p[1]), ...[...groups.values()].filter(g => g.total >= MANY).map(g => '/product/' + g.slug).sort()];
   files.set('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${links.map(l => `<url><loc>${SITE}${l}</loc></url>`).join('\n')}\n</urlset>\n`);
   add('names.json', {names, moved});
   return files;
@@ -111,7 +120,8 @@ export function save(files, folder) {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [, , from, to, last] = process.argv, read = (path, none) => existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : none;
-  const files = split({data: read(from + '/data.json'), past: read(from + '/history.json', {}), days: existsSync(from + '/days.json.gz') ? JSON.parse(gunzipSync(readFileSync(from + '/days.json.gz'))) : {}, before: last ? read(last, {}).items : [], old: read(from + '/names.json', {}), sites: websites()});
+  const files = split({data: read(from + '/data.json'), past: read(from + '/history.json', {}), days: existsSync(from + '/days.json.gz') ? JSON.parse(gunzipSync(readFileSync(from + '/days.json.gz'))) : {}, before: last ? read(last, {}).items : [], old: read(from + '/names.json', {}), sites: websites(),
+    reports: read(from + '/price-reports.json', {}), wrong: corrected()});
   save(files, to);
   console.log(files.size, 'small files');
 }

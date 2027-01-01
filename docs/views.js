@@ -238,7 +238,7 @@ export function filterSpace(f) {
 
 // ---------- shops in a list, on the product's page and in Compare ----------
 // Keeps the place of a button that needs a script, in the page Cloudflare sends, so nothing moves when the real one arrives
-const hold = (cls, ...inside) => h('span', {class: cls + ' hold', 'aria-hidden': 'true'}, inside);
+export const hold = (cls, ...inside) => h('span', {class: cls + ' hold', 'aria-hidden': 'true'}, inside);
 const notes = i => listingNotes(i.title || '').map((note, n) => n ? note.toLowerCase() : note).join(', ');
 const gap = (i, usual) => { const less = Math.round((usual.price - i.price) * 100) / 100; return less ? `${money(Math.abs(less))} ${less > 0 ? 'under' : 'over'} typical` : 'The typical price'; };
 // `bookmark` and `report` make the buttons to watch and to report one shop's listing. With `usual`, it says how far the price is from the typical one.
@@ -253,10 +253,11 @@ export const shopRows = (g, {s, items}, tools = {}) => [h('h3', {class: 'part'},
 
 // ---------- price tiles ----------
 // One product on a block in the colour of its kind, with its price first. `corner` is the watch button. As in a bay, the name is first in here.
-// `cls` is for a bigger one, and `extra` goes under the shop.
-export function tile(g, best, {corner, cls = '', extra} = {}) {
+// `cls` is for a bigger one, and `extra` goes under the shop. The weekly price report has other words about the shop, in `where`, and can have a product
+// that no shop lists any more, which is `gone`.
+export function tile(g, best, {corner, cls = '', extra, where} = {}) {
   const at = {in: 'In stock at', listed: 'Check stock with', preorder: 'Pre-order at', sold: 'Last price at'}[best.status], each = eachPack(g, best);
-  return h('article', {class: ['tile type-' + groupOf(g.type), cls, best.price >= 1000 && best.price < Infinity && 'long'].filter(Boolean).join(' ')}, h('h3', null, h('a', {href: productLink(g)}, named(g))), price(best.price), h('p', null, `${at} ${best.store}${g.total > 1 ? `, best of ${g.total}` : ''}`), extra,
+  return h('article', {class: ['tile type-' + groupOf(g.type), cls, best.price >= 1000 && best.price < Infinity && 'long'].filter(Boolean).join(' ')}, h('h3', null, g.gone ? named(g) : h('a', {href: productLink(g)}, named(g))), price(best.price), h('p', null, where ?? `${at} ${best.store}${g.total > 1 ? `, best of ${g.total}` : ''}`), extra,
     each && h('p', {class: 'tile-per-pack'}, `${each} a pack`), h('div', {class: 'tile-pic'}, photo(g, cls.includes('tile-xl') ? 'l' : '')), corner);
 }
 

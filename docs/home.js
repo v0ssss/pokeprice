@@ -45,7 +45,7 @@ function popular({data, groups}, {corner}) {
 // `checked` says when prices were checked, and `pitch` is for people without an account
 function sections({data, groups, past}, {corner, checked, pitch}) {
   const sets = newestSets(data, groups), soon = releaseList(data, groups, r => !isOut(r)).slice(0, 4), fresh = justIn(groups), down = drops(groups, past);
-  return [down.length > 0 && h('section', {class: 'edge'}, head('Biggest price drops this week'), h('div', {class: 'mosaic'}, down.map(({g, change}) => tile(g, inStock(g), {corner: corner(g), extra: h('p', null, h('strong', null, `▼ ${-change.percent}%`), `, was ${money(change.was)}`)})))),
+  return [down.length > 0 && h('section', {class: 'edge'}, head('Biggest price drops this week', h('a', {class: 'see', href: '/price-report'}, 'Weekly price report')), h('div', {class: 'mosaic'}, down.map(({g, was, percent}) => tile(g, inStock(g), {corner: corner(g), extra: h('p', null, h('strong', null, `▼ ${-percent}%`), `, was ${money(was)}`)})))),
     fresh.length > 2 && h('section', {class: 'edge'}, head('Just in stock', h('p', {class: 'mut'}, checked('Prices '))),
       h('ul', {class: 'restock'}, fresh.map(({g, i}) => h('li', null, h('a', {href: productLink(g)}, h('strong', null, named(g)), h('span', null, `${i.store}, ${ago(i.changed)}`), price(i.price)))))),
     sets.length > 2 && h('section', {class: 'edge'}, head('Newest sets', h('a', {class: 'see', href: '/browse'}, 'Browse all products')), h('ul', {class: 'band set-index'}, sets.map(setRow))),

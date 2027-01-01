@@ -274,9 +274,10 @@ summary::-webkit-details-marker{display:none}
 /* a part of the page whose rows or tiles go from one edge to the other, with its heading in line with everything else */
 .edge{padding-top:clamp(36px,5vw,72px)}
 .edge>.band{padding-block:0}
-.restock a{display:grid;grid-template-columns:minmax(0,1fr) 230px minmax(0,170px);align-items:center;gap:4px 24px;min-height:70px;padding:12px max(var(--side),calc(50% - 680px + var(--side)));border-top:2px solid var(--rule);text-decoration:none}
+.restock li>*{display:grid;grid-template-columns:minmax(0,1fr) var(--said,230px) minmax(0,170px);align-items:center;gap:4px 24px;min-height:70px;padding:12px max(var(--side),calc(50% - 680px + var(--side)));border-top:2px solid var(--rule);text-decoration:none}
+.restock.long{--said:clamp(230px,26vw,320px)}
 .restock strong{font-size:clamp(20px,2.7vw,33px);line-height:1.08;font-weight:850;font-stretch:76%;overflow-wrap:anywhere}
-.restock a>span:not(.price){font-size:15px;line-height:1.35;color:var(--text-muted)}
+.restock li>*>span:not(.price){font-size:15px;line-height:1.35;color:var(--text-muted)}
 .restock .price{justify-self:end;font-size:clamp(34px,4.2vw,54px)}
 .restock a:hover{background:var(--lilac);color:var(--ink)}
 .restock a:hover>span:not(.price){color:inherit}
@@ -302,7 +303,7 @@ summary::-webkit-details-marker{display:none}
 .pack-blocks{display:flex;flex-wrap:wrap;gap:3px;color:#7c5fd0}
 .pack-blocks i{width:11px;height:17px;background:currentColor}
 .type-box .pack-blocks{color:#4c59cf}.type-blister .pack-blocks{color:#23925a}.type-bundle .pack-blocks{color:var(--ink)}.type-etb .pack-blocks{color:#b8407c}
-.pitch{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:20px 48px;background:var(--pink);color:var(--ink)}
+.pitch{--selected:#fff;--selected-text:var(--ink);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:20px 48px;background:var(--pink);color:var(--ink)}
 .pitch p{max-width:46ch;margin-top:12px}
 @media (max-width:1000px){
   .cover-deal{row-gap:14px}
@@ -323,8 +324,8 @@ summary::-webkit-details-marker{display:none}
   .budget .display{font-size:36px}
 }
 @media (max-width:700px){
-  .restock a{grid-template-columns:minmax(0,1fr) auto}
-  .restock a>span:not(.price){grid-row:2}
+  .restock li>*{grid-template-columns:minmax(0,1fr) auto}
+  .restock li>*>span:not(.price){grid-row:2}
   .restock .price{grid-area:1/2/3/3}
 }
 
@@ -376,6 +377,41 @@ summary::-webkit-details-marker{display:none}
   .tile:not(.tile-wide,.tile-xl) .tile-per-pack~.tile-pic{width:68%;margin-right:-10%}} /* room for the words beside it */
 /* the big one is as wide as a tablet, so its picture goes beside the words */
 @media (min-width:601px) and (max-width:980px){.tile-xl{min-height:430px}.tile-xl>:not(.tile-pic,.corner){max-width:47%}.tile-xl .tile-pic{position:absolute;right:-5%;bottom:-13%;width:58%;margin:0}}
+
+/* the weekly price report. Its heading and two big numbers are on a dark block in both themes, with the drops around it, */
+.week{--btn:#fff;--btn-text:var(--ink);--btn-hover:var(--pale);--selected:var(--lilac);--selected-text:var(--ink);--text-muted:#b4bae0;grid-column:span 2;grid-row:span 2;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:18px;
+  padding:clamp(24px,4vw,56px) clamp(18px,3vw,40px) clamp(24px,4vw,56px) max(var(--side),calc(100% - 680px + var(--side)));background:var(--ink);color:#fff}
+.of-1>.week{grid-area:auto;padding-inline:max(var(--side),calc(50% - 680px + var(--side)))}
+.week>p{max-width:46ch}
+.about-it{font-size:19px;line-height:1.4;font-weight:500}
+.moves{display:flex;flex-wrap:wrap;gap:10px clamp(28px,4vw,64px);margin-block:6px;font-size:19px;line-height:1.3;font-weight:750;color:var(--green)}
+.moves>:last-child{color:#ffb27a}
+.moves b{display:block;margin-bottom:10px;font-size:clamp(88px,13vw,190px);line-height:.8;font-weight:900}
+/* then a table of prices for each kind of product, in its colour */
+.guide{display:flex;flex-wrap:wrap;gap:4px}
+.guide>section{flex:1 1 30%;padding:26px clamp(18px,2.4vw,36px) 20px;background:var(--type);color:var(--ink)}
+.guide>:nth-child(-n+2){flex-basis:40%}
+.guide h3{font:900 clamp(26px,2.6vw,36px)/1 var(--narrow);font-stretch:72%}
+.guide h3 a{display:inline-block;padding:10px 0;text-decoration:none}
+.guide table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.guide :is(th,td){padding:0;border-bottom:2px solid color-mix(in srgb,var(--ink) 16%,transparent);text-align:right;font-weight:600}
+.guide :is(th,td):first-child{text-align:left}
+.guide thead th{padding:6px 0;font-size:14px}
+.guide :is(th,td)+*{width:92px;padding-left:12px}
+.guide tr:last-child>:is(th,td){border-bottom:0}
+.guide thead tr>th{border-bottom:2px solid}
+.guide th>*{display:block;padding:9px 0;font-size:17px;line-height:1.2;font-weight:750;text-decoration:none;overflow-wrap:anywhere}
+.guide a:hover{text-decoration:underline}
+.guide small{display:block;margin-top:2px;font-size:13px;line-height:1.25;font-weight:550}
+.guide .price{font-size:32px}
+.how{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:16px 48px}
+.how .col{max-width:68ch}
+@media (max-width:980px){
+  .week{grid-row:auto;gap:12px;padding-inline:var(--side)}
+  .about-it,.moves{font-size:17px}
+  .guide>section{flex-basis:40%}
+}
+@media (max-width:640px){.guide>section:nth-child(n){flex-basis:100%;padding-inline:var(--side)}.how{grid-template-columns:minmax(0,1fr)}}
 
 /* product: a shop's photo on the colour of its kind, with the price beside it */
 .product-hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr)}

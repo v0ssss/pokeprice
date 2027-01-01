@@ -18,7 +18,7 @@ function page(title, updated, ...parts) {
 }
 
 export function privacy() {
-  page('Privacy policy', '31 December 2026',
+  page('Privacy policy', '1 January 2027',
     p('You can search, compare and open products without telling us who you are. If you make an account, we keep your email address, your watchlist and your alert settings, so the site can do its job. We count page views and clicks to shops, but never who made them. We don’t sell your details, and there are no ads or tracking cookies.'),
     part('Who we are', p('PokePrice is run by ', config.RUN_BY || '[name to come]', '. For questions, requests and complaints about your details, write to ', contact(), '.')),
     part('If you don’t have an account',
@@ -36,18 +36,18 @@ export function privacy() {
       p('Reports are emailed to whoever runs PokePrice, and deleted from our database after 90 days.')),
     part('If you make an account',
       p('We collect these from you as you use the site:'),
-      list('Your email address, the display name you choose and, if you set a password, a scrambled version of it that nobody can read.', 'What you watch and at which shops, the releases you want pre-order emails about, your target prices, your alert settings and when you added each item.',
-        'The alert emails made for you in the last 90 days.', 'When you logged in, with the IP address and browser you used.'),
+      list('Your email address, the display name you choose and, if you set a password, a scrambled version of it that nobody can read.', 'What you watch and at which shops, the releases you want pre-order emails about, your target prices, your alert settings and when you added each item.', 'Whether you asked for the weekly price report by email, and when.',
+        'The alerts, summaries and price reports we made for you in the last 90 days.', 'When you logged in, with the IP address and browser you used.'),
       p('We use them to run your account, send the emails you’ve asked for and keep the site secure. Nothing else.'),
       config.BOT_KEY && p('Forms that need your password or send you an email are protected by Cloudflare Turnstile, which looks at your IP address and technical details about your browser to tell people from bots. ', away('Read Cloudflare’s Turnstile notice', 'https://www.cloudflare.com/turnstile-privacy-policy/'), '.')),
     part('Emails',
-      p('We email you to confirm your address, log you in, set or reset your password and tell you about changes to your account. We also send price and stock alerts, which are on when you make an account, and an email when a release’s pre-orders open if you ask for one. Each of these has an unsubscribe link, and you can switch them off under Alerts and emails.')),
+      p('We email you to confirm your address, log you in, set or reset your password and tell you about changes to your account. We also send price and stock alerts, which are on when you make an account. Only if you ask, we send a summary of your watchlist, the weekly price report on Sundays, and an email when a release’s pre-orders open. Each of these has an unsubscribe link, and you can switch them off under Alerts and emails.')),
     part('Who handles your details for us',
       list('Supabase, a company in Singapore and the United States, stores accounts, watchlists, the daily totals and reports of wrong matches in Sydney. Some of its support staff work in other countries.',
         'Resend sends our emails and keeps copies in the United States for 30 days.', 'GitHub, in the United States, runs the program that works out who to email. Your email address and watchlist pass through it, and so do reports of wrong matches.', 'Cloudflare delivers the site from computers around the world, adds each page view and shop click to the totals, and passes on reports of wrong matches.'),
       p('We don’t give your details to shops or anyone else, unless the law makes us.')),
     part('Kept in your browser',
-      p('Your browser remembers your login, whether you chose light or dark, and for up to a day the item, shop or release you were about to watch before you logged in. If the site doesn’t start, it also counts how many times it has tried again, until it starts or you close the tab. We don’t set cookies.')),
+      p('Your browser remembers your login, whether you chose light or dark, and for up to a day what you were about to watch, or the email you were about to ask for, before you logged in. If the site doesn’t start, it also counts how many times it has tried again, until it starts or you close the tab. We don’t set cookies.')),
     part('Seeing, changing and deleting your details',
       p('In Settings you can change your name, email and password, and download your watchlist. To see or correct anything else, write to us. We’ll answer within 30 days.'),
       p('We keep your details until you delete your account. Delete account, in Settings, removes your login, watchlist, settings and alert history from our database straight away. Copies of emails already sent, and any security logs and backups kept by the companies above, are cleared on their own schedules.')),
@@ -57,9 +57,9 @@ export function privacy() {
 }
 
 export function terms() {
-  page('Terms of use', '31 December 2026',
+  page('Terms of use', '1 January 2027',
     part('What PokePrice does', p('PokePrice lists prices and stock for sealed Pokémon TCG products from Australian shops, so you can compare them. We don’t sell anything. When you buy, you buy from the shop, and its terms, delivery and refunds apply.')),
-    part('Prices and stock can be wrong', p('A computer reads the shops’ websites, about every half hour at best. Prices and stock can change between checks, and products can be matched to the wrong listing. If you see one, tap the flag beside it to tell us. Prices don’t include postage. A shared picture keeps the price from the date written on it. Check the shop’s own page before you pay.'),
+    part('Prices and stock can be wrong', p('A computer reads the shops’ websites, about every half hour at best. Prices and stock can change between checks, and products can be matched to the wrong listing. If you see one, tap the flag beside it to tell us. Prices don’t include postage. A shared picture and a weekly price report keep the prices from the date written on them. Check the shop’s own page before you pay.'),
       p('We try to leave out other card games, loose cards, empty boxes, and stock a shop says is opened or damaged. When a sold-out item’s last price can’t be right, we show “No price”. A computer does this too, so it can miss things or leave out something it shouldn’t.')),
     part('Release dates', p('The dates in the release calendar come from Pokémon’s own announcements, and they can change. Shops can get their stock later, and can cancel or cut back pre-orders. Check with the shop before you count on one.')),
     part('Alerts', p('Alerts rely on those checks and on email. They can arrive late, or not at all, so don’t rely on them for something you can’t afford to miss.')),

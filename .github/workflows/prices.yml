@@ -25,6 +25,7 @@ jobs:
             git show FETCH_HEAD:history.json > docs/history.json
             git show FETCH_HEAD:days.json.gz > docs/days.json.gz || rm docs/days.json.gz  # the record of daily prices. check.py stops if it should be there and isn't
             git show FETCH_HEAD:names.json > docs/names.json || rm docs/names.json  # the record of product addresses. The first check has none
+            git show FETCH_HEAD:price-reports.json > docs/price-reports.json || rm docs/price-reports.json  # the record of weekly price reports
             cp docs/data.json before.json
           fi
       - run: python check.py
