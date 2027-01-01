@@ -2,7 +2,7 @@ import {STOCK, LANGS, TYPES, GROUPS, groupOf, faces, alike, group, fromIndex, fr
   pageFilters, browseLink, firstLook, inStock, shopList, sortShops, findShops, SHOP_SORTS, releaseList, releaseOf, isOut, coverDeal, newestSets, setFacts} from './data.js';
 import {h, put, cross, mark, letter, tick, lens, money, plural, ago, productLink, photo, picture, shopLink} from './ui.js';
 import {homePage} from './home.js';
-import {productView, productHead, listHead, bay as lit, shelf, darkShelf, kinds, field, compareWords, parts, shopRows, preNote, secondHand, saveRow, named, shopsView, shopWall, shopPanel, SHOPS,
+import {productView, productHead, listHead, filterWords, inWords, bay as lit, shelf, darkShelf, kinds, field, compareWords, parts, shopRows, preNote, secondHand, saveRow, named, shopsView, shopWall, shopPanel, SHOPS,
   setView, releasesView, comingPanel, RELEASES} from './views.js';
 import {weeklyView, weeklyHead} from './price-report.js';
 import {reportButton} from './wrong-match.js';
@@ -305,6 +305,10 @@ function browse() {
     if (max.value.trim() !== f.max.trim()) max.value = f.max;
     [...kind.children, ...strip.querySelectorAll('select'), ...langs, ...stock].forEach(e => e.sync());
     total.textContent = plural(found.length, 'product');
+    const words = filterWords(f);
+    // a type's or shop's own page goes by its name, and any other list by how many it found and what was chosen
+    listed = url.startsWith('/type/') ? {text: 'Back to ' + inWords(listHead('type', f.type).name)} : url.startsWith('/shop/') ? {text: 'Back to ' + f.store}
+      : words.length ? {text: `Back to ${plural(found.length, 'product')}`, kept: words} : {text: 'Back to all products'};
     // the buttons above already show the kind, the languages and the availability. What's chosen from a menu gets one of its own
     const own = on.filter(a => ['type', 'set', 'store', 'max'].includes(a.k));
     taken.hidden = !own.length;
@@ -324,8 +328,7 @@ function browse() {
     empty.hidden = found.length > 0;
     if (!found.length) nothing();
     // sorting and the usual availability aren't part of what's being watched
-    const saved = writeFilters({...f, sort: 'shops'}), asked = saved && saved.length <= 500 && {kind: 'search', term: saved, label: [f.q.trim() && `“${f.q.trim()}”`, ...on.filter(a => a.k !== 'stock').map(a => a.label),
-      ...(saved.includes('stock=') ? [f.stock.length ? new Intl.ListFormat('en-AU', {type: 'disjunction'}).format(f.stock.map(s => STOCK[s])) : 'Any availability'] : [])].filter(Boolean).join(', ').slice(0, 200)};
+    const saved = writeFilters({...f, sort: 'shops'}), asked = saved && saved.length <= 500 && {kind: 'search', term: saved, label: words.join(', ').slice(0, 200)};
     put(links, account.on && asked && saveRow(watchButton(asked, null, true)), secondHand('Check second-hand listings too.',
       ['pokemon', f.lang.length === 1 && f.lang[0] !== 'English' && f.lang[0], f.q.trim(), f.set, TYPES[f.type || GROUPS[f.group]?.types[0]]].filter(Boolean).join(' ')));
     if (here() !== url) history.replaceState(history.state, '', url);
@@ -346,6 +349,7 @@ function setPage({name}) {
   const fill = () => { put(shelves, shelf(found.slice(0, shown).map(({g, best}) => bay(g, best)))); more.hidden = found.length <= shown; };
   fill();
   document.title = listHead('set', set).title;
+  listed = {text: 'Back to ' + set};
   put(main, setView({set, release, list: items.slice(0, PAGE), count: found.length, pre, facts: setFacts(set, groups, newestSets(data, groups, 4))}, {checked, shelf: [shelves, more], button: tellMe, notice: oldNotice(),
     save: account.on && watchButton({kind: 'search', term, label: set + (f.stock.length ? '' : ', Any availability')}, null, true)}));
 }
@@ -359,7 +363,7 @@ function product({name, id}) {
   document.title = productHead(g).title;
   if (!opened.has(g.key)) opened.set(g.key, {});
   const at = g.checked || data.checked;
-  put(main, productView(g, {hist: g.history || past[g.key], at, checked: before => checked(before, g.checked), notice: oldNotice(g.checked), share: shareButton(g, {at, ask, close: () => asking.close(), toast}),
+  put(main, productView(g, {back: history.state?.back, hist: g.history || past[g.key], at, checked: before => checked(before, g.checked), notice: oldNotice(g.checked), share: shareButton(g, {at, ask, close: () => asking.close(), toast}),
     watch: account.on && watchButton(asItem(g), g, true), watching: account.on && watchingAll(g), bookmark: i => shopWatch(g, i), report: account.on && (i => report(g, i)), alert: account.on && alerts.panel(g, asItem(g)), corner: x => account.on && watchButton(asItem(x), x),
     open: opened.get(g.key), release: g.release || releaseOf(data?.releases, g), like: g.like || data && alike(groups)(g)}));
 }
@@ -414,8 +418,24 @@ const FORMS = {login: () => pages.login(), register: pages.register, reset: page
 const READ = {privacy: legal.privacy, terms: legal.terms, 'my-visits': legal.myVisits, missing: () => missing()};
 const ALL = {...PRICES, ...READ, ...(account.on ? {...LISTS, ...FORMS, settings: r => pages.settings(r.params)} : {})};
 const HIDDEN = ['new-password', 'confirm', 'unsubscribe']; // their codes stay after the #, because browsers never send that part to a server
-let from = ''; // the product or search someone was on before they went to log in
+let from = '', fromBack; // the product or search someone was on before they went to log in, and the way back it had
 const here = () => location.pathname + location.search;
+
+// ---------- the way back from a product ----------
+// The browser's own Back button brings a list back as they left it: see remember(). The bar over a product goes back the same way, so nothing is lost.
+// Each page someone opens knows how many came before it, and a product also knows which of those was the list. A product opened from another one keeps the first one's list.
+let listed; // what to call the list on the screen
+const PLACES = {home: 'home', releases: 'releases', 'price-report': 'the price report', watchlist: 'your watchlist', alerts: 'your alerts', dashboard: 'your dashboard'};
+const before = () => history.state?.before || 0;
+function wayBack(href) {
+  if (!/^\/product[/?]/.test(href)) return;
+  if (view === 'product') return history.state?.back;
+  if (Object.hasOwn(FORMS, view)) return href === from ? fromBack : undefined; // they logged in, and it's the product they were on
+  const list = ['browse', 'set'].includes(view) ? listed : PLACES[view] && {text: 'Back to ' + PLACES[view]};
+  return list && {...list, href: here(), at: before()};
+}
+// what the browser keeps with the next page
+const next = (href, instead) => ({before: before() + (instead ? 0 : 1), back: wayBack(href)});
 
 // Addresses used to start with #/. Shared links, bookmarks and older emails still do, and the ones before those looked like #q=etb&set=...
 function modern(hash) {
@@ -439,7 +459,7 @@ function route() {
 function go(href, instead) {
   clearTimeout(scrolling);
   if (!instead) remember();
-  history[instead ? 'replaceState' : 'pushState'](null, '', href);
+  history[instead ? 'replaceState' : 'pushState'](next(href, instead), '', href);
   show(true);
 }
 // Phones share this address, and search engines keep it.
@@ -460,7 +480,7 @@ function ready({page, name, id}, moved) {
   else load().then(again);
   return false;
 }
-let drawn = false, slow, lost; // is the page they asked for on the screen? Or was there no such page?
+let drawn = false, slow, lost, last; // is the page they asked for on the screen? Or was there no such page? And what was there before it?
 function show(moved) {
   clearTimeout(typing);
   clearTimeout(slow);
@@ -470,7 +490,7 @@ function show(moved) {
   if (['login', 'register', 'reset'].includes(page) && account.user) return go('/dashboard', true);
   view = page;
   updateBrowse = null;
-  if (PRICES[page]) from = page === 'home' ? '' : here();
+  if (PRICES[page]) { from = page === 'home' ? '' : here(); fromBack = state.back; }
   document.querySelectorAll('[data-nav]').forEach(a => a.dataset.nav === (['product', 'set'].includes(page) ? 'browse' : page) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   $('head-search').hidden = page === 'home' || page === 'browse' || Object.hasOwn(FORMS, page);
   $('head-search').querySelector('input').value = '';
@@ -498,7 +518,9 @@ function show(moved) {
     // back to a list: return to the same product. Anywhere else: start at the top.
     const link = state.link && [...main.querySelectorAll('a')].find(a => a.getAttribute('href') === state.link);
     (link || main.querySelector('h1') || main).focus({preventScroll: true});
+    if (last === 'product') link?.closest('.bay')?.classList.add('just-seen'); // until the list changes
   }
+  last = page;
   // On a phone, Browse has its list below all the filters. Someone who came with a search starts at the list.
   const list = page === 'browse' && f.q && main.querySelector('.count'), below = list ? list.getBoundingClientRect().top + scrollY : 0;
   scrollTo(0, state.y ?? (below > innerHeight * .9 ? below - 12 : 0));
@@ -523,12 +545,19 @@ document.addEventListener('click', e => {
   if (!/^\/(?!\/)/.test(href) || a.target || a.download) return; // another site, a new tab, or a file to save
   e.preventDefault();
   clearTimeout(scrolling);
+  const back = a.classList.contains('back') && history.state?.back;
+  if (back && back.at < before()) return history.go(back.at - before());
   if (href === here()) { dialog.close(); asking.close(); scrollTo(0, 0); return; }
   remember(href);
-  history.pushState(null, '', href);
+  history.pushState(next(href), '', href);
   show(true);
 });
 addEventListener('popstate', () => { clearTimeout(scrolling); failed = false; show(true); });
+// Going backwards with the Tab key, Safari and Firefox can leave what's chosen behind the bar over a product. This brings it out.
+main.addEventListener('focusin', e => requestAnimationFrame(() => {
+  const bar = main.querySelector('.back')?.getBoundingClientRect(), to = e.target.getBoundingClientRect();
+  if (bar && bar.top < 1 && to.top < bar.bottom && e.target !== main && !e.target.closest('.back,h1') && e.target.matches(':focus-visible')) scrollBy(0, to.top - bar.bottom - 12);
+}));
 addEventListener('hashchange', () => { if (location.hash.startsWith('#/')) show(true); }); // someone pasted an old address
 
 // ---------- logging in and out ----------

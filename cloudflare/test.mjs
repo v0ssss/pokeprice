@@ -175,7 +175,7 @@ const PUSH = 'B' + 'x'.repeat(86);
 Object.assign(process.env, {SUPABASE_URL: 'https://abcdefgh.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test', PUSH_KEY: PUSH}); // made up. Nothing here goes further than a stand-in for fetch()
 await import('./build.mjs');
 const {default: worker} = await import('./worker.mjs');
-const {readFileSync} = await import('node:fs'), {pictureWords, pictureLink, productView, bay, tile, shelf, darkShelf, emptyShelf, releasesView, shopsView, shopWall, setView, whyNot} = await import('../docs/views.js'), {h, splitPrice, price, photo, day} = await import('../docs/ui.js'), {homePage, budgetRows, buyRow} = await import('../docs/home.js'), {drawing, pattern, setColour} = await import('../docs/art.js'), {html} = await import('./html.mjs'), {draw} = await import('./picture.mjs'), {FONTS, PAIRS} = structuredClone(await import('./letters.mjs').then(m => ({...m})));
+const {readFileSync} = await import('node:fs'), {pictureWords, pictureLink, productView, bay, tile, shelf, darkShelf, emptyShelf, releasesView, shopsView, shopWall, setView, whyNot, filterWords, inWords} = await import('../docs/views.js'), {h, splitPrice, price, photo, day} = await import('../docs/ui.js'), {homePage, budgetRows, buyRow} = await import('../docs/home.js'), {drawing, pattern, setColour} = await import('../docs/art.js'), {html} = await import('./html.mjs'), {draw} = await import('./picture.mjs'), {FONTS, PAIRS} = structuredClone(await import('./letters.mjs').then(m => ({...m})));
 const shell = readFileSync(new URL('../.site/index.html', import.meta.url), 'utf8'), real = globalThis.fetch;
 const NASTY = '<img src=x onerror=alert(1)></script><script>alert(2)</script>"\'&';
 const five = ['A', 'B', 'C', 'D', 'E'].map((s, n) => listing({store: 'Shop ' + s, price: 300 + n, title: s === 'B' ? NASTY : undefined, ...(s === 'E' ? {status: 'sold', price: null} : {})}));
@@ -205,6 +205,24 @@ test('a product page has its words, price, shops and time before any script runs
   equal(hidden(p), false);
   equal(asked.length, 1); // one small file, never the full prices
   equal(p.body.match(/<h1/g).length, 1);
+});
+test('the bar over a product leads to more of its type until the browser knows which list it came from', async () => {
+  const bar = page => /<a class="back" href="([^"]*)"[^]*?<strong>([^<]*)<\/strong>([^]*?)<\/a>/.exec(page).slice(1).map(t => t.replace(/<[^>]*>/g, '')), g = more => productView({...priced(['A', 10]), ...more}, {checked: () => ''});
+  const {main} = await open('/product/delta-reign-booster-box-english');
+  deepEqual(bar(main), ['/type/booster-boxes', 'Browse booster boxes', ', From every set']);
+  ok(main.indexOf('class="back"') < main.indexOf('class="product-hero"'));
+  deepEqual(bar(html(g({type: 'Something new'}))), ['/browse', 'Browse all products', '']);
+  deepEqual(bar(html(productView(priced(['A', 10]), {checked: () => '', back: {href: '/browse?q=etb&max=250', text: 'Back to 28 products', kept: [NASTY, 'Up to $250.00']}}))),
+    ['/browse?q=etb&#38;max=250', 'Back to 28 products', `, ${NASTY.replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`)}, Up to $250.00`]);
+});
+test('what’s been chosen on Browse, in words', () => {
+  const words = f => filterWords({...newFilters(), ...f});
+  deepEqual(words({}), []);
+  deepEqual(words({sort: 'low', stock: ['listed', 'in'], q: '  ', max: 'cheap'}), [], 'a sort, the usual availability in any order and a price that isn’t one aren’t choices');
+  deepEqual(words({q: ' etb ', lang: ['English', 'Japanese'], type: 'Elite Trainer Box', set: 'Delta Reign', store: 'Gameology', max: '$1,250', stock: ['in']}),
+    ['“etb”', 'English', 'Japanese', 'Elite Trainer Box', 'Delta Reign', 'Gameology', 'Up to $1,250.00', 'In stock']);
+  deepEqual([words({group: 'etb', stock: ['in', 'preorder']}), words({stock: []})], [['Elite Trainer Boxes', 'In stock or Pre-order'], ['Any availability']]);
+  deepEqual(['Booster boxes', 'Elite Trainer Boxes', 'Build & Battle boxes', 'Tins'].map(inWords), ['booster boxes', 'Elite Trainer Boxes', 'Build & Battle boxes', 'tins']);
 });
 test('a product page is in the order phones show it, with sold out shops folded away', async () => {
   const view = async items => { files.set('product/many.json', run(items).get('product/delta-reign-booster-box-english.json')); return (await open('/product/many')).main; }, count = (text, what) => text.split(what).length - 1;

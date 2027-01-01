@@ -1,8 +1,8 @@
 // Parts of a page that are the same in the browser and in the page Cloudflare sends first. cloudflare/html.mjs runs them there,
 // so nothing in here may look at the browser: no window, no location, no waiting. Shop titles only ever go in as text.
-import {STOCK, PLURAL, LANGS, GROUPS, groupOf, shops, slug, today, dayOf, isOut, weekChange, goodPrice, typical, listingNotes, priceLimits, shopsWithin, newFilters, sorts, browseLink, releaseMonths, SHOP_SORTS, sortShops, stockStep, showcase} from './data.js';
+import {STOCK, PLURAL, LANGS, GROUPS, groupOf, shops, slug, today, dayOf, isOut, weekChange, goodPrice, typical, listingNotes, priceLimits, shopsWithin, newFilters, maxPrice, DEFAULT_STOCK, sorts, browseLink, releaseMonths, SHOP_SORTS, sortShops, stockStep, showcase} from './data.js';
 import {packsInside, perPack} from './packs.js';
-import {h, put, svg, shape, slider, money, price, plural, day, productLink, status, photo, face, picture, shopLink, flag, cross, mark, send, letter} from './ui.js';
+import {h, put, icon, svg, shape, slider, money, price, plural, day, productLink, status, photo, face, picture, shopLink, flag, cross, mark, send, letter} from './ui.js';
 import {setColour} from './art.js';
 import {historyPanel} from './chart.js';
 
@@ -39,7 +39,20 @@ export function listHead(kind, name) {
       : kind === 'set' ? `Compare prices and stock for sealed ${name} Pokémon TCG products across Australian shops.` : `${name}: compare Pokémon TCG prices and stock across Australian shops.`};
 }
 
+// What's been chosen, in words: the search, each filter, and the availability if it isn't the usual. A saved search is called this, and so is the way back to one.
+export function filterWords(f) {
+  const usual = [...f.stock].sort().join() === [...DEFAULT_STOCK].sort().join(), q = f.q.trim(), top = maxPrice(f);
+  return [q && `“${q}”`, ...f.lang, f.group && GROUPS[f.group].name, f.type, f.set, f.store, top > 0 && `Up to ${money(top)}`,
+    !usual && (new Intl.ListFormat('en-AU', {type: 'disjunction'}).format(f.stock.map(s => STOCK[s])) || 'Any availability')].filter(Boolean);
+}
+// a type's name inside a sentence: "booster boxes", but "Elite Trainer Boxes" and "Build & Battle boxes"
+export const inWords = name => /^(Elite|Pokémon|Ultra|Build)/.test(name) ? name : name[0].toLowerCase() + name.slice(1);
+
 // ---------- small parts ----------
+// The bar over a product. `back` is the list they came from, which only the browser knows. Until then, and for someone who came from another site, it leads to more of the same type.
+const wayOut = ({type}) => PLURAL[type] ? {href: '/type/' + slug(PLURAL[type]), text: `Browse ${inWords(PLURAL[type])}`, kept: ['From every set']} : {href: '/browse', text: 'Browse all products'};
+const backBar = ({href, text, kept = []}) => h('a', {class: 'back', href}, h('span', null, h('span', {class: 'back-arrow'}, icon({d: 'M20 12H5M11 5l-7 7 7 7'})),
+  h('span', {class: 'back-words'}, h('strong', null, text), kept.length > 0 && h('span', {class: 'back-kept'}, kept.map(k => h('span', null, h('span', {class: 'comma'}, ', '), k))))));
 // why a list has pre-orders in it that weren't asked for: see results() in data.js
 export const preNote = (pre, n, what = 'Nothing that matches') => pre > 0 && h('p', {class: 'note say'}, `${what} is in stock, so ${pre < n ? 'pre-orders are here too' : n === 1 ? 'here’s a pre-order' : 'here are the pre-orders'}.`);
 export const lateNote = () => h('span', {class: 'own warn'}, 'We couldn’t check this shop last time, so its price may be out of date.');
@@ -267,12 +280,13 @@ export function tile(g, best, {corner, cls = '', extra, where} = {}) {
 // for every shop, `watching` says when it's on, `bookmark` and `report` make the buttons to watch and to report one shop's listing, and `corner` the
 // one to watch another product. `open` remembers what they've opened and where they left the slider, so new prices don't change it. `release` is when
 // it comes out, if we know, and `like` has more products like it, from alike() in data.js.
-export function productView(g, {hist = [], at = Date.now() / 1000, checked, notice, share, watch, watching, bookmark, report, alert, corner, open = {}, release = g.release, like = g.like, still}) {
+export function productView(g, {hist = [], at = Date.now() / 1000, checked, notice, share, watch, watching, bookmark, report, alert, corner, open = {}, release = g.release, like = g.like, back, still}) {
   const best = g.items[0], sold = best.status === 'sold', change = weekChange(g, hist), good = goodPrice(g, hist), usual = typical(g), note = notes(best), set = g.set && '/set/' + slug(g.set), type = PLURAL[g.type] && '/type/' + slug(PLURAL[g.type]);
   const where = bestAt(g) || (g.total > 1 ? `Sold out at ${every(g)} shops` + (best.price < Infinity ? `. Lowest last price, at ${best.store}` : '')
     : best.price < Infinity ? `Sold out. Last price at ${best.store}` : `Sold out at ${best.store}`);
   const fact = (k, v, href) => v && h('div', null, h('dt', null, k), h('dd', null, href ? h('a', {href}, v) : v));
   return [h('div', {class: 'wide item' + (still ? ' still' : '')},
+    backBar(back || wayOut(g)),
     h('section', {class: 'product-hero'},
       h('div', {class: `media type-${groupOf(g.type)}`}, photo(g, 'l')),
       h('div', {class: 'copy'},
