@@ -54,7 +54,7 @@ flowchart LR
 2. `catalog.py` works out each listing's set, product type and language from its title. `corrections.json` puts right the ones it gets wrong, and `releases.json` says when things come out.
 3. `check.py` adds the day to each product's record: the cheapest price and its shop, the typical price, and how many shops have stock.
 4. `split.mjs` gives each product an address that lasts and makes the small files the website reads: one for each product, a light index for searching, the list of shops and the release calendar. On Sunday mornings `price-report.mjs` adds the weekly price report. If better matching changes a product, its old address leads to the new one.
-5. `card-prices.mjs` reads what single cards sell for, once a day, only for the page that opens pretend packs. All of it is saved to the `data` branch.
+5. `card-prices.mjs` works out what single cards cost, only for the page that opens pretend packs: the cheapest Australian shop's price from the same check, or what a card sells for in the United States, read once a day. All of it is saved to the `data` branch.
 6. Cloudflare sends each page with its prices already in it, and draws the picture that goes with a shared link. From then on the browser reads the small files itself.
 
 Built with Python, plain HTML, CSS and JavaScript, GitHub Actions and Cloudflare.
@@ -76,7 +76,7 @@ Built with Python, plain HTML, CSS and JavaScript, GitHub Actions and Cloudflare
 | `singles.py` | Works out which single card a listing is, for the page that opens pretend packs |
 | `split.mjs` | Splits the prices into small files, and keeps the record of product addresses |
 | `price-report.mjs` | Makes the weekly price report, and keeps every one |
-| `card-prices.mjs` | Reads what single cards sell for, once a day, from [TCGCSV](https://tcgcsv.com), for the page that opens pretend packs |
+| `card-prices.mjs` | Works out what single cards cost for the page that opens pretend packs, from the Australian shops' prices and, once a day, [TCGCSV](https://tcgcsv.com) |
 | `card-lists.mjs` | Makes the lists of cards in `docs/cards/` from [TCGdex](https://tcgdex.dev)'s card database. Run it by hand when a set comes out |
 | `corrections.json` | Wrong matches, preferred names and split products, put right by hand |
 | `releases.json` | When sets and products come out, each with the page on Pokémon's site that says so |

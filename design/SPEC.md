@@ -219,6 +219,7 @@ A game at `/open`, in the menu as "Open packs". It's the one place with single c
 - **The table** is the set's own colour. Drag across the top of the pack or press "Tear it open". The cards come out face down, and turn over one at a time or with "Flip them all". A rare one comes up close while everything else goes dark. Once a card is face up, pressing it shows it bigger.
 - **Anything we can open:** English products in stock, listed or on pre-order, from a set with cards here. Boxes, blisters and cases have all their packs, which can be opened one at a time or all at once. When we aren't sure how many packs something has, the page says so and asks.
 - **The till** has what they're up or down, from the cheapest price today. A receipt lists each card worth something, and its first line says nothing was really bought.
+- **A card's price** is the cheapest at the Australian shops we check. If none has it in stock, or only at a price that can't be right, it's what the card sold for in the United States, in Australian dollars. Its close-up says which, and how many shops have it.
 - **A card under $1 counts as nothing,** because nobody buys those one at a time. So do sleeves, dice and promo cards. A card with no price yet says so and counts as nothing.
 - **Afterwards:** what they'd have made or lost, their best cards, and how many people in 100 would have done worse.
 - **Everything you pulled** has every card, with the dearest first, and how much of the set that is.

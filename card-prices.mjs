@@ -1,8 +1,10 @@
-// What single cards sell for, for the pack opening page. Nothing else on the site uses these, and the site doesn't compare single cards.
+// What single cards cost in Australia, for the pack opening page. Nothing else on the site uses these, and the site doesn't compare single cards.
+// `au` is the cheapest price at the Australian shops that have a card in stock, from card-shops.json, which check.py fills as it reads them. A card none
+// of them have falls back on what it sold for in the United States, and the page says so.
 // prices.yml runs this at every check, and it asks for new prices once a day at most: TCGCSV puts out TCGplayer's prices once a day, and asks people not
 // to read them more often than that (https://tcgcsv.com/docs). The dollar rate is the European Central Bank's, from Frankfurter.
 //     node card-prices.mjs docs small
-// The first folder has the last record, card-prices.json, and cards/, the lists of cards. The new record goes in the second.
+// The first folder has the last record, card-prices.json, cards/, the lists of cards, and card-shops.json. The new record goes in the second.
 // `prices` has what each card last sold for in US dollars, and what its reverse foil did if that's another price. `sets` is the sets with enough prices to open. Trouble here never stops the shops' prices:
 // whatever can't be read keeps its last price.
 import {existsSync, readdirSync, readFileSync, writeFileSync} from 'node:fs';
@@ -43,6 +45,19 @@ export async function refresh(old, lists, read, rest = () => new Promise(done =>
   return {record: withSets({at: from.slice(0, 10), from, rate, rateOn, prices}, lists), said: `${Object.keys(prices).length} cards${missed.length ? `. Kept the last ones for ${missed.join(', ')}` : ''}`};
 }
 
+// What each card costs here: {card: [the cheapest price, how many shops have it]}. `shops` is card-shops.json. The US price is only a check on them: a wishful
+// price, a mistake, or a listing we matched to the wrong card is usually under half of it or over 3 times it, so those don't count.
+export const LOW = .5, HIGH = 3;
+export function atShops(shops, {prices, rate}) {
+  const all = {}, out = {};
+  for (const {prices: mine = {}} of Object.values(shops || {})) for (const [card, price] of Object.entries(mine)) if (sound(price)) (all[card] ||= []).push(price);
+  for (const [card, found] of Object.entries(all)) {
+    const [usual, reverse = usual] = prices[card.replace('r', '')] || [], usd = card.endsWith('r') ? reverse : usual, close = usd === undefined ? [] : found.filter(p => p >= usd * rate * LOW && (p <= usd * rate * HIGH || p < 1));
+    if (close.length) out[card] = [Math.min(...close), close.length];
+  }
+  return out;
+}
+
 // A set can be opened on the page once nearly all its good cards have a price
 export const withSets = (record, lists) => ({...record, sets: lists.filter(l => openable(ready(l, record))).map(l => l.name)});
 // the lists of cards, and the prices the site started with
@@ -60,5 +75,8 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   try { old = existsSync(last) ? JSON.parse(readFileSync(last, 'utf8')) : firstPrices(folder); if (!old.prices) throw new Error(); } catch { old = firstPrices(folder); }
   let out = old;
   try { const {record, said} = await refresh(old, cardLists(folder), ask); out = record; console.log('Card prices:', said); } catch (e) { console.log(`::warning::Card prices weren’t read: ${e.message}. The last ones stay.`); }
-  writeFileSync(to + '/card-prices.json', JSON.stringify(out));
+  let au = {};
+  try { au = atShops(JSON.parse(readFileSync(folder + '/card-shops.json', 'utf8')), out); } catch (e) { console.log(`::warning::Australian card prices weren’t worked out: ${e.code || e.message}`); }
+  console.log('Cards with an Australian price:', Object.keys(au).length);
+  writeFileSync(to + '/card-prices.json', JSON.stringify({...out, au}));
 }
