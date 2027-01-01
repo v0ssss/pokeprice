@@ -109,7 +109,7 @@ Resend's free plan sends 100 emails a day. Past that, emails wait for the next d
 
 **Before others sign up:** a proper email service, the bot check switched on, and the privacy policy and terms finished.
 
-### Phase 4 so far
+### Public launch so far (phase 4 of the first plan)
 
 Built before there was a domain. Nothing here shows on the live site while accounts are off, except the change to the price checker.
 
@@ -332,6 +332,7 @@ After each check, a separate step reads the changes, finds matching watches, and
 
 - The Supabase publishable key can be in the website. The secret key bypasses every access rule: GitHub Actions secrets or server code only.
 - Keep the email key as a secret too.
+- The owner creates every outside account and enters every key. Never ask for a key in chat.
 - Never print email addresses in Actions logs. This repository's logs are public.
 - Limit sign-ups, log-ins and resets, and switch on the bot check.
 
