@@ -4,7 +4,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};
 const plain = s => String(s ?? '').replace(/[\x00-\x1f\x7f]+/g, ' ').trim();
 export const money = n => '$' + Number(n).toLocaleString('en-AU', {minimumFractionDigits: 2, maximumFractionDigits: 2});
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
-const named = i => i.name + (i.lang && i.lang !== 'English' && !i.name.includes(i.lang) ? ` (${i.lang})` : '');
+export const named = i => i.name + (i.lang && i.lang !== 'English' && !i.name.includes(i.lang) ? ` (${i.lang})` : '');
 const zone = {timeZone: 'Australia/Sydney'};
 const time = s => new Date(s * 1000).toLocaleTimeString('en-AU', {...zone, hour: 'numeric', minute: '2-digit'}).replace(/\s/g, ' ') + ', ' + new Date(s * 1000).toLocaleDateString('en-AU', {...zone, day: 'numeric', month: 'long'}) + ' (Sydney time)';
 const INK = '#14162d', MUT = '#555a80', ACC = '#4351c0', GOOD = '#12703b', UP = '#a34708', LINE = '#d3d7ef';
@@ -90,7 +90,7 @@ ${why ? esc(why) : `${asked} ${link(site + 'alerts', 'Change alerts')} or ${link
 }
 
 // ---------- the emails ----------
-const address = (i, site) => site + (i.slug ? `product/${i.slug}` : `product?${new URLSearchParams({id: i.key})}`);
+export const address = (i, site) => site + (i.slug ? `product/${i.slug}` : `product?${new URLSearchParams({id: i.key})}`);
 function news({items}, site) {
   const at = i => address(i, site), [heading, subject] = NEWS[items[0].why](items[0]);
   const off = items.filter(i => i.why === 'target');

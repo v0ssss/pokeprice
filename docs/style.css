@@ -810,6 +810,7 @@ dialog::backdrop{background:#0b0c19cc}
 .spark{display:block;width:100px;max-width:100%;height:32px;stroke:var(--text-muted);stroke-width:2.5;stroke-linejoin:round;flex:none}
 .spark.dn{stroke:var(--text-success)}.spark.up{stroke:var(--check)}
 .lines{margin-top:12px}
+.steps{margin:10px 0 0 22px;list-style:decimal}.steps li{padding:4px 0 4px 4px}
 .lines li{display:flex;align-items:center;gap:12px 14px;padding:12px 0;border-top:2px solid var(--rule)}
 .lines li>.grow{overflow-wrap:anywhere}
 .lines li:last-child{padding-bottom:0}

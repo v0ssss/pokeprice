@@ -5,6 +5,9 @@ import {CASES, group, released, search, newFilters} from '../docs/data.js';
 import {finder, plan, summary, summaryDue, weeklyDue, weeklyNews, sydney} from './plan.mjs';
 import {render} from './email.mjs';
 import {run, resend, database} from './send.mjs';
+import {note, scramble, pusher, keys} from './phone.mjs';
+import {createDecipheriv, createECDH, createHmac, createPublicKey, randomBytes, verify} from 'node:crypto';
+import {readFileSync} from 'node:fs';
 
 const {equal, deepEqual, ok, match, doesNotMatch, rejects} = assert;
 const NOW = Date.parse('2027-01-13T02:00Z'), H = 3600e3, DAY = 24 * H;
@@ -453,7 +456,7 @@ test('every kind of news reads properly', () => {
 
 // ---------- the sender, with a pretend database and email service ----------
 function pretend(people, answer = () => 'sent', reports = []) {
-  const log = {mail: [], records: [], updates: [], weekly: []}, saved = new Map(people.map(p => [p.id, {email: p.id + '@example.com', settings: null, weekly: false, token: 'code-' + p.id, turn: 0, seen: {}, price_at: null, summary_at: null, test_at: null, unsent: [], watches: [watch()], ...p}]));
+  const log = {mail: [], records: [], updates: [], weekly: [], forgot: []}, saved = new Map(people.map(p => [p.id, {email: p.id + '@example.com', settings: null, weekly: false, token: 'code-' + p.id, turn: 0, seen: {}, price_at: null, summary_at: null, test_at: null, phones: [], unsent: [], watches: [watch()], ...p}]));
   const world = {log, saved, reports, clock: NOW, mail: async m => { log.mail.push(m); return answer(m, log.mail.length); }, db: {
     work: async after => JSON.parse(JSON.stringify([...saved.values()].filter(p => !after || p.id > after).slice(0, 2))),
     record: async a => {
@@ -465,7 +468,12 @@ function pretend(people, answer = () => 'sent', reports = []) {
       p.watches.forEach(w => { if (a.p_hits.includes(w.id)) w.alert = null; });
       return p.token;
     },
-    update: async (id, change) => { log.updates.push(change); for (const p of saved.values()) p.unsent = p.unsent.filter(e => e.id !== id); },
+    // like alert_work: an alert stays in the list while it still has to go one way or the other
+    update: async (id, change) => {
+      log.updates.push(change);
+      for (const p of saved.values()) p.unsent = p.unsent.map(e => e.id !== id ? e : {...e, ...('phoned_at' in change ? {by_phone: false} : {by_email: false})}).filter(e => e.by_email || e.by_phone);
+    },
+    forget: async id => { log.forgot.push(id); for (const p of saved.values()) p.phones = p.phones.filter(x => x.id !== id); },
     weekly: async (since, limit) => log.weekly.filter(e => e.at > Date.parse(since)).slice(0, limit),
     tidy: async () => {},
     reports: async since => JSON.parse(JSON.stringify(reports.filter(r => !r.sent_at || r.sent_at > since))),
@@ -725,4 +733,211 @@ test('the email service’s answers', async () => {
       deepEqual(JSON.parse(a.calls[0].body).to, ['x@example.com']);
     }
   } finally { console.error = quiet; process.exitCode = code; }
+});
+
+// ---------- phone notifications ----------
+const KEY = randomBytes(32).toString('base64url'), FCM = 'https://fcm.googleapis.com/fcm/send/abc:def', APPLE = 'https://web.push.apple.com/QGp';
+// A browser with keys of its own. read() unscrambles what it was sent, the way a browser does (RFC 8291 and RFC 8188).
+function browser(endpoint = FCM) {
+  const own = createECDH('prime256v1'), auth = randomBytes(16), hmac = (key, ...parts) => { const h = createHmac('sha256', key); parts.forEach(p => h.update(p)); return h.digest(); };
+  own.generateKeys();
+  return {id: 'phone-' + endpoint.slice(8, 11), endpoint, p256dh: own.getPublicKey('base64url'), auth: auth.toString('base64url'), read(box) {
+    const salt = box.subarray(0, 16), theirs = box.subarray(21, 21 + box[20]), rest = box.subarray(21 + box[20]);
+    const mixed = hmac(salt, hmac(hmac(auth, own.computeSecret(theirs)), 'WebPush: info\0', own.getPublicKey(), theirs, '\x01'));
+    const open = createDecipheriv('aes-128-gcm', hmac(mixed, 'Content-Encoding: aes128gcm\0\x01').subarray(0, 16), hmac(mixed, 'Content-Encoding: nonce\0\x01').subarray(0, 12));
+    open.setAuthTag(rest.subarray(-16));
+    const text = Buffer.concat([open.update(rest.subarray(0, -16)), open.final()]);
+    equal(text.at(-1), 2, 'the last part is marked as the last');
+    return text.subarray(0, -1).toString();
+  }};
+}
+test('a notification is scrambled the way the standard’s own example is', () => {
+  const b = s => Buffer.from(s, 'base64url'); // RFC 8291, section 5 and appendix A
+  equal(scramble('When I grow up, I want to be a watermelon', {p256dh: 'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4', auth: 'BTBZMqHH6r4Tts7J_aSIgg'},
+    {own: b('yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw'), salt: b('DGv6ra1nlYgDCS1FRnbzlw')}).toString('base64url'),
+  'DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN');
+});
+test('only the browser it’s for can read it, and it’s different every time', () => {
+  const a = browser(), b = browser(), words = 'X Tin · Pokémon ＆ ポケモン', box = scramble(words, a);
+  equal(a.read(box), words);
+  let read; try { read = b.read(box); } catch { /* as it should be */ }
+  equal(read, undefined);
+  ok(!scramble(words, a).equals(box));
+});
+test('each is signed with our key, says what the service needs, and uses one pass for each service', async () => {
+  const calls = [], push = pusher(KEY, 'https://s.example/', async (url, o) => { calls.push([url, o]); return new Response('', {status: 201}); }), a = browser(), b = browser(APPLE);
+  for (const p of [a, a, b]) equal(await push(p, {title: 'Hi'}), 'sent');
+  const [[url, o], [, again], [there, other]] = calls, h = o.headers, [, t, k] = /^vapid t=([\w.-]+), k=([\w-]+)$/.exec(h.Authorization), [head, claim, mark] = t.split('.'), said = JSON.parse(Buffer.from(claim, 'base64url')), key = Buffer.from(k, 'base64url');
+  deepEqual([url, there, o.method, o.redirect, h['Content-Encoding'], h.TTL, h.Urgency], [FCM, APPLE, 'POST', 'error', 'aes128gcm', '43200', 'high']);
+  deepEqual(JSON.parse(a.read(o.body)), {title: 'Hi'});
+  deepEqual(JSON.parse(Buffer.from(head, 'base64url')), {typ: 'JWT', alg: 'ES256'});
+  deepEqual([said.aud, said.sub], ['https://fcm.googleapis.com', 'https://s.example/']);
+  ok(said.exp * 1000 > Date.now() + H && said.exp * 1000 < Date.now() + DAY, 'for less than a day');
+  equal(k, keys(KEY).open, 'the public key, never the private one');
+  ok(verify('sha256', Buffer.from(`${head}.${claim}`), {key: createPublicKey({format: 'jwk', key: {kty: 'EC', crv: 'P-256', x: key.subarray(1, 33).toString('base64url'), y: key.subarray(33).toString('base64url')}}), dsaEncoding: 'ieee-p1363'}, Buffer.from(mark, 'base64url')));
+  equal(again.headers.Authorization, h.Authorization);
+  equal(JSON.parse(Buffer.from(other.headers.Authorization.split('.')[1], 'base64url')).aud, 'https://web.push.apple.com');
+  ok(!JSON.stringify(calls.map(([u, c]) => [u, c.headers])).includes(KEY));
+  for (const wrong of ['', 'abc', keys(KEY).open]) assert.throws(() => pusher(wrong, 'https://s.example/'), /PUSH_PRIVATE_KEY/);
+});
+test('nothing is sent anywhere but the services browsers use, and the database has the same list', async () => {
+  let calls = 0;
+  const push = pusher(KEY, 'https://s.example/', async () => { calls++; return new Response(''); }), good = browser();
+  for (const endpoint of ['https://example.com/x', 'http://fcm.googleapis.com/x', 'https://fcm.googleapis.com.example.com/x', 'https://fcm.googleapis.com:8443/x', 'https://me@fcm.googleapis.com/x', 'https://127.0.0.1/x', 'https://notify.windows.com/x', 'https://a.b.push.apple.com/x', 'nonsense', '', null])
+    equal(await push({...good, endpoint}, {}), 'gone', String(endpoint));
+  for (const bad of [{p256dh: 'abc'}, {p256dh: 'B' + 'A'.repeat(86)}, {p256dh: null}]) equal(await push({...good, ...bad}, {}), 'gone', JSON.stringify(bad));
+  equal(calls, 0);
+  const all = ['https://fcm.googleapis.com/fcm/send/a', 'https://jmt17.google.com/fcm/send/a', 'https://updates.push.services.mozilla.com/wpush/v2/a', 'https://wns2-sg2p.notify.windows.com/w/?token=a', 'https://web.push.apple.com/a'];
+  for (const endpoint of all) equal(await push({...good, endpoint}, {}), 'sent', endpoint);
+  const list = text => /\((fcm\\\.googleapis.*?apple\\\.com)\)/.exec(text)[1];
+  equal(list(readFileSync(new URL('phone.mjs', import.meta.url), 'utf8')), list(readFileSync(new URL('../supabase/migrations/20270101010000_phones.sql', import.meta.url), 'utf8')));
+});
+test('the notification services’ answers', async () => {
+  const quiet = console.error, said = []; console.error = (...x) => said.push(x.join(' '));
+  try {
+    for (const [list, answer, times] of [[[201], 'sent', 1], [[200], 'sent', 1], [[404], 'gone', 1], [[410], 'gone', 1], [[403], 'refused', 1], [[400], 'refused', 1], [[413], 'refused', 1], [[429, 201], 'sent', 2], [[0, 201], 'sent', 2], [[500, 503, 502], 'later', 3]]) {
+      let n = 0;
+      const push = pusher(KEY, 'https://s.example/', async () => { const status = list[n++]; if (!status) throw new Error('offline'); return new Response('', {status, headers: {'retry-after': '0.01'}}); });
+      equal(await push(browser(), {title: 'Hi'}), answer, String(list));
+      equal(n, times);
+    }
+  } finally { console.error = quiet; }
+  equal(said.length, 3);
+  doesNotMatch(said.join(), /abc|def|fcm\/send/, 'the log never has anyone’s address');
+});
+
+const PRICED = ['drop', 'rise', 'percent']; // these always come with the earlier price
+const told = (items, id = 'n1') => note({id, detail: {items}});
+test('what a notification says, for every kind of news', () => {
+  const says = more => told([item(more)]).body;
+  deepEqual([says({price: 79, target: 80}), says({price: 79, target: 80, status: 'preorder'}), says({why: 'drop', was: 90}), says({why: 'rise', was: 70}), says({why: 'rise', was: 70, one: true}), says({why: 'percent', was: 158}), says({why: 'percent', was: 50}), says({why: 'percent', was: 50, one: true}),
+    says({why: 'stock'}), says({why: 'listed', status: 'listed'}), says({why: 'pre', status: 'preorder'}), says({why: 'sold', status: 'sold'}), says({why: 'sold', status: 'listed', one: true}), says({why: 'now'})],
+  ['At your price: $79.00 at Shop A', 'At your price: $79.00 on pre-order at Shop A', 'Down to $79.00 at Shop A, was $90.00', 'Up to $79.00, was $70.00', 'Up to $79.00 at Shop A, was $70.00', 'Down 50% to $79.00 at Shop A, was $158.00', 'Up 58% to $79.00, was $50.00', 'Up 58% to $79.00 at Shop A, was $50.00',
+    'In stock again at Shop A for $79.00', 'Listed again at Shop A. Check the stock with them', 'Pre-orders are open at Shop A for $79.00', 'Sold out', 'Not in stock any more at Shop A', 'Your alerts are working. It’s $79.00 at Shop A']);
+  for (const why of ['target', 'drop', 'rise', 'percent', 'stock', 'listed', 'pre', 'sold', 'now']) for (const more of [{}, ...(PRICED.includes(why) ? [] : [{was: undefined}]), {one: true}, {image: undefined, slug: undefined, lang: ''}])
+    for (const n of [told([item({why, was: 100, ...more})]), told([item({why, was: 100, ...more}), item({why: 'stock'})])]) doesNotMatch(JSON.stringify(n), /undefined|NaN|null|\[object/, why);
+});
+test('one product names it and opens its page, several open the watchlist, and a set’s pre-orders open the calendar', () => {
+  const one = told([item({slug: 'x-tin-english', at: 1700000000})]);
+  deepEqual([one.to, one.tag, one.at], ['/product/x-tin-english', 'n1', 1700000000]);
+  match(one.title, /X & Y Tin/);
+  const two = told([item({why: 'drop', was: 90, at: 5}), item({why: 'stock', at: 3})]);
+  deepEqual([two.title, two.body, two.to, two.at], ['2 changes on your watchlist', 'X & Y Tin: down to $79.00 at Shop A, was $90.00\nX & Y Tin: in stock again at Shop A for $79.00', '/watchlist', 3]);
+  const many = told(Array.from({length: 9}, () => item({why: 'stock'})));
+  deepEqual([many.body.split('\n').length, many.body.split('\n').at(-1)], [4, 'And 6 more']);
+  equal(told(Array.from({length: 4}, () => item({why: 'stock'}))).body.split('\n').length, 4, 'four fit, so none are left off');
+  const set = told([1, 2].map(() => item({why: 'pre', status: 'preorder', release: 'Flowing Fists'})));
+  deepEqual([set.title, set.to], ['Pre-orders are open for Flowing Fists', '/releases']);
+  deepEqual(told([]).to, '/browse');
+});
+test('a notification stays small, uses a shop’s own small photo, and a shop’s wording can’t send people elsewhere', () => {
+  const long = item({name: '<b>ポケモン</b>\n'.repeat(80), store: 'S'.repeat(300), slug: 'x'.repeat(900), image: 'https://cdn.shopify.com/' + 'a'.repeat(900)}), big = told(Array.from({length: 25}, () => long));
+  ok(Buffer.byteLength(JSON.stringify(big)) < 3000, 'services take 4,096 bytes at most');
+  const one = told([long]);
+  ok(Buffer.byteLength(JSON.stringify(one)) < 3000);
+  equal(one.to, '/watchlist');
+  doesNotMatch(one.title, /\n/);
+  const icon = image => told([item({image})]).icon;
+  equal(icon('https://cdn.shopify.com/a.jpg?v=1'), 'https://cdn.shopify.com/a.jpg?v=1&width=192');
+  equal(icon('https://shop.example/cdn/shop/files/a.jpg'), 'https://shop.example/cdn/shop/files/a.jpg?width=192');
+  for (const image of ['', undefined, 'http://cdn.shopify.com/a.jpg', 'https://shop.example/a.jpg', 'javascript:alert(1)']) equal(icon(image), undefined, String(image));
+});
+
+// A pretend notification service. `answer` says what it does with each.
+const ringer = (answer = () => 'sent') => { const calls = []; return {calls, push: async (phone, message) => { calls.push([phone.id, message]); return answer(phone, calls.length); }}; };
+const phones = (...ids) => ids.map(id => ({id}));
+test('an alert goes to someone’s email and their phones, or to just one of them', async () => {
+  const off = {...SET, email_on: false}, r = ringer(), w = pretend([{id: 'a', phones: phones('a1', 'a2')}, {id: 'b', phones: phones('b1'), settings: off}, {id: 'c'}, {id: 'd', settings: off}]);
+  await go(w, 100, r);
+  deepEqual([r.calls.length, w.log.mail.length], [0, 0]);
+  const done = await go(w, 90, r);
+  deepEqual([done.sent, done.phones, done.problems], [2, 3, 0]);
+  deepEqual(w.log.mail.map(m => m.to), ['a@example.com', 'c@example.com']);
+  deepEqual(r.calls.map(([id]) => id), ['a1', 'a2', 'b1']);
+  match(r.calls[0][1].body, /^Down to \$90\.00 at Shop A, was \$100\.00$/);
+  equal(r.calls[0][1].tag, w.log.mail[0].id, 'the alert’s own id, so sending it again replaces it');
+  await go(w, 90, r);
+  deepEqual([r.calls.length, w.log.mail.length], [3, 2], 'once');
+});
+test('without our key, phones don’t count: nobody is told that way and nothing waits for them', async () => {
+  const w = pretend([{id: 'a', phones: phones('a1')}, {id: 'b', phones: phones('b1'), settings: {...SET, email_on: false}}]);
+  await go(w, 100);
+  const done = await go(w, 90);
+  deepEqual([done.sent, done.phones], [1, 0]);
+  deepEqual(w.log.records.flatMap(x => x.p_emails).map(e => e.by_phone), [false]);
+});
+test('an alert that matches two watches is one line on the phone, and a shop flicking in and out sends one in 3 hours', async () => {
+  const r = ringer(), w = pretend([{id: 'a', phones: phones('a1'), settings: {...SET, email_on: false}, watches: [watch(), watch({id: 2, shop_id: 'shop-a'})]}]);
+  const at = (status, now) => run({...facts([listing(100, status)], now), site: 'https://s.example/', contact: 'c@s.example', pause: 0, ...w, ...r, now});
+  for (const [n, status] of ['sold', 'in', 'sold', 'in', 'sold', 'in'].entries()) await at(status, NOW + n * 15 * 60e3);
+  deepEqual(r.calls.map(([, m]) => m.body), ['In stock again at Shop A for $100.00']);
+  equal(w.log.mail.length, 0);
+});
+test('a browser that has turned them off is forgotten, and the rest still get theirs', async () => {
+  const r = ringer(p => p.id === 'a1' ? 'gone' : 'sent'), w = pretend([{id: 'a', phones: phones('a1', 'a2')}]);
+  await go(w, 100, r);
+  const done = await go(w, 90, r);
+  deepEqual([w.log.forgot, done.phones, done.sent, done.problems], [['a1'], 1, 1, 0]);
+  await go(w, 80, {...r, now: NOW + 25 * H});
+  deepEqual(r.calls.map(([id]) => id), ['a1', 'a2', 'a2']);
+});
+test('a phone that couldn’t be reached is tried again with the same alert, and the email isn’t sent twice', async () => {
+  let up = false;
+  const r = ringer(() => up ? 'sent' : 'later'), w = pretend([{id: 'a', phones: phones('a1')}]);
+  await go(w, 100, r);
+  const first = await go(w, 90, r);
+  deepEqual([first.sent, first.later, first.phones], [1, 1, 0]);
+  up = true;
+  const second = await go(w, 90, r);
+  deepEqual([second.sent, second.phones, w.log.mail.length], [0, 1, 1]);
+  deepEqual(r.calls[0], r.calls[1]);
+  await go(w, 90, r);
+  equal(r.calls.length, 2);
+});
+test('an email that’s waiting doesn’t ring the phone again', async () => {
+  let up = false;
+  const r = ringer(), w = pretend([{id: 'a', phones: phones('a1')}], () => up ? 'sent' : 'later');
+  await go(w, 100, r); await go(w, 90, r);
+  up = true;
+  await go(w, 90, r);
+  deepEqual([r.calls.length, w.log.mail.length], [1, 2]);
+});
+test('one phone that got it is enough: another that didn’t answer doesn’t make it ring twice', async () => {
+  const r = ringer(p => p.id === 'a1' ? 'later' : 'sent'), w = pretend([{id: 'a', phones: phones('a1', 'a2')}]);
+  await go(w, 100, r); await go(w, 90, r); await go(w, 90, r);
+  deepEqual(r.calls.map(([id]) => id), ['a1', 'a2']);
+});
+test('trouble with a phone never stops the email or the next person', async () => {
+  const quiet = console.error, said = []; console.error = (...x) => said.push(x.join(' '));
+  const r = ringer(p => { if (p.id === 'a1') throw new Error(`${FCM} a@example.com`); return 'refused'; }), w = pretend([{id: 'a', phones: phones('a1')}, {id: 'b', phones: phones('b1')}]);
+  let done; try { await go(w, 100, r); done = await go(w, 90, r); } finally { console.error = quiet; }
+  deepEqual([done.sent, done.phones, done.problems], [2, 0, 2]);
+  doesNotMatch(said.join(), /@|abc/);
+});
+test('unsubscribing stops the emails and not the phone, and turning off the phone stops that', async () => {
+  const r = ringer(() => 'later'), w = pretend([{id: 'a', phones: phones('a1')}], () => 'later'), a = w.saved.get('a');
+  await go(w, 100, r); await go(w, 90, r);
+  deepEqual([r.calls.length, w.log.mail.length], [1, 1]);
+  a.settings = {...SET, email_on: false};
+  await go(w, 90, r);
+  deepEqual([r.calls.length, w.log.mail.length], [2, 1], 'the phone is tried again, and the email isn’t');
+  a.phones = [];
+  await go(w, 80, {...r, now: NOW + 25 * H});
+  deepEqual([r.calls.length, w.log.mail.length], [2, 1], 'neither');
+  deepEqual(w.log.records.at(-1).p_emails, []);
+});
+test('a test alert reaches both, and summaries and the weekly report stay as emails', async () => {
+  const r = ringer(), w = pretend([{id: 'a', test_at: 'x', phones: phones('a1'), settings: {...SET, email_on: false}}]);
+  await go(w, 100, r);
+  deepEqual([w.log.mail.length, r.calls.length, r.calls[0][1].body], [1, 1, 'Your alerts are working. It’s $100.00 at Shop A']);
+  const s = ringer(), v = pretend([{id: 'a', phones: phones('a1'), settings: {...ASKS, summary: 'weekly'}}]);
+  await go(v, 100, {...s, now: SUNDAY - 7 * DAY});
+  await go(v, 90, {...s, ...week()});
+  deepEqual(v.log.records.flatMap(x => x.p_emails).map(e => [e.kind, e.by_email, e.by_phone]), [['report', true, false]]);
+  equal(s.calls.length, 0);
+});
+test('the database is asked to forget one phone at a time', async () => {
+  const calls = [], db = database('https://abc.supabase.co', 'key', async (url, o) => { calls.push([o.method, url.split('/rest/v1/')[1]]); return new Response(''); });
+  await db.forget('00000000-0000-0000-0000-0000000000d1');
+  deepEqual(calls, [['DELETE', 'phones?id=eq.00000000-0000-0000-0000-0000000000d1']]);
 });

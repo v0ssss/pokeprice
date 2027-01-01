@@ -1,5 +1,5 @@
-// Emails people about the products they watch, and the owner about listings that visitors say are wrong. It runs after each price check, on
-// its own, so it can't slow down or break the prices.
+// Tells people about the products they watch, by email and on their phones, and emails the owner about listings that visitors say are wrong. It runs
+// after each price check, on its own, so it can't slow down or break the prices.
 //
 //     node alerts/send.mjs folder-with-data.json-history.json-names.json-and-price-report.json
 //
@@ -10,15 +10,16 @@ import {pathToFileURL} from 'node:url';
 import {group, released} from '../docs/data.js';
 import {finder, sees, plan, settingsOf, describe, summary, summaryDue, weeklyDue, weeklyNews, sydney} from './plan.mjs';
 import {render, reported} from './email.mjs';
+import {note, pusher} from './phone.mjs';
 
 const sleep = ms => new Promise(done => setTimeout(done, ms));
 // How many people a day get the weekly price report in an email of its own. Resend's free plan takes 100 emails a day, and price alerts and logins need some.
 // The rest get it on Monday and Tuesday, so with more than 180 people some would miss out: upgrade before that, then make this bigger.
 const REPORTS = 60;
 
-export async function run({data, past, addresses = {}, weekly, db, mail, site, contact, runBy, now = Date.now(), hold = true, pause = 150}) {
+export async function run({data, past, addresses = {}, weekly, db, mail, push, site, contact, runBy, now = Date.now(), hold = true, pause = 150}) {
   if (now / 1000 - data.checked > 3 * 3600) throw new Error('The prices are too old to send alerts about');
-  const groups = group(data), facts = {find: finder(groups, addresses.moved), stores: data.stores, past, checked: data.checked, releases: released(data.releases, groups)}, count = {people: 0, sent: 0, later: 0, refused: 0, problems: 0};
+  const groups = group(data), facts = {find: finder(groups, addresses.moved), stores: data.stores, past, checked: data.checked, releases: released(data.releases, groups)}, count = {people: 0, sent: 0, later: 0, refused: 0, problems: 0, phones: 0};
   for (const g of groups.values()) g.slug = addresses.names?.[g.key]; // where its page is
   let closed = false, left; // closed: the email service won't take any more for now. left: how many more price reports can go today
   const room = async () => (left ??= await db.weekly(new Date(now - 12 * 3600e3).toISOString(), REPORTS).then(list => REPORTS - list.length, () => { count.problems++; return 0; })) > 0;
@@ -32,14 +33,30 @@ export async function run({data, past, addresses = {}, weekly, db, mail, site, c
     count[{sent: 'sent', refused: 'refused'}[result] || 'later']++;
     await sleep(pause);
   }
-  async function turn(person) {
-    // left over from a run that was cut short. Someone who has unsubscribed since then gets none of them.
-    const {email_on, report} = settingsOf(person);
-    for (const email of person.unsent) if (email.kind === 'test' || email_on && (report || email.kind !== 'report')) await deliver(person, person.token, email);
+  // The same alert on each of their phones. One that reached a phone isn't sent again for the sake of another that didn't answer.
+  async function ring(person, email) {
+    const answers = [], message = note(email);
+    for (const phone of person.phones) {
+      const answer = await push(phone, message);
+      answers.push(answer);
+      if (answer === 'sent') count.phones++;
+      if (answer === 'gone') await db.forget(phone.id); // they turned notifications off in that browser, or got a new phone
+      if (answer === 'refused') count.problems++;
+    }
+    if (answers.includes('later') && !answers.includes('sent')) count.later++; else await db.update(email.id, {phoned_at: new Date().toISOString()});
+  }
+  async function pass(person, token, email) {
+    if (email.by_phone && person.phones.length) await ring(person, email).catch(e => { count.problems++; console.error('A phone was skipped:', e.said || e.name); }); // the email still goes
+    if (email.by_email) await deliver(person, token, email);
+  }
+  async function turn(all) {
+    const person = {...all, phones: push && all.phones || []}, {email_on, report} = settingsOf(person), phones = person.phones.length > 0; // without our key, phones don't count
+    // left over from a run that was cut short. Someone who has unsubscribed since then gets none of the emails.
+    for (const email of person.unsent) await pass(person, person.token, {...email, by_email: email.by_email && (email.kind === 'test' || email_on && (report || email.kind !== 'report'))});
 
     const {items, hits, seen, prices} = plan(person, facts, now, {hold}), emails = [];
-    const add = (kind, detail) => emails.push({id: randomUUID(), kind, detail});
-    if (items.length) add('alert', {items});
+    const add = (kind, detail, by_email = true, by_phone = false) => emails.push({id: randomUUID(), kind, detail, by_email, by_phone});
+    if (items.length) add('alert', {items}, email_on, phones);
     // Their summary, and the weekly price report. Both go in one email when they're due together, and then it doesn't count towards the limit.
     const week = weeklyDue(person, weekly, now), due = week !== 'wait' && summaryDue(person, now), sum = due ? summary(person, facts, now) : {prices: {}}, best = week === 'now' && weeklyNews(weekly);
     for (const [id, last] of Object.entries(sum.prices)) seen[id] = {...seen[id], last};
@@ -52,12 +69,12 @@ export async function run({data, past, addresses = {}, weekly, db, mail, site, c
     } else if (sum.detail) add('summary', sum.detail);
     if (person.test_at) {
       const {g, view} = person.watches.map(w => sees(w, facts)).find(x => x.view?.items.length) || {}, i = view?.items[0];
-      add('test', {items: g ? [describe(g, {why: 'now', from: i}, past[g.key], data.stores[i.store]?.last_ok || data.checked)] : []});
+      add('test', {items: g ? [describe(g, {why: 'now', from: i}, past[g.key], data.stores[i.store]?.last_ok || data.checked)] : []}, true, phones);
     }
     if (!emails.length && !due && same(seen, person.seen)) return;
     const token = await db.record({p_user: person.id, p_turn: person.turn, p_seen: seen, p_emails: emails, p_hits: hits, p_tested: Boolean(person.test_at),
       p_price_at: prices ? new Date(now).toISOString() : null, p_summary_at: due ? new Date(now).toISOString() : null});
-    if (token) for (const email of emails) await deliver(person, token, email); // no token: another run is already looking after this person
+    if (token) for (const email of emails) await pass(person, token, email); // no token: another run is already looking after this person
   }
 
   // Tells the owner which listings visitors say are wrong, from 7 am in Sydney and once a day at most. The product, shop and price come from
@@ -106,6 +123,7 @@ export function database(url, key, get = fetch) {
     work: after => call('POST', 'rpc/alert_work', after ? {p_after: after} : {}),
     record: args => call('POST', 'rpc/record_alerts', args),
     update: (id, change) => call('PATCH', `emails?id=eq.${id}`, change),
+    forget: id => call('DELETE', `phones?id=eq.${id}`),
     // the weekly price reports made since then, without the ones that went with a summary
     weekly: (since, limit) => call('GET', `emails?select=id&kind=eq.report&detail-%3Esummary=is.null&made_at=gt.%22${since}%22&limit=${limit}`),
     // the reports from visitors that haven't been passed on, and any that were since then
@@ -147,14 +165,15 @@ export function connect(env) {
   const need = name => env[name]?.trim() || (console.error(`${name} isn’t set`), process.exit(1));
   const site = need('ALERTS_SITE').replace(/\/*$/, '/'), test = env.TEST_MAILBOX;
   const contact = test ? 'support@example.com' : need('ALERTS_CONTACT'), runBy = test ? 'Test Person' : need('ALERTS_RUN_BY'); // Australian law: say who sent it and how to reach them
-  return {site, contact, runBy, db: database(need('SUPABASE_URL').replace(/\/+$/, ''), need('SUPABASE_SECRET_KEY')), mail: test ? mailbox(test) : resend(need('RESEND_API_KEY'), need('ALERTS_FROM'), contact)};
+  const key = env.PUSH_PRIVATE_KEY?.trim(); // without it, nothing goes to phones and the emails carry on
+  return {site, contact, runBy, push: key ? pusher(key, test ? 'https://pokeprice.org/' : site) : undefined, db: database(need('SUPABASE_URL').replace(/\/+$/, ''), need('SUPABASE_SECRET_KEY')), mail: test ? mailbox(test) : resend(need('RESEND_API_KEY'), need('ALERTS_FROM'), contact)};
 }
 export function prices(folder) {
   const read = name => JSON.parse(readFileSync(`${folder}/${name}.json`, 'utf8')), maybe = name => existsSync(`${folder}/${name}.json`) ? read(name) : undefined;
   return {data: read('data'), past: read('history'), addresses: maybe('names'), weekly: maybe('price-report')};
 }
-export function report({people, sent, later, refused, problems, reports}) {
-  console.log(`${people} people checked, ${sent} emails sent, ${later} waiting, ${refused} refused, ${problems} problems${reports ? `, ${reports} reports passed on` : ''}`);
+export function report({people, sent, later, refused, problems, phones, reports}) {
+  console.log(`${people} people checked, ${sent} emails sent, ${later} waiting, ${refused} refused, ${problems} problems${phones ? `, ${phones} phone notifications sent` : ''}${reports ? `, ${reports} reports passed on` : ''}`);
   if (problems) process.exitCode = 1;
 }
 

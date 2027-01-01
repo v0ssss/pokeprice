@@ -29,6 +29,7 @@ The same booster box can be sold by dozens of shops, each with its own price, st
 - **Accounts.** Optional, and only needed to keep a watchlist. You log in with a link we email you, or with a password if you set one. Searching and comparing never need one.
 - **Watching.** Watch a product at every shop, or tap the bookmark beside one shop to follow only that one. Your watchlist is a shelf of your own. It has each product once, with its best price now and a box for the price you're waiting for.
 - **Email alerts.** For price drops, target prices, restocks and pre-orders on what you watch, with a daily or weekly summary if you want one. A Sunday summary and the weekly price report come in one email. A target price only counts stock, unless you tick "Count pre-orders too". If something matches several of your watches, it's one line in one email, with every reason.
+- **Phone notifications.** The same alerts can pop up on a phone or computer, with the emails or instead of them. Each device is turned on by itself, under Alerts and emails. Android phones and computers only need the browser. On an iPhone or iPad, add PokePrice to the home screen first and log in there with a code we email you.
 - **Counts, not tracking.** The site keeps daily totals of pages opened, visits and clicks to each shop. It uses no cookies and keeps nothing about who made them.
 - **Second-hand links.** The same search on eBay and Facebook Marketplace.
 - **Light and dark themes.** Auto is light from 7 am to 7 pm. The switch is at the foot of every page.
@@ -89,11 +90,13 @@ Built with Python, plain HTML, CSS and JavaScript, GitHub Actions and Cloudflare
 | `docs/chart.js` | The price history chart and table |
 | `docs/ui.js` | Small parts the pages share, such as buttons and pictures |
 | `docs/account.js`, `docs/account-pages.js`, `docs/alert-pages.js`, `docs/forms.js` | Accounts, watchlists and alert settings |
+| `docs/phone.js`, `docs/sw.js` | Turning on phone notifications, and showing them when they arrive |
+| `docs/app.webmanifest`, `docs/icon-*.png` | PokePrice's name and icons on a phone's home screen |
 | `docs/wrong-match.js` | The flag beside each listing, and the window for reporting a wrong match |
 | `docs/pass-on.js` | The Share button on a product's page, and its window |
 | `docs/count.js` | Sends each page view and shop click to be added to the day's totals |
 | `docs/guard.js`, `docs/legal.js` | The bot check on account forms, and the privacy policy and terms |
-| `alerts/` | Decides who to email, writes the emails and sends them, and passes reports of wrong matches on to the owner |
+| `alerts/` | Decides who to tell, writes the emails and phone notifications and sends them, and passes reports of wrong matches on to the owner |
 | `docs/config.js` | Settings for accounts. It stays empty here, and Cloudflare fills it in when it publishes the site |
 | `docs/vendor/supabase.js` | [Supabase's](https://github.com/supabase/supabase-js) login library, only loaded when someone uses an account |
 | `supabase/` | The database for accounts, visitor counts and reports of wrong matches: its tables, access rules, tests and email wording |
@@ -123,9 +126,9 @@ Then open <http://localhost:8000>. On Windows, type `python` instead of `python3
 python3 preview.py
 ```
 
-It prints the address to open. Emails aren't really sent: read them at `/_mail` on the same address. That page also has buttons that pretend prices or stock changed, or that it's Sunday morning, to see the alert emails and the weekly price report.
+It prints the address to open. Emails aren't really sent: read them at `/_mail` on the same address. That page also has buttons that pretend prices or stock changed, or that it's Sunday morning, to see the alert emails and the weekly price report. Phone notifications do work, on that computer: turn them on under Alerts and emails, then use the same buttons.
 
-**Run the tests.** The first checks how the price checker treats shops, titles and prices, and needs `pip install -r requirements.txt`. The second checks the rules for alert emails and the weekly price report, the product addresses, the pages and pictures Cloudflare sends and the visitor counts. The third checks the database's access rules, and needs the preview's database running.
+**Run the tests.** The first checks how the price checker treats shops, titles and prices, and needs `pip install -r requirements.txt`. The second checks the rules for alerts, by email and by phone, and the weekly price report, the product addresses, the pages and pictures Cloudflare sends and the visitor counts. The third checks the database's access rules, and needs the preview's database running.
 
 ```bash
 python3 test_check.py
@@ -248,6 +251,22 @@ It makes itself at the first check from 7 am on a Sunday, Sydney time.
 select count(*) from auth.users u left join public.alert_settings s on s.user_id = u.id
 where u.email_confirmed_at is not null and coalesce(s.report and s.email_on, u.raw_user_meta_data ->> 'report' = 'true');
 ```
+
+</details>
+
+<details>
+<summary><b>Phone notifications</b></summary>
+
+They need a pair of keys, which are already in place:
+
+| Key | Where it is |
+|---|---|
+| The private one | The repository secret `PUSH_PRIVATE_KEY`. Nobody can read it back, and nobody should have a copy |
+| The public one | `PUSH_KEY` in `wrangler.jsonc`. It's meant to be seen |
+
+- **Don't change them** unless the private one gets out. With new keys, nobody gets a notification until they next open the site. To make a new pair, log in to GitHub's `gh` tool and run `node alerts/keys.mjs | gh secret set PUSH_PRIVATE_KEY`. That saves the private key without showing it, and prints the public one to put in `wrangler.jsonc`.
+- **To stop them,** delete the secret, and take `PUSH_KEY` out of `wrangler.jsonc`. Emails carry on.
+- **The log of each check** says how many were sent, and never to whom. "Problems" with the name of a service, such as `web.push.apple.com turned a notification away: 403`, mean the two keys don't match.
 
 </details>
 

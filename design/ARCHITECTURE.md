@@ -109,6 +109,26 @@ Resend's free plan sends 100 emails a day. Past that, emails wait for the next d
 
 **Before others sign up:** a proper email service, the bot check switched on, and the privacy policy and terms finished.
 
+### Phone notifications
+
+- **How one gets there:** the browser gives the site an address at its maker's own service (Google, Apple, Mozilla or Microsoft) and two keys. `save_phone()` keeps them in `phones`. After each check, `alerts/send.mjs` sends the alert to that address, and the browser wakes `docs/sw.js` to show it. There's no app, no phone number, no cost and no account with any of those companies.
+- **`alerts/phone.mjs`** writes what they say, scrambles each one for its browser (RFC 8291) and signs it with our key (RFC 8292), using only Node's own library. A test checks it against the standard's own example.
+- **The services' names are a fixed list,** because the sender contacts whatever address is in the table. It's in the migration and in `alerts/phone.mjs`: change both together. A browser with a service that isn't listed can't turn them on.
+- **Email and phone are two ways for one alert.** `emails.by_email` and `by_phone` say which ways it should go, `sent_at` and `phoned_at` when it went. `alert_work()` gives back what still has to go, either way, for 23 hours. `plan()` runs when emails are on or a phone is.
+- **Trouble with one way can't stop the other.** An alert that reached one of someone's phones isn't sent again for another that didn't answer. If it's sent twice after all, the second replaces the first, because both have the alert's id as their `tag`.
+- **Phones that are gone:** the service answers 404 or 410, and the sender deletes the row. One that's switched off gets it later, for up to 12 hours.
+- **Every one that arrives must show something.** Safari stops delivering to a site that doesn't. That's why `sw.js` has words of its own for one it can't read.
+- **`sw.js` does nothing else.** It keeps no copies of pages, so it can't show old prices or hold back a new version of the site.
+- **Which row is this browser?** Its address is kept in the browser as `pp-phone`. `sync()` in `docs/phone.js` runs once after each login, and puts things right if the address changed, another device turned it off, or our key is new.
+- **The iPhone's home screen app** logs in with the code from the login email, through `useCode()` in `docs/account.js`. The email templates have that code as well as the link, and either one uses up both.
+- **Limits:** the newest 10 devices for each person.
+- **To go live,** in this order:
+  1. In Supabase, under Authentication > Emails, replace the Magic link and Confirm sign up templates with `supabase/templates/login.html` and `confirm.html`.
+  2. Apply `20270101010000_phones.sql`. The site and the alerts before it aren't affected, and the new site can't load recent alerts without it.
+  3. Run `node alerts/keys.mjs | gh secret set PUSH_PRIVATE_KEY`, and put the public key it prints in the build command in `wrangler.jsonc`, as `PUSH_KEY=...` after `ALERTS=on`.
+  4. Merge.
+- **Without the keys** nothing about them shows, and the sender leaves them out.
+
 ### Public launch so far (phase 4 of the first plan)
 
 Built before there was a domain. Nothing here shows on the live site while accounts are off, except the change to the price checker.
@@ -331,7 +351,7 @@ After each check, a separate step reads the changes, finds matching watches, and
 ### Keys
 
 - The Supabase publishable key can be in the website. The secret key bypasses every access rule: GitHub Actions secrets or server code only.
-- Keep the email key as a secret too.
+- Keep the email key as a secret too, and the private key for phone notifications. That one is never saved anywhere else.
 - The owner creates every outside account and enters every key. Never ask for a key in chat.
 - Never print email addresses in Actions logs. This repository's logs are public.
 - Limit sign-ups, log-ins and resets, and switch on the bot check.

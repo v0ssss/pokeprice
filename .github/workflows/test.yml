@@ -23,7 +23,7 @@ jobs:
     timeout-minutes: 5
     permissions: {}
     steps:
-      - name: Settings for alert emails
+      - name: Settings for alerts
         env:
           ALERTS_VARIABLE_IS_ON: "${{ vars.ALERTS == 'on' }}"
           ALERTS_VARIABLE_EXISTS: "${{ vars.ALERTS != '' }}"
@@ -35,7 +35,8 @@ jobs:
           ALERTS_CONTACT: "${{ contains(secrets.ALERTS_CONTACT, '@') }}"
           ALERTS_RUN_BY: "${{ secrets.ALERTS_RUN_BY != '' }}"
           ALERTS_SITE: "${{ startsWith(secrets.ALERTS_SITE, 'https://pokeprice.org') }}"
-        run: env | grep -E '^(ALERTS|RESEND|SUPABASE)' | sort
+          PUSH_PRIVATE_KEY: "${{ secrets.PUSH_PRIVATE_KEY != '' }}"
+        run: env | grep -E '^(ALERTS|PUSH|RESEND|SUPABASE)' | sort
   # Only when a commit message says [try email]. It emails nobody: see alerts/try.mjs.
   email:
     if: contains(github.event.head_commit.message, '[try email]')
