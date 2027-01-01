@@ -1,5 +1,5 @@
 name: Tests
-# Runs on the development branch (and redesign, the one before it) before anything reaches the live site, with the same versions the price check uses.
+# Runs on the two working branches, development and redesign, before anything reaches the live site, with the same versions the price check uses.
 on:
   push: {branches: [development, redesign]}
 permissions: {contents: read}

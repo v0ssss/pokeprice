@@ -13,7 +13,7 @@ Read `design/SPEC.md` and `design/ARCHITECTURE.md` first. The live site, https:/
 
 ## Safety
 - This repository is public. Never commit keys, webhooks, tokens or personal data, and never print them in logs.
-- Work on the `development` branch, design changes included. Don't push to `main`, change repository settings, or touch the `data` branch until the owner says so. `main` is the live site.
+- Two working branches: `redesign` for how the site looks (layout, colours, wording on screen), `development` for everything else, such as new features, emails, the database and price checks. Don't push to `main`, change repository settings, or touch the `data` branch until the owner says so. `main` is the live site.
 - `docs/` is the live website folder. Design files stay in `design/`.
 - Don't raise how often shops are checked, and don't work around a shop that blocks checks.
 - Escape shop titles: build elements with `textContent`, never `innerHTML`.

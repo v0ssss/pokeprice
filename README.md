@@ -103,7 +103,7 @@ Built with Python, plain HTML, CSS and JavaScript, GitHub Actions and Cloudflare
 | `docs/theme.js`, `docs/style.css` | Light and dark themes, and the look |
 | `design/` | How the website should look and work, how the code fits together, and the page that makes the letters for the share pictures |
 | `.github/workflows/check.yml`, `.github/workflows/prices.yml` | Start each check, then read the shops and save the prices |
-| `.github/workflows/test.yml` | Runs the tests on the `development` branch |
+| `.github/workflows/test.yml` | Runs the tests on the `development` and `redesign` branches |
 
 ## Run it yourself
 
