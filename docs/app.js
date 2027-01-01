@@ -553,6 +553,11 @@ document.addEventListener('click', e => {
   show(true);
 });
 addEventListener('popstate', () => { clearTimeout(scrolling); failed = false; show(true); });
+// Going backwards with the Tab key, Safari and Firefox can leave what's chosen behind the bar over a product. This brings it out.
+main.addEventListener('focusin', e => requestAnimationFrame(() => {
+  const bar = main.querySelector('.back')?.getBoundingClientRect(), to = e.target.getBoundingClientRect();
+  if (bar && bar.top < 1 && to.top < bar.bottom && e.target !== main && !e.target.closest('.back,h1') && e.target.matches(':focus-visible')) scrollBy(0, to.top - bar.bottom - 12);
+}));
 addEventListener('hashchange', () => { if (location.hash.startsWith('#/')) show(true); }); // someone pasted an old address
 
 // ---------- logging in and out ----------
