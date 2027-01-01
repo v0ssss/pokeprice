@@ -1,4 +1,4 @@
-// Decides what to email about. There is no network and no clock in here, so test.mjs can check every rule.
+// Decides what to tell people about, by email or on their phones. There is no network and no clock in here, so test.mjs can check every rule.
 // Products come from the website's own code, so an email always gives the same price as the site.
 import {CASES, inStock, preorder, meets, goodPrice, weekChange, atShops, shops, isOut, dayOf, today as dayAt} from '../docs/data.js';
 
@@ -32,7 +32,7 @@ export function sees(w, {find, stores}) {
 
 // Goes through one person's watched products. Gives back what to tell them, one item for each product, and what to remember for next time.
 export function plan(person, facts, now, {hold = true} = {}) {
-  const {stores, past, checked} = facts, s = settingsOf(person), items = [], hits = [], seen = {};
+  const {stores, past, checked} = facts, s = settingsOf(person), on = s.email_on || person.phones?.length > 0, items = [], hits = [], seen = {}; // on: there's some way to tell them
   const checkedAt = i => stores[i.store]?.last_ok || checked;
   const recent = i => now / 1000 - checkedAt(i) < 6 * 3600; // a shop that hasn't answered for hours isn't news
   // "At most one email a day" about prices. Until then price news is held, so the next email covers the whole day.
@@ -50,11 +50,11 @@ export function plan(person, facts, now, {hold = true} = {}) {
     const wait = daily && (today(Date.parse(person.price_at)) || today(was?.at)); // was.at: this item's last email, about anything
     let event = null, held = false;
 
-    const met = w.alert === 'target' && s.targets && s.email_on && meets(view, w, recent); // the remembered price is of stock, so a pre-order isn't compared with it
+    const met = w.alert === 'target' && s.targets && on && meets(view, w, recent); // the remembered price is of stock, so a pre-order isn't compared with it
     if (met) event = {why: 'target', from: met, target: Number(w.target), ...(met.status === 'in' && was?.price > met.price ? {was: was.price} : {})};
     if (!recent(best) && !event) return {w, g, next: was};
 
-    if (!event && was && s.email_on) {
+    if (!event && was && on) {
       // the same kind of stock news at most once every 3 hours, because some shops flick in and out of stock
       const news = (why, from) => { if (!hold || now - Math.max(was.told_at?.[why] || 0, was.told_at?.[`${why} ${from.store}`] || 0) >= GUARD) event = {why, from}; };
       if (want.stock && buy && was.stock !== 'in') news('stock', buy);
@@ -90,7 +90,7 @@ export function plan(person, facts, now, {hold = true} = {}) {
       const known = was ? was.open.includes(type) : list.some(x => x.old), [most] = list.filter(x => x.sure.length).sort((a, b) => shops(b.sure) - shops(a.sure) || a.sure[0].price - b.sure[0].price);
       if (!known && !most) continue; // only at shops that haven't answered for hours, so wait until one does
       open.push(type);
-      if (known || !s.email_on || hold && told[type]) continue;
+      if (known || !on || hold && told[type]) continue;
       told[type] = now;
       news.push({w, g: most.g, event: {why: 'pre', from: most.sure[0], release: r.name}, held: false});
     }

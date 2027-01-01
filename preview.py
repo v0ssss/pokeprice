@@ -5,10 +5,11 @@
     python3 preview.py --simple     without accounts. Needs Node or VS Code, nothing else
 
 A codespace has all of them already. It says which address to open, or which port in the Ports tab.
-Emails aren't really sent: read them at /_mail on the same address, where you can also pretend prices changed.
+Emails aren't really sent: read them at /_mail on the same address, where you can also pretend prices changed. Phone notifications are: turn them on
+under Alerts and emails, and that page's buttons make one pop up on this computer.
 Stop the preview with Ctrl+C, and the database with: npx supabase@3.8.0 stop
 """
-import atexit, html, http.client, json, os, pathlib, shutil, socket, subprocess, sys, threading, time, urllib.error, urllib.parse, urllib.request
+import atexit, html, http.client, json, os, pathlib, shutil, socket, subprocess, sys, tempfile, threading, time, urllib.error, urllib.parse, urllib.request
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -45,6 +46,16 @@ def site(port, db=None):
     sys.exit("The site didn't start. The reason is above.")
 
 
+def phone_keys():
+    """A pair of keys for phone notifications, only for previews on this computer. Kept outside the project, so a browser that turned them on still gets them next time."""
+    kept = Path(tempfile.gettempdir()) / "pokeprice-preview-keys.json"
+    if not kept.exists():
+        program, env = node()
+        made = subprocess.run([program, "alerts/keys.mjs"], cwd=HERE, env=env, capture_output=True, text=True, check=True)
+        kept.write_text(json.dumps({"PUSH_PRIVATE_KEY": made.stdout, "PUSH_KEY": made.stderr.strip().rpartition("=")[2]}))
+    return json.loads(kept.read_text())
+
+
 def database():
     ask = lambda: subprocess.run([*CLI, "status", "-o", "json"], cwd=HERE, capture_output=True, text=True)
     found = ask()
@@ -56,7 +67,7 @@ def database():
     if found.returncode:
         sys.exit(found.stderr)
     subprocess.run([*CLI, "migration", "up"], cwd=HERE, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # adds any new tables, and keeps what's there
-    return json.loads(found.stdout[found.stdout.index("{"):])
+    return {**json.loads(found.stdout[found.stdout.index("{"):]), **phone_keys()}
 
 
 class Server(ThreadingHTTPServer):
@@ -115,7 +126,7 @@ class Preview(SimpleHTTPRequestHandler):
             return self.answer(b"", status=400)
         program, env = node()
         done = subprocess.run([program, "alerts/pretend.mjs", what], cwd=HERE, capture_output=True, text=True, encoding="utf8", timeout=120, env={
-            **env, "SUPABASE_URL": self.db["API_URL"], "SUPABASE_SECRET_KEY": self.db["SECRET_KEY"], "TEST_MAILBOX": self.db["MAILPIT_URL"], "ALERTS_SITE": site})
+            **env, "SUPABASE_URL": self.db["API_URL"], "SUPABASE_SECRET_KEY": self.db["SECRET_KEY"], "TEST_MAILBOX": self.db["MAILPIT_URL"], "ALERTS_SITE": site, "PUSH_PRIVATE_KEY": self.db["PUSH_PRIVATE_KEY"]})
         self.answer(f"""<!doctype html><meta name="viewport" content="width=device-width"><title>Done</title><body style="font:18px/1.6 system-ui;margin:24px"><h1>{PRETEND[what]}</h1>
 <pre style="white-space:pre-wrap">{html.escape(done.stdout + done.stderr)}</pre><p><a href="/_mail">See the emails</a></p>""".encode())
 
@@ -125,7 +136,7 @@ class Preview(SimpleHTTPRequestHandler):
         if self.path.startswith("/_mail"):
             return self.mail()
         if self.path.split("?")[0] == "/config.js":
-            return self.answer(f"export const API = location.origin + '/_api';\nexport const KEY = {json.dumps(self.db['PUBLISHABLE_KEY'])};\nexport const ALERTS = 'on';\nexport const COUNTS = 'on';\nexport const PRICES = location.origin + '/data/';\n".encode(), "text/javascript")
+            return self.answer(f"export const API = location.origin + '/_api';\nexport const KEY = {json.dumps(self.db['PUBLISHABLE_KEY'])};\nexport const ALERTS = 'on';\nexport const COUNTS = 'on';\nexport const PUSH_KEY = {json.dumps(self.db['PUSH_KEY'])};\nexport const PRICES = location.origin + '/data/';\n".encode(), "text/javascript")
         self.page()
 
     def page(self, sent=None):

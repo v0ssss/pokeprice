@@ -6,6 +6,7 @@ import {bay, bestShop, compareWords, darkShelf, emptyShelf, dateOf, named, relea
 import {form, field, stop} from './forms.js';
 import {edit, going, hears, menu, priceAsk, recent, redrawn, says} from './alert-pages.js';
 import {guard} from './guard.js';
+import {app} from './phone.js';
 
 let site; // the parts of the site these pages use: see the end of app.js
 export const use = parts => { site = parts; };
@@ -48,14 +49,14 @@ export function login({asked, typed = ''} = {}) {
       waitingItem('you log in'),
       byPassword ? form('Log in', async () => {
         try { await account.logIn(email.input.value.trim(), pass.input.value, keep.checked, await bot.token()); } catch (e) {
-          throw e.code === 'email_not_confirmed' ? stop('Confirm your email first. ', h('button', {class: 'link', type: 'button', onclick: other}, 'Email me a link')) : e;
+          throw e.code === 'email_not_confirmed' ? stop('Confirm your email first. ', h('button', {class: 'link', type: 'button', onclick: other}, `Email me a ${app ? 'code' : 'link'}`)) : e;
         }
-      }, email.box, pass.box, keepLine(keep), bot.box) : form('Email me a login link', async () => {
+      }, email.box, pass.box, keepLine(keep), bot.box) : form(app ? 'Email me a code' : 'Email me a login link', async () => {
         const address = email.input.value.trim(), send = pass => account.sendLogin(address, pass);
         await send(await bot.token());
         checkEmail(address, 'login', send);
-      }, h('p', {class: 'mut'}, 'We’ll email you a link that logs you in. You don’t need a password.'), email.box, bot.box),
-      h('button', {class: 'b q full', type: 'button', onclick: other}, byPassword ? 'Email me a link instead' : 'Use a password instead')),
+      }, h('p', {class: 'mut'}, `We’ll email you a ${app ? 'code' : 'link'} that logs you in. You don’t need a password.`), email.box, bot.box),
+      h('button', {class: 'b q full', type: 'button', onclick: other}, byPassword ? app ? 'Email me a code instead' : 'Email me a link instead' : 'Use a password instead')),
     why('Pick up where you left off', [['Your watchlist, on every device', 'Saved to your account, not this browser.'], ['Back to the page you came from', 'Log in from an item and you return to that item.']])));
 }
 
@@ -71,16 +72,23 @@ export function register() {
         const address = email.input.value.trim(), send = pass => account.register(name.input.value.trim(), address, sundays.checked, pass);
         await send(await bot.token());
         checkEmail(address, 'confirm', send);
-      }, name.box, email.box, h('p', {class: 'mut sm'}, 'You don’t need a password. We’ll email you a link each time you log in. If you’d rather have one, add it later in Settings.'), h('div', {class: 'col g8'}, h('p', {class: 'mut sm'}, 'We email you when something you watch drops in price or comes back in stock. You can change that or unsubscribe at any time.'),
+      }, name.box, email.box, h('p', {class: 'mut sm'}, `You don’t need a password. We’ll email you a ${app ? 'code' : 'link'} each time you log in. If you’d rather have one, add it later in Settings.`), h('div', {class: 'col g8'}, h('p', {class: 'mut sm'}, 'We email you when something you watch drops in price or comes back in stock. You can change that or unsubscribe at any time.'),
         h('label', {class: 'ck'}, sundays, 'Also send me the weekly price report on Sundays, with a summary of my watchlist')),
       h('p', {class: 'mut sm'}, 'By creating an account you agree to the ', read('terms', '/terms'), ' and confirm you’re 16 or older. The ', read('privacy policy', '/privacy'), ' says what we keep.'), bot.box)),
     why('What your free account does', [['Watch any product', 'See every price you care about in one list.'], ['Name your price', 'Set a target and we’ll email you when a shop reaches it.'], ['Use it anywhere', 'Your list is the same on your phone and computer.']])));
 }
 
 // The same message whether or not the address has an account, so nobody can use it to find out who does.
-// `send` sends the same email again.
+// `send` sends the same email again. An iPhone's home screen app takes the code from it, because its link opens in the browser.
 const SENT = {confirm: to => ['We sent a link to ', to, '. Open it to finish creating your account.'], login: to => ['If ', to, ' has an account, a login link is on its way.'], reset: to => ['If ', to, ' has an account, a reset link is on its way.']};
-const MORE = {confirm: () => ' If you already have an account, the link logs you in.', login: () => [' New here? ', h('a', {href: '/register'}, 'Create a free account'), '.']};
+const MORE = {confirm: () => ` If you already have an account, the ${app ? 'code' : 'link'} logs you in.`, login: () => [' New here? ', h('a', {href: '/register'}, 'Create a free account'), '.']};
+const CODE = {confirm: to => ['We sent a code to ', to, '. Type it here to finish creating your account.'], login: to => ['If ', to, ' has an account, a code is on its way.']};
+function codeForm(address) {
+  const code = field('Code from the email', {name: 'code', inputmode: 'numeric', autocomplete: 'one-time-code', pattern: '[0-9 ]{6,12}', maxlength: 12, title: 'The numbers in our email'});
+  return form('Log in', async () => {
+    try { await account.useCode(address, code.input.value.replace(/\D/g, '')); } catch (e) { throw e.code === 'otp_expired' ? stop('That code isn’t right, or it has expired. Check it, or send a new one below.') : e; }
+  }, code.box);
+}
 function checkEmail(address, kind, send) {
   const again = h('button', {class: 'b q full', type: 'button'}), note = h('p', {class: 'mut sm', role: 'status'}), bot = guard();
   let left = 0;
@@ -95,10 +103,11 @@ function checkEmail(address, kind, send) {
   });
   title('Check your email');
   const head = h1('Check your email');
-  narrow(head, h('p', null, SENT[kind](h('strong', null, address))),
-    h('div', {class: 'note waits'}, h('span', {class: 'post'}, letter()), h('div', null, h('strong', null, 'Waiting for you to open the link', h('span', {class: 'dots', 'aria-hidden': 'true'}, h('i'), h('i'), h('i'))),
+  const typed = app && CODE[kind];
+  narrow(head, h('p', null, (typed || SENT[kind])(h('strong', null, address))),
+    typed ? codeForm(address) : h('div', {class: 'note waits'}, h('span', {class: 'post'}, letter()), h('div', null, h('strong', null, 'Waiting for you to open the link', h('span', {class: 'dots', 'aria-hidden': 'true'}, h('i'), h('i'), h('i'))),
       h('p', {class: 'mut sm'}, 'Open it in this browser and this page moves on by itself.', kind !== 'reset' && ' On another device, it logs in that device instead.'))),
-    h('p', {class: 'mut'}, 'The link works once and expires in 30 minutes. If you can’t see it, check your spam folder.', MORE[kind]?.()),
+    h('p', {class: 'mut'}, `The ${typed ? 'code' : 'link'} works once and expires in 30 minutes.`, ' If you can’t see it, check your spam folder.', MORE[kind]?.()),
     bot.box, again, note, h('p', null, h('a', {class: 'see', href: '/login'}, 'Back to log in')));
   wait();
   scrollTo(0, 0);

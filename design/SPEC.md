@@ -263,6 +263,19 @@ What differs from the sections below, or wasn't decided there:
 - **The Alerts page** has its own heading instead of "Settings", and shares the settings menu.
 - **Unsubscribe** in an email works as soon as it opens. Turning emails back on needs a login.
 
+## Phone notifications
+
+The same alerts as the emails, as pop-ups on a phone or computer. Summaries and the weekly price report stay as emails.
+- **Where:** a "Phone notifications" panel in Alerts and emails, under the main email switch. Nothing about them shows anywhere else until someone turns them on.
+- **Each device by itself.** The switch is for the phone or computer they're on. Other devices are listed under it, each with a Turn off button.
+- **Email and phone are separate.** People can have either or both. With emails off and a phone on, alerts only go to the phone.
+- **Wording:** once any device is on, "Email me when" becomes "Notify me when" wherever an alert is set.
+- **iPhone and iPad:** Apple only allows them from the home screen, so Safari shows three steps instead of the switch. The home screen app has its own login, and links in emails open in Safari. So in that app the login page asks for the code in the email instead.
+- **When they can't work,** the panel says why: blocked in the phone's settings, iOS older than 16.4, or a browser inside another app.
+- **The first one** shows as soon as they're turned on, so people see what they look like.
+- **One notification for each alert.** For one product, the heading is its name and the line under it is the news, such as "Down to $190.00 at Shop A, was $210.00". Tapping it opens the product. For several, the heading is how many changed, with up to four lines, and it opens the watchlist.
+- **Logging out** turns them off on that device. "Log out other devices" and a new password turn off all the others.
+
 ## Watch prompt (phase 2)
 
 Opens only when a logged-out visitor taps Watch or Watch this search. Shows the item, "Log in to watch this", Create free account, I have an account, and "Not now, keep browsing". After signing up or logging in, add the item and return to where they were. Carry only an internal item reference and path, and reject outside addresses.

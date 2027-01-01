@@ -1,5 +1,5 @@
 // Logging in, and the watchlist saved to someone's account. No page code in here.
-import {API, KEY} from './config.js';
+import {API, KEY, PUSH_KEY} from './config.js';
 
 export const on = Boolean(API && KEY); // are accounts switched on?
 export const MIN_PASSWORD = 12;
@@ -22,8 +22,10 @@ export let user = null;
 export let watches = [];     // newest first
 export let state = 'none';   // the watchlist: none, loading, ready or failed
 export let settings = null;  // what to email about, once it has loaded
-export let sent = [];        // the latest alert emails
-const tell = {user() {}, watches() {}};
+export let sent = [];        // the latest alerts
+export let phones = null;    // the browsers they get phone notifications in, once that has loaded
+export const rings = () => Boolean(phones?.length);
+const tell = {user() {}, watches() {}, async leave() {}}; // leave: this browser is about to stop being theirs
 export const when = (what, fn) => { tell[what] = fn; };
 export const displayName = () => String(user?.user_metadata?.display_name || user?.email || '').trim();
 
@@ -59,6 +61,7 @@ function changed(next) {
   watches = [];
   settings = null;
   sent = [];
+  phones = null;
   state = 'none';
   if (next) refresh();
   tell.user();
@@ -119,22 +122,30 @@ async function useFinished() {
   finished = null;
   return done;
 }
+// The code from that email, for an iPhone's home screen app, because the link opens in the browser instead
+export async function useCode(email, token) {
+  stay = true;
+  await ask(c => c.auth.verifyOtp({email, token, type: 'email'}));
+  linkAt = Date.now();
+}
 // Someone who opened a link from their email here a moment ago has just shown the account is theirs. The database allows 5 minutes.
 let linkAt = 0;
 export const fresh = () => Date.now() - linkAt < 4 * 60e3;
 // Did they log in here with a password? If not, they may not have one, so offer them the emailed link first.
 export const usedPassword = () => { try { return claims(JSON.parse(storage.getItem(SAVED)).access_token).amr.some(a => a.method === 'password'); } catch { return false; } };
-export const setPassword = password => ask(c => c.auth.updateUser({password})); // straight after an emailed link
+export const setPassword = password => ask(c => c.auth.updateUser({password})).then(onlyHere); // straight after an emailed link
 export async function changePassword(password, current_password, captchaToken) {
   // The database doesn't check the current password of someone who came in through an emailed link, so log in with it first.
   await ask(c => c.auth.signInWithPassword({email: user.email, password: current_password, options: {captchaToken}}));
   await ask(c => c.auth.updateUser({password, current_password}));
+  await onlyHere();
 }
 const saved = data => { user = data.user; };
 export const setName = display_name => ask(c => c.auth.updateUser({data: {display_name}})).then(saved);
 export const setEmail = email => ask(c => c.auth.updateUser({email}, {emailRedirectTo: home()})).then(saved);
-export const logOut = () => ask(c => c.auth.signOut({scope: 'local'}));
-export const logOutOthers = () => ask(c => c.auth.signOut({scope: 'others'}));
+const leave = () => Promise.race([tell.leave(), new Promise(r => setTimeout(r, 4000))]); // being offline mustn't stop anyone logging out
+export async function logOut() { await leave(); await ask(c => c.auth.signOut({scope: 'local'})); }
+export const logOutOthers = () => ask(c => c.auth.signOut({scope: 'others'})).then(onlyHere);
 export async function deleteAccount(password, captchaToken) { // no password: straight after an emailed link
   if (password) await ask(c => c.auth.signInWithPassword({email: user.email, password, options: {captchaToken}})); // the database checks that this, or an emailed link, just happened
   await ask(c => c.rpc('delete_my_account'));
@@ -148,17 +159,19 @@ export async function refresh() {
   const who = user?.id;
   if (!who) return;
   if (state !== 'ready') state = 'loading';
-  const [list, own, mails] = await Promise.all([ // null: it didn't load
+  const [list, own, mails, rung] = await Promise.all([ // null: it didn't load
     c => c.from('watches').select(FIELDS).order('created_at', {ascending: false}),
     c => c.from('alert_settings').select(Object.keys(DEFAULTS).join()),
-    c => c.from('emails').select('detail,sent_at').eq('kind', 'alert').not('sent_at', 'is', null).order('sent_at', {ascending: false}).limit(5),
-  ].map(call => ask(call).catch(() => null)));
+    c => c.from('emails').select('detail,sent_at,phoned_at').eq('kind', 'alert').or('sent_at.not.is.null,phoned_at.not.is.null').order('made_at', {ascending: false}).limit(5),
+    PUSH_KEY && PHONES,
+  ].map(call => call ? ask(call).catch(() => null) : null));
   if (user?.id !== who) return; // someone logged out or switched account meanwhile
-  const before = JSON.stringify([watches, settings, sent]);
+  const before = JSON.stringify([watches, settings, sent, phones]);
   if (own) settings = own[0] || {...DEFAULTS, summary: user.user_metadata?.weekly ? 'weekly' : 'off', report: user.user_metadata?.report === true};
   if (mails) sent = mails;
+  if (rung) phones = rung;
   if (list) watches = list;
-  if (list && state === 'ready' && before === JSON.stringify([watches, settings, sent])) return; // nothing new, so don't redraw
+  if (list && state === 'ready' && before === JSON.stringify([watches, settings, sent, phones])) return; // nothing new, so don't redraw
   state = list || state === 'ready' ? 'ready' : 'failed';
   tell.watches();
 }
@@ -203,6 +216,16 @@ export function saveSettings(change) { // one at a time, so two quick changes ca
 }
 export const askForTest = () => ask(c => c.rpc('ask_for_test_email'));
 export const unsubscribe = (token, only) => ask(c => c.rpc('unsubscribe', {p_token: token, ...(only ? {p_only: only} : {})}));
+
+// ---------- phone notifications ----------
+// This browser's own address for them, kept so it can tell which of `phones` it is. See phone.js
+const HERE = 'pp-phone', PHONES = c => c.from('phones').select('endpoint,name,made_at').order('made_at', {ascending: false});
+export const phoneHere = {get: () => long.getItem(HERE), set: endpoint => long.setItem(HERE, endpoint), clear: () => long.removeItem(HERE)};
+const reload = async () => { phones = await ask(PHONES); tell.watches(); };
+export const savePhone = ({endpoint, p256dh, auth, name}) => ask(c => c.rpc('save_phone', {p_endpoint: endpoint, p_p256dh: p256dh, p_auth: auth, p_name: name})).then(reload);
+export const removePhone = endpoint => ask(c => c.from('phones').delete().eq('endpoint', endpoint)).then(reload);
+// The other devices have just been logged out, so their notifications stop too
+const onlyHere = () => PUSH_KEY && ask(c => c.from('phones').delete().neq('endpoint', phoneHere.get() || '')).then(reload).catch(() => { /* Alerts and emails still lists them */ });
 
 // ---------- the item someone wanted to watch before logging in ----------
 // Kept for a day, because the link in the confirmation email opens a new tab. Only a product, search, release or the weekly price report, a shop we know by its id and name, and a page of this site.

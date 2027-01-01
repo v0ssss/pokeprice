@@ -11,6 +11,7 @@ import * as config from './config.js';
 import * as account from './account.js';
 import * as pages from './account-pages.js';
 import * as alerts from './alert-pages.js';
+import * as phone from './phone.js';
 import * as legal from './legal.js';
 window.ppStarted = true; // see the end of theme.js
 const count = import('./count.js').catch(() => null); // an ad blocker can stop this one, and the site works without it
@@ -112,8 +113,8 @@ async function toggleWatch(item, g) {
 // a product watched from "More like this" may not be here in full yet, and the form says who has it now
 const setAlert = async (row, g) => alerts.edit(row, known(row.term) || g && await details(g).catch(() => g));
 // after asking to hear about a release
-const willTell = (item, row) => account.settings?.email_on === false ? toast('Saved, but your emails are all off, so this one won’t be sent.', {label: 'Turn them on', run: () => go('/alerts')})
-  : toast(`We’ll email you when ${item.more ? `another kind of ${item.label} product opens for pre-order` : `${item.label} pre-orders open`}.`, row && {label: 'Undo', run: () => unwatch(row)});
+const willTell = (item, row) => account.settings?.email_on === false && !account.rings() ? toast('Saved, but your emails are all off, so this one won’t be sent.', {label: 'Turn them on', run: () => go('/alerts')})
+  : toast(`We’ll ${account.rings() ? 'notify' : 'email'} you when ${item.more ? `another kind of ${item.label} product opens for pre-order` : `${item.label} pre-orders open`}.`, row && {label: 'Undo', run: () => unwatch(row)});
 async function unwatch(row) {
   try { await account.remove(row); } catch (e) { return toast(account.explain(e)); }
   const release = row.kind === 'release';
@@ -163,7 +164,7 @@ function watchButton(item, g, big) {
   b.sync = () => {
     const is = Boolean(account.find(item.kind, item.term, item.shop_id));
     b.setAttribute('aria-pressed', is);
-    if (release) return put(b, is ? tick() : letter(), h('span', null, is ? 'We’ll email you' : `Email me when ${item.more ? 'more' : 'pre-orders'} open`, h('span', {class: 'hide'}, is ? ` about ${item.label} pre-orders` : ` for ${item.label}`)));
+    if (release) return put(b, is ? tick() : letter(), h('span', null, is ? `We’ll ${account.rings() ? 'notify' : 'email'} you` : `${account.rings() ? 'Notify' : 'Email'} me when ${item.more ? 'more' : 'pre-orders'} open`, h('span', {class: 'hide'}, is ? ` about ${item.label} pre-orders` : ` for ${item.label}`)));
     const what = item.kind === 'search' ? 'this search' : item.shop_id ? `${named(g)} at ${item.shop}` : `${item.label}, ${g.lang}`;
     if (big) put(b, mark(), h('span', null, is ? 'Watching' : 'Watch', item.kind === 'search' ? ' this search' : h('span', {class: 'hide'}, ` ${what}`))); else { put(b, mark()); b.setAttribute('aria-label', `Watch ${what}`); }
   };
@@ -565,8 +566,10 @@ account.when('watches', () => {
   header();
   mend();
   document.querySelectorAll('.w8').forEach(e => e.sync?.());
-  if (LISTS[view] && drawn && account.user) { const y = scrollY; LISTS[view](); scrollTo(0, y); }
+  if (LISTS[view] && drawn && account.user) relist();
+  phone.sync();
 });
+function relist() { const y = scrollY; LISTS[view]?.(); scrollTo(0, y); }
 addEventListener('visibilitychange', () => { if (!document.hidden && account.user && !busy()) account.refresh(); }); // changes made on another device
 
 // ---------- header ----------
@@ -652,12 +655,13 @@ function laterLink(g, pick = full => inStock(full) || full.items[0]) {
   details(g).then(full => { const i = pick(full); a.replaceWith(i && shopLink(i) || a); }, () => { /* the product page still works */ });
   return a;
 }
-const shared = {main, header, load, go, known, arrive, ask, watchPrompt, closeAsk: () => asking.close(), toast, unwatch, compare, checked, lens, shopLink: laterLink, shopName, checks,
+const shared = {main, header, load, go, known, arrive, ask, watchPrompt, closeAsk: () => asking.close(), toast, unwatch, compare, checked, lens, shopLink: laterLink, shopName, checks, relist,
   get data() { return data; }, get groups() { return groups; }, get past() { return past; },
   releases: names => releaseList(data, groups, r => names.includes(r.name)), // `data` is here on every page that asks
   suggestions: () => search(groups, {...newFilters(), stock: ['in']}, data.sets).filter(x => x.g.image).slice(0, 5).map(({g, best}) => bay(g, best))};
 pages.use(shared);
 alerts.use(shared);
+phone.use(shared);
 account.start();
 header();
 const sent = $('first'); // the product or the price report in the page Cloudflare sent, so it needn't be asked for again

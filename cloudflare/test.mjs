@@ -171,7 +171,8 @@ test('every type and set has an address that leads back to it', () => {
 });
 
 // ---------- the pages ----------
-Object.assign(process.env, {SUPABASE_URL: 'https://abcdefgh.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test'}); // made up. Nothing here goes further than a stand-in for fetch()
+const PUSH = 'B' + 'x'.repeat(86);
+Object.assign(process.env, {SUPABASE_URL: 'https://abcdefgh.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test', PUSH_KEY: PUSH}); // made up. Nothing here goes further than a stand-in for fetch()
 await import('./build.mjs');
 const {default: worker} = await import('./worker.mjs');
 const {readFileSync} = await import('node:fs'), {pictureWords, pictureLink, productView, bay, tile, shelf, darkShelf, emptyShelf, releasesView, shopsView, shopWall, setView, whyNot} = await import('../docs/views.js'), {h, splitPrice, price, photo, day} = await import('../docs/ui.js'), {homePage, budgetRows, buyRow} = await import('../docs/home.js'), {drawing, pattern, setColour} = await import('../docs/art.js'), {html} = await import('./html.mjs'), {draw} = await import('./picture.mjs'), {FONTS, PAIRS} = structuredClone(await import('./letters.mjs').then(m => ({...m})));
@@ -1423,8 +1424,8 @@ test('the watchlist says how far each price has to go, and what we’d email abo
     ['sold out', wants(300), box([299], {status: 'sold'}), 'Waiting for stock'],
     ['the shop has to be asked', wants(300), box([299], {status: 'listed'}), 'Waiting for stock'],
     ['nobody lists it', wants(300), sold('Tin', 'Delta Reign', [30]), 'Waiting for stock'],
-    ['the email has gone', wants(250, {alert: null, hit_at: '2026-12-30T12:00:00Z'}), box([299]), 'We emailed you on 30 December, when it reached $250.00, so this alert is off. Turn it on again for Delta Reign Booster Box'],
-    ['the email has gone, and it’s still there', wants(299, {alert: null, hit_at: '2026-12-30T12:00:00Z'}), box([299]), 'At your price now We emailed you on 30 December, when it reached $299.00, so this alert is off. Turn it on again for Delta Reign Booster Box'],
+    ['the email has gone', wants(250, {alert: null, hit_at: '2026-12-30T12:00:00Z'}), box([299]), 'We told you on 30 December, when it reached $250.00, so this alert is off. Turn it on again for Delta Reign Booster Box'],
+    ['the email has gone, and it’s still there', wants(299, {alert: null, hit_at: '2026-12-30T12:00:00Z'}), box([299]), 'At your price now We told you on 30 December, when it reached $299.00, so this alert is off. Turn it on again for Delta Reign Booster Box'],
   ]) { const {under, bays} = await watchlist([row], items), hit = classed('is-hit')(find(bays[0], classed('price-ask'))[0]); equal(under(0), ask + words, why); equal(hit, words.startsWith('At your price now'), why); }
   for (const [more, words] of [[{alert: 'percent', percent: 12.5}, 'Moves by 12.5%'], [{alert: 'stock'}, 'In stock or pre-order opens'], [{alert: 'any'}, 'Any change']]) equal((await watchlist([wants(null, more)], box([299]))).under(0), `Email me when ${words} Edit the alert for Delta Reign Booster Box`);
   for (const [target, shown, more] of [[250, '250'], [84.95, '84.95'], [1234.5, '1234.50'], [250, '', {alert: null, hit_at: '2026-12-30T12:00:00Z'}]]) equal(find((await watchlist([wants(target, more)], box([299]))).bays[0], x => x.attributes.name === 'target')[0].value, shown);
@@ -1439,11 +1440,61 @@ test('the watchlist says what we email about, whatever the settings', async () =
   equal(says({drops: false, rises: true, back_in_stock: false}), 'We email you when a price goes up. Change this');
   equal(says({drops: false, back_in_stock: false}), 'We email you when a price moves by 10%. Change this');
   equal(says({drops: false, back_in_stock: false, percent_on: false}), 'We only email you about the alerts you set here. Change this');
-  equal(says({targets: false}), 'We email you when a price drops or something is back in stock. Target price emails are off. Change this');
+  equal(says({targets: false}), 'We email you when a price drops or something is back in stock. Target price alerts are off. Change this');
   equal(says({email_on: false}), 'Your email alerts are all off. Turn them on'); equal(say(hears(usual, false)), 'Alert emails aren’t switched on yet.'); equal(hears(null, true), null);
   await watchlist([wants(null, {alert: null})], []); equal(says({targets: false}), 'We email you when a price drops or something is back in stock. Change this', 'nothing is waiting for a price');
 });
 test('an empty watchlist, and one with only a search on it', async () => {
   const none = await watchlist([], []); match(none.page, /^Nothing on your watchlist yet Watch a product.* Browse products$/); equal(find(none.main.children, classed('is-unlit')).length, 6);
   const {bays, page} = await watchlist([{kind: 'search', term: 'q=box', label: '<b>“box”</b>'}], sold('Booster Box', 'Delta Reign', [299])); equal(bays.length, 0); match(page, /^Your shelf .*Watched searches <b>“box”<\/b> 1 product matches now View results/);
+});
+
+// ---------- phone notifications, and the site on a home screen ----------
+const {runInNewContext} = await import('node:vm'), {spawnSync} = await import('node:child_process'), {fileURLToPath} = await import('node:url'), built = name => readFileSync(new URL('../.site/' + name, import.meta.url));
+test('the site can go on a home screen: its name, its icons and where it opens', () => {
+  const app = JSON.parse(built('app.webmanifest')), size = name => { const b = built(name); equal(b.toString('latin1', 1, 4), 'PNG', name); return `${b.readUInt32BE(16)}x${b.readUInt32BE(20)}`; };
+  deepEqual([app.name, app.short_name, app.start_url, app.scope, app.display], ['PokePrice', 'PokePrice', '/', '/', 'standalone']); // an iPhone only allows notifications in a standalone one
+  for (const i of app.icons) equal(size(i.src.slice(1)), i.sizes);
+  deepEqual([size('icon-180.png'), size('icon-mark.png')], ['180x180', '96x96']);
+  equal(built('icon-180.png')[25], 2, 'an iPhone puts black behind a see-through icon, so ours isn’t');
+  equal(built('icon-mark.png')[25], 6, 'and Android’s status bar only uses the see-through parts');
+  for (const part of ['<link rel="manifest" href="/app.webmanifest">', '<link rel="apple-touch-icon" href="/icon-180.png">', "manifest-src 'self'; worker-src 'self'"]) equal(shell.split(part).length, 2, part);
+});
+test('the build passes the public key on, and refuses the private one without showing it', () => {
+  match(String(built('config.js')), new RegExp(`^export const PUSH_KEY = "${PUSH}";$`, 'm'));
+  for (const wrong of ['p'.repeat(43), 'A' + 'x'.repeat(86), PUSH + 'x', 'BEGIN']) {
+    const r = spawnSync(process.execPath, [fileURLToPath(new URL('build.mjs', import.meta.url))], {env: {...process.env, PUSH_KEY: wrong}, encoding: 'utf8'}); // it stops before it writes anything
+    equal(r.status, 1, wrong);
+    match(r.stderr, /PUSH_KEY must be the longer key/);
+    ok(!(r.stdout + r.stderr).includes(wrong));
+  }
+});
+// sw.js the way a browser runs it: by itself, with nothing of the page.
+function notifier(agent = 'Mozilla/5.0 (Linux; Android 16) Chrome/143', open = []) {
+  const on = {}, shown = [], went = [];
+  const scope = {URL, location: {origin: 'https://pokeprice.org'}, navigator: {userAgent: agent}, addEventListener: (type, fn) => { on[type] = fn; }, skipWaiting() {}, registration: {showNotification: async (title, options) => { shown.push({title, ...options}); }},
+    clients: {openWindow: async to => { went.push('new ' + to); }, matchAll: async () => open.map(n => ({focus: async () => { went.push('focus ' + n); }, postMessage: m => { went.push(`${n} ${m.to}`); }}))}};
+  runInNewContext(String(built('sw.js')), scope);
+  const fire = async (type, event) => { const jobs = []; on[type]({...event, waitUntil: p => jobs.push(p)}); ok(jobs.length, 'the browser is told to wait'); await Promise.all(jobs); };
+  return {shown, went, on, push: data => fire('push', {data: data === undefined ? null : {json: () => JSON.parse(data)}}), tap: to => fire('notificationclick', {notification: {close() {}, data: to === undefined ? undefined : {to}}})};
+}
+test('a notification shows what it was sent, and something even when that can’t be read', async () => {
+  const w = notifier();
+  await w.push(JSON.stringify({title: 'X Tin', body: 'Down to $79.00', to: '/product/x', tag: 'n1', icon: 'https://cdn.shopify.com/a.jpg', at: 1700000000}));
+  deepEqual(JSON.parse(JSON.stringify(w.shown[0])), {title: 'X Tin', body: 'Down to $79.00', tag: 'n1', lang: 'en-AU', icon: 'https://cdn.shopify.com/a.jpg', badge: '/icon-mark.png', timestamp: 1700000000000, data: {to: '/product/x'}});
+  for (const odd of [undefined, 'not json', 'null', '{}', '{"title": 5, "body": {"a": 1}, "icon": "javascript:alert(1)", "at": "soon"}']) await w.push(odd);
+  equal(w.shown.length, 6);
+  for (const n of w.shown.slice(1)) deepEqual([n.title, n.body, n.icon, n.timestamp], ['Something you watch has changed', '', '/icon-192.png', undefined]); // Safari stops delivering to a site that shows nothing
+  deepEqual(Object.keys(w.on).sort(), ['install', 'notificationclick', 'push'], 'it never comes between the site and the internet');
+});
+test('tapping a notification opens our own page and nothing else', async () => {
+  const w = notifier(undefined, ['tab']);
+  for (const to of ['/product/x?shop=y', 'https://example.com/', '//example.com', 'javascript:alert(1)', '', undefined]) await w.tap(to);
+  deepEqual(w.went, ['new https://pokeprice.org/product/x?shop=y', ...Array(5).fill('new https://pokeprice.org/watchlist')]);
+  const phone = notifier('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)', ['app']);
+  await phone.tap('/product/x');
+  deepEqual(phone.went, ['focus app', 'app /product/x'], 'an iPhone’s home screen app is one window, so the page opens in it');
+  const shut = notifier('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)');
+  await shut.tap('/product/x');
+  deepEqual(shut.went, ['new https://pokeprice.org/product/x']);
 });

@@ -8,7 +8,7 @@ const draft = !config.CONTACT || !config.RUN_BY;
 const contact = () => config.CONTACT ? h('a', {href: 'mailto:' + config.CONTACT}, config.CONTACT) : '[contact address to come]';
 const away = (label, href) => h('a', {href, target: '_blank', rel: 'noopener'}, label, h('span', {class: 'hide'}, ' (opens in a new tab)'));
 const p = (...parts) => h('p', null, ...parts);
-const list = (...items) => h('ul', null, items.map(i => h('li', null, i)));
+const list = (...items) => h('ul', null, items.filter(Boolean).map(i => h('li', null, i)));
 const part = (heading, ...parts) => h('section', null, h('h2', null, heading), ...parts);
 
 function page(title, updated, ...parts) {
@@ -42,15 +42,19 @@ export function privacy() {
       config.BOT_KEY && p('Forms that need your password or send you an email are protected by Cloudflare Turnstile, which looks at your IP address and technical details about your browser to tell people from bots. ', away('Read Cloudflare’s Turnstile notice', 'https://www.cloudflare.com/turnstile-privacy-policy/'), '.')),
     part('Emails',
       p('We email you to confirm your address, log you in, set or reset your password and tell you about changes to your account. We also send price and stock alerts, which are on when you make an account. Only if you ask, we send a summary of your watchlist, the weekly price report on Sundays, and an email when a release’s pre-orders open. Each of these has an unsubscribe link, and you can switch them off under Alerts and emails.')),
+    config.PUSH_KEY && part('Phone notifications',
+      p('These are off until you turn them on, and each phone or computer is turned on by itself. For each one we keep the address and keys its browser gives us, what it is, such as “iPhone” or “Windows computer, Edge”, and when you turned it on. We only use them to send the alerts you’ve asked for.'),
+      p('The company behind your browser’s notifications delivers them: Google, Apple, Mozilla or Microsoft. It can tell that we sent one and when, but not what it says. If one has a product’s photo, your device gets that from the shop.'),
+      p('We delete a device’s details when you turn notifications off for it, log out on it or delete your account.')),
     part('Who handles your details for us',
       list('Supabase, a company in Singapore and the United States, stores accounts, watchlists, the daily totals and reports of wrong matches in Sydney. Some of its support staff work in other countries.',
-        'Resend sends our emails and keeps copies in the United States for 30 days.', 'GitHub, in the United States, runs the program that works out who to email. Your email address and watchlist pass through it, and so do reports of wrong matches.', 'Cloudflare delivers the site from computers around the world, adds each page view and shop click to the totals, and passes on reports of wrong matches.'),
+        'Resend sends our emails and keeps copies in the United States for 30 days.', 'GitHub, in the United States, runs the program that works out who to tell. Your email address and watchlist pass through it, and so do reports of wrong matches' + (config.PUSH_KEY ? ' and the addresses for phone notifications.' : '.'), 'Cloudflare delivers the site from computers around the world, adds each page view and shop click to the totals, and passes on reports of wrong matches.'),
       p('We don’t give your details to shops or anyone else, unless the law makes us.')),
     part('Kept in your browser',
-      p('Your browser remembers your login, whether you chose light or dark, and for up to a day what you were about to watch, or the email you were about to ask for, before you logged in. If the site doesn’t start, it also counts how many times it has tried again, until it starts or you close the tab. We don’t set cookies.')),
+      p('Your browser remembers your login, whether you chose light or dark, and for up to a day what you were about to watch, or the email you were about to ask for, before you logged in. ' + (config.PUSH_KEY ? 'If you turned on phone notifications, it also remembers that, with the small program that shows them. ' : '') + 'If the site doesn’t start, it also counts how many times it has tried again, until it starts or you close the tab. We don’t set cookies.')),
     part('Seeing, changing and deleting your details',
       p('In Settings you can change your name, email and password, and download your watchlist. To see or correct anything else, write to us. We’ll answer within 30 days.'),
-      p('We keep your details until you delete your account. Delete account, in Settings, removes your login, watchlist, settings and alert history from our database straight away. Copies of emails already sent, and any security logs and backups kept by the companies above, are cleared on their own schedules.')),
+      p('We keep your details until you delete your account. Delete account, in Settings, removes your login, watchlist, settings, alert history and phone notifications from our database straight away. Copies of emails already sent, and any security logs and backups kept by the companies above, are cleared on their own schedules.')),
     part('Children', p('You need to be 16 or older to make an account.')),
     part('Complaints', p('Write to us first and we’ll answer within 30 days. If you’re not happy with the answer, you can contact the ', away('Office of the Australian Information Commissioner', 'https://www.oaic.gov.au/privacy/privacy-complaints'), '.')),
     part('Changes to this policy', p('The date at the top shows when it last changed. If we want to use your details in a new way, we’ll say so on the site before we start.')));
@@ -62,7 +66,7 @@ export function terms() {
     part('Prices and stock can be wrong', p('A computer reads the shops’ websites, about every half hour at best. Prices and stock can change between checks, and products can be matched to the wrong listing. If you see one, tap the flag beside it to tell us. Prices don’t include postage. A shared picture and a weekly price report keep the prices from the date written on them. Check the shop’s own page before you pay.'),
       p('We try to leave out other card games, loose cards, empty boxes, and stock a shop says is opened or damaged. When a sold-out item’s last price can’t be right, we show “No price”. A computer does this too, so it can miss things or leave out something it shouldn’t.')),
     part('Release dates', p('The dates in the release calendar come from Pokémon’s own announcements, and they can change. Shops can get their stock later, and can cancel or cut back pre-orders. Check with the shop before you count on one.')),
-    part('Alerts', p('Alerts rely on those checks and on email. They can arrive late, or not at all, so don’t rely on them for something you can’t afford to miss.')),
+    part('Alerts', p(`Alerts rely on those checks and on email${config.PUSH_KEY ? ', or on your phone’s notifications' : ''}. They can arrive late, or not at all, so don’t rely on them for something you can’t afford to miss.`)),
     part('Your account',
       list('You need to be 16 or older.', 'Use an email address that belongs to you, and keep your login links and password to yourself.', 'You can delete your account at any time in Settings.', 'We can limit or close an account that’s used to harm the site or other people. If we do, we’ll email you.')),
     part('Fair use', p('Don’t try to break the site or get into someone else’s account, and don’t send so much automatic traffic that it slows down for others.')),

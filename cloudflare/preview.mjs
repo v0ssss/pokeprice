@@ -15,7 +15,7 @@ const config = more => Object.entries(more).reduce((text, [k, v]) => text.replac
 if (TEST_API) writeFileSync(CONFIG, config({API: JSON.stringify(TEST_API), KEY: JSON.stringify(TEST_KEY)}));
 const {default: worker} = await import('./worker.mjs');
 const LIVE = 'https://raw.githubusercontent.com/v0ssss/pokeprice/data/', SITE = fileURLToPath(new URL('../.site/', import.meta.url)), port = Number(process.argv[2]) || 8000, folder = process.argv[3];
-const KINDS = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.txt': 'text/plain; charset=utf-8', '.png': 'image/png', '.json': 'application/json', '.xml': 'application/xml'};
+const KINDS = {'.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.txt': 'text/plain; charset=utf-8', '.png': 'image/png', '.json': 'application/json', '.xml': 'application/xml', '.webmanifest': 'application/manifest+json'};
 
 async function get(name) {
   if (folder) return existsSync(`${folder}/${name}`) ? readFileSync(`${folder}/${name}`) : null;
