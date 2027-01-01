@@ -120,7 +120,7 @@ export function leave() { music.stop(); if (now?.busy || now?.loading) { turn++;
 function choose(p, from) {
   history.replaceState(history.state, '', '/open?' + new URLSearchParams({p: p.g.slug}));
   start(p, from);
-  if (innerWidth <= 860) look();
+  if (innerWidth <= 860 || innerHeight < 500) look(); // a phone, upright or on its side
 }
 
 // ---------- the shelf ----------
