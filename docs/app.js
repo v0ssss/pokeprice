@@ -1,4 +1,4 @@
-import {STOCK, LANGS, TYPES, GROUPS, groupOf, faces, alike, group, fromIndex, fromFile, shops, search, results, newFilters, noFilters, readFilters, writeFilters, sorts, maxPrice, filtered, didYouMean, picks,
+import {STOCK, LANGS, TYPES, GROUPS, groupOf, faces, alike, curly, group, fromIndex, fromFile, shops, search, results, newFilters, noFilters, readFilters, writeFilters, sorts, maxPrice, filtered, didYouMean, picks,
   pageFilters, browseLink, firstLook, inStock, shopList, sortShops, findShops, SHOP_SORTS, releaseList, releaseOf, isOut, coverDeal, newestSets, setFacts} from './data.js';
 import {h, put, cross, mark, letter, tick, lens, money, plural, ago, productLink, disc, picture, shopLink} from './ui.js';
 import {homePage} from './home.js';
@@ -265,7 +265,7 @@ function browse() {
     s.sync = () => s.value = f[k];
     return field(label, s);
   };
-  const same = list => list.map(v => [v, v]), used = new Set([...groups.values()].map(g => g.set));
+  const same = list => list.map(v => [v, curly(v)]), used = new Set([...groups.values()].map(g => g.set));
   const max = h('input', {class: 'in num', inputmode: 'decimal', placeholder: 'Max $', autocomplete: 'off', enterkeyhint: 'done', 'aria-describedby': 'max-says', oninput: () => later(() => f.max = max.value)});
   const maxSays = h('p', {id: 'max-says', class: 'max-says', role: 'status'});
   // phones have the list below all of this, so searching from the keyboard goes down to it
@@ -291,7 +291,7 @@ function browse() {
     ...f.stock.map(s => ({k: 'stock', label: STOCK[s], off: () => flip('stock', s)})),
     ...f.lang.map(l => ({k: 'lang', label: l, off: () => flip('lang', l)})),
     ...(f.group ? [{k: 'group', label: GROUPS[f.group].name, off: () => f.group = ''}] : []),
-    ...['type', 'set', 'store'].filter(k => f[k]).map(k => ({k, label: f[k], off: () => f[k] = ''})),
+    ...['type', 'set', 'store'].filter(k => f[k]).map(k => ({k, label: curly(f[k]), off: () => f[k] = ''})),
     ...(maxPrice(f) ? [{k: 'max', label: `Up to ${money(maxPrice(f))}`, off: () => f.max = ''}] : [])];
   let on = [];
 

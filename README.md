@@ -12,10 +12,10 @@ The same booster box can be sold by dozens of shops, each with its own price, st
 
 - **One result per product.** Listings from different shops are matched, even when the titles are worded differently.
 - **Compare shops.** See each shop's price and stock, from cheapest to dearest, with a link to buy from the shop. Shops with it in stock come first, and sold out ones have their own list below. From there you can open the product's own page for its price history and details.
-- **Search.** Finds products by name, set, type or a shop's own wording. "etb" finds Elite Trainer Boxes. If nothing that matches is in stock, it shows what's on pre-order and says so.
-- **Filters.** Language (English, Japanese, Chinese, Korean), availability, product type, set, shop and highest price. They all work on phones, and the page address keeps them, so a search can be shared as a link.
+- **Search.** Finds products by name, set, type or a shop's own wording, with matches in the product's own name first. "etb" finds Elite Trainer Boxes. As you type, the first five products show under the search box with their prices. If nothing that matches is in stock, it shows what's on pre-order and says so. If nothing matches at all, it suggests the nearest name, so "charzard" leads to Charizard.
+- **Filters.** Language (English, Japanese, Chinese, Korean), availability, product type, set, shop and highest price. They all work on phones, and the page address keeps them, so a search can be shared as a link. Clear all filters goes back to how the page starts.
 - **Sorting.** Most shops, just restocked, cheapest or dearest.
-- **Homepage.** Today's best deal, popular products, the week's biggest price drops, what's just come into stock, the newest sets and the next releases. The deal is the product furthest under its typical price. Popular means the most shops have it.
+- **Homepage.** Today's best deal, popular products, the week's biggest price drops, what's just come into stock, the newest sets and the next releases. The deal is the product furthest under its typical price, leaving out listings that say they're pre-orders. Popular means the most shops have it.
 - **Product pages.** The cheapest price, every shop, price history and more products like it. A bar at the top leads back to the list you came from, with your search, filters and place kept. Slide to the most you'd pay, and the list shows the shops at that price or less. Twelve show at first, with a button for the rest, and sold-out shops are folded away behind a count.
 - **Set pages.** Photos from the set, when it came out or comes out, how many shops have it, and everything in it.
 - **Share a product.** The Share button on a product's page copies its link or opens your phone's share window. Most chats and groups show the link with a picture that has the name, the cheapest price and who has it, the date and our address. You can save the picture too. It needs no account.
@@ -32,10 +32,11 @@ The same booster box can be sold by dozens of shops, each with its own price, st
 - **Email alerts.** For price drops, target prices, restocks and pre-orders on what you watch, with a daily or weekly summary if you want one. A Sunday summary and the weekly price report come in one email. A target price only counts stock, unless you tick "Count pre-orders too". If something matches several of your watches, it's one line in one email, with every reason.
 - **Phone notifications.** The same alerts can pop up on a phone or computer, with the emails or instead of them. Each device is turned on by itself, under Alerts and emails. Android phones and computers only need the browser. On an iPhone or iPad, add PokePrice to the home screen first and log in there with a code we email you.
 - **Counts, not tracking.** The site keeps daily totals of pages opened, visits and clicks to each shop. It uses no cookies and keeps nothing about who made them.
+- **About PokePrice.** What it does, how prices are checked, who runs it and how to write to us, at [pokeprice.org/about](https://pokeprice.org/about).
 - **Second-hand links.** The same search on eBay and Facebook Marketplace.
 - **Light and dark themes.** Auto is light from 7 am to 7 pm. The switch is at the foot of every page.
 
-It covers sealed products such as booster boxes, Elite Trainer Boxes, tins and collection boxes, plus accessories. It doesn't compare single cards or cover other card games, and leaves out promo cards on their own, code cards, empty boxes, and stock a shop says is opened or damaged.
+It covers sealed products such as booster boxes, Elite Trainer Boxes, tins and collection boxes, plus accessories. It doesn't compare single cards or cover other card games, and leaves out promo cards on their own, graded cards, code cards, packs a shop has put together itself, empty boxes, and stock a shop says is opened or damaged.
 
 Several of the same thing sold together, such as a 5-pack of Elite Trainer Boxes, go under **Case / multi-buy**, so their price isn't compared with one. A 36-pack booster box and a 6-pack bundle are ordinary products.
 
@@ -79,7 +80,7 @@ Built with Python, plain HTML, CSS and JavaScript, GitHub Actions and Cloudflare
 | `price-report.mjs` | Makes the weekly price report, and keeps every one |
 | `card-prices.mjs` | Works out what single cards cost for the page that opens pretend packs, from the Australian shops' prices and, once a day, [TCGCSV](https://tcgcsv.com) |
 | `card-lists.mjs` | Makes the lists of cards in `docs/cards/` from [TCGdex](https://tcgdex.dev)'s card database. Run it by hand when a set comes out |
-| `corrections.json` | Wrong matches, preferred names and split products, put right by hand |
+| `corrections.json` | Wrong matches, preferred names, and products to join or split, put right by hand |
 | `releases.json` | When sets and products come out, each with the page on Pokémon's site that says so |
 | `test_check.py` | Tests the matching and price rules, and that the checker follows each shop's rules and copes with shops that misbehave, without contacting any |
 | `measure.py`, `test_measure.py` | Looks at each product's photo once to see where the product is in it, so the site can show them all at about the same size. It keeps four numbers and never the photo |
@@ -88,9 +89,11 @@ Built with Python, plain HTML, CSS and JavaScript, GitHub Actions and Cloudflare
 | `docs/index.html` | The website's page |
 | `docs/app.js` | Browse, Compare, and moving between pages |
 | `docs/home.js` | The homepage |
+| `docs/suggest.js` | The products under a search box while someone types |
+| `docs/about.js` | The page about PokePrice, for the browser and Cloudflare alike |
 | `docs/views.js` | Product and set pages, shelves and tiles of products, the release calendar and the list of shops, for the browser and Cloudflare alike |
 | `docs/price-report.js` | The weekly price report's page |
-| `docs/data.js` | Matching, search, filters, addresses, price history, and which photo a product has |
+| `docs/data.js` | Matching, names, search, filters, addresses, price history, and which photo a product has |
 | `docs/art.js` | Each set's colour, and drawings for products no shop has a photo of |
 | `docs/packs.js` | How many packs are in each product. Only the page that opens pretend packs uses it until the numbers have been checked |
 | `docs/open.js`, `docs/open.css`, `docs/pack-parts.js` | The page that opens pretend packs, and its look |
@@ -238,12 +241,13 @@ Until that day, anything a shop sells early counts as a pre-order. Then the rele
 <details>
 <summary><b>Correct a wrong match or a name</b></summary>
 
-Edit `corrections.json`, then run `python3 test_check.py`, which finds most slips. It has three parts:
+Edit `corrections.json`, then run `python3 test_check.py`, which finds most slips. It has four parts:
 
 | Part | What goes in it |
 |---|---|
 | `wrong` | A listing's link, then what it really is, written like a shop title: `"https://shop.example/products/abc": "Pokemon 151 Booster Box"`. Use `null` to leave the listing out. Without `?variant=...` on the end, it covers every option on that page |
 | `names` | A product, then the name to show: `"English|Mini Tin|151 mini tin": "Pokémon 151 Mini Tin"` |
+| `same` | One product that ended up as two: `"English|Collection Box|greninja premium": "English|Collection Box|ex greninja premium"`. Everything under the first goes to the second |
 | `split` | Two products that ended up as one: `{"product": "English|Tin|151 tin", "words": "mew", "name": "Pokémon 151 Mew Tin"}`. Listings with those words in the title become a product of their own |
 
 To see how a product is written, open `https://raw.githubusercontent.com/v0ssss/pokeprice/data/product/NAME.json`, where `NAME` is the end of its page's address, and copy its `key`. Corrections apply to every shop at the next check.

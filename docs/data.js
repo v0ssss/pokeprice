@@ -44,7 +44,8 @@ const LEAD = /^pokémon\b(?! (?:cent(?:er|re)|go|day|league|worlds?|trainer|sele
 const SERIES = '(?:(?:scarlet & violet|mega evolution|sword & shield|sun & moon|xy)(?: [\\d.]+)?[\\s:|–—-]+)+';
 const AS_IS = /^(?:VMAX|VSTAR|GMAX|BREAK|UNION|WOTC|SWSH|NYCC|SDCC|NISB)$/, SHORT = /^(?:BOX|TIN|SET|NEW|ONE|TWO|RED|ART|DAY|KIT|LID|MEW|POP|PRE|FIG|UP|YU)$/, JOIN = /^(?:OF|AND|THE|WITH|FOR|IN|OR)$/;
 const SMALL = /^(?:and|of|the|with|for|in|or|to|on|at|by|from|an?|ex|x|vs|per|each|its|both|no|cm|mm|ml|ct|pcs|nanoblock)$/;
-const capital = w => w[0].toUpperCase() + w.slice(1).toLowerCase(), curly = s => s.replace(/(?<=\p{L})'/gu, '’');
+const capital = w => w[0].toUpperCase() + w.slice(1).toLowerCase();
+export const curly = s => s.replace(/(?<=\p{L})'/gu, '’'); // sets and releases keep a straight one in the data, because it's part of their name there
 export function tidy(title, set) {
   const t = title.replace(/\s+/g, ' ').replace(/\bpok[eé]mon\b/gi, 'Pokémon').replace(SELLING, ' ').replace(SEALED, ' ').replace(/[([]\s*[)\]]/g, ' ').replace(/\s+/g, ' ')
     .replace(/(?<=\b(?:box|tin|blister|deck|collection|pack|bundle))(?:[–-](?=\p{Lu})|—)/giu, m => ` ${m} `).replace(/(?: ?[:|–—-] (?=[:|–—-]))+/g, '').replace(/ {2,}/g, ' ').replace(/([([]) | (?=[)\]:,])/g, '$1').replace(/^[\s:|–—,-]+|[\s:|–—,-]+$/g, '').replace(LEAD, '').replace(/(?: [|–—-])? Pokémon$/, '').replace(/(?<=\S \S.*)(?: [|–—-])? [([]?(?:assorted|random)(?: (?:art(?:work)?|designs?|styles?))?[)\]]?$/i, '').replace(/(?<=\d)(?:St|Nd|Rd|Th)\b/gi, m => m.toLowerCase());

@@ -161,18 +161,35 @@ To switch it off, turn it off in Supabase first.
 
 ### Addresses and small files
 
-- **Pages:** `/`, `/browse?…`, `/product/NAME`, `/set/NAME`, `/type/NAME`, `/shop/ID`, `/shops`, `/releases`, `/open`, `/price-report` and the account pages. `/picture/NAME.png` is a product's share picture. `browseLink()` and `pageFilters()` in `docs/data.js` turn filters into addresses and back. One set, type or shop with nothing else chosen has a page of its own; anything more is a `/browse` address.
+- **Pages:** `/`, `/browse?…`, `/product/NAME`, `/set/NAME`, `/type/NAME`, `/shop/ID`, `/shops`, `/releases`, `/open`, `/price-report`, `/about` and the account pages. `/picture/NAME.png` is a product's share picture. `browseLink()` and `pageFilters()` in `docs/data.js` turn filters into addresses and back. One set, type or shop with nothing else chosen has a page of its own; anything more is a `/browse` address.
 - **Names:** `split.mjs` names a product from its words and language, and adds a number if another product has that name. `names.json` on the `data` branch is the record. **Never delete it.** A name is never given to a different product. When better matching gives a product a new key, the old key points to wherever most of its listings went. Its old address then redirects, and watches and older emails follow it too.
 - **Files on the `data` branch:** `product/NAME.json` (one product, or `{"to": NAME}` for an old address), `search.json.gz` (every product, without listing titles or links), `set/`, `type/` and `shop/` (the first 48 products), `shops.json` (every shop and how much it has), `releases.json` (the release calendar), `price-report.json` and `price-report/DATE.json`, `browse.json`, `sitemap.xml`, `names.json` and `price-reports.json`, the record of weekly price reports. `data.json`, `data.json.gz`, `history.json` and `days.json.gz` stay for the next check, the alert emails, and as the site's fallback.
 - **The first page** comes from `cloudflare/worker.mjs` and `pages.mjs`, for every address that isn't a file. They run the site's own `docs/views.js` through `html.mjs`, which escapes everything, so the browser and Cloudflare can't show different things. A product page carries its own small file inside it, so `app.js` can take over without asking for anything. The worker keeps the last copy of each file for a day in case GitHub doesn't answer. Without one it sends an empty page with status 503, and the browser tries for itself.
 - **The price history chart** is `docs/chart.js`. It draws without scripts too, and `reader()` adds the reading of one day: a real slider for the keyboard and screen readers, with a layer above it for pointing and touch.
 - **`docs/count.js` is loaded on its own**, because an ad blocker could stop a file with that name. The site works without it.
 - **While a release goes out**, a browser can get some old scripts and some new ones for a few seconds, and then none of them run. `theme.js` notices and loads the page again, three times at most. `app.js` sets `ppStarted` once it's running.
-- **Search engines** are asked to list products sold by 5 or more shops, sets, types, `/shops`, `/releases`, `/open` and every weekly price report. Everything else has `noindex`. The number is `MANY`, in both `split.mjs` and `pages.mjs`.
+- **Search engines** are asked to list products sold by 5 or more shops, sets, types, `/shops`, `/releases`, `/open`, `/about` and every weekly price report. Everything else has `noindex`. The number is `MANY`, in both `split.mjs` and `pages.mjs`.
 - **Older links** still work, and `route()` in `docs/app.js` translates them: `#/page?…`, `#q=…` from before that, and the logins Supabase's standard emails add. Codes from emails stay after a `#`, because browsers never send that part to a server. Supabase still only needs `https://pokeprice.org/` as its allowed address.
 - **Files need `/` in front** on Cloudflare, so `build.mjs` adds it. `docs/index.html` can't have it, because the old GitHub Pages address is a folder down and has to load `theme.js` to send people on.
 - **Limits:** Cloudflare's free plan runs the worker 100,000 times a day, with 10 ms of computing for each. Files don't count. Checked on 30 December 2026.
 - **Preview:** `cloudflare/preview.mjs` does the same on one computer and makes its own small files from the live prices. `preview.py` starts it.
+
+### Matching and names
+
+- **A product's key** is its language, type and set, or the words that tell it apart when it's one of several. `work_out()` in `catalog.py` makes it. `SAME` turns the ways shops write a word into one, such as "3pk", "three pack" and "three booster". `NOISE` and `without_noise()` take out what says nothing about the product. `WITH` and `WITHOUT` say which words a type always or never has in its key.
+- **A series' first set** has the series' own name. `series_of()` keeps "Scarlet & Violet Base Set" apart from the Base Set of 1999.
+- **A number after #** is a card's, so the listing is left out, unless it's a deck, a volume or an accessory. That's `CARD_NUMBER`.
+- **What the rules can't join** is in `same` in `corrections.json`. The key a rule makes is the old one there, so a change to the rules can leave a line with nothing to do. That does no harm.
+- **After changing a rule**, compare every listing's key before and after, and look at the price range of anything that joined. A wrong join shows as prices far apart.
+- **Names:** `catalog.py` names the usual kinds. For the rest, `tidy()` in `docs/data.js` takes the selling words out of each shop's title and puts its capitals right, and `called()` picks the name most shops use. Only `split.mjs` does this, so the browser gets finished names. A product keeps its address when its name changes.
+
+### Search
+
+- **Order:** `search()` in `docs/data.js` puts a product whose own words match, in `own`, before one that only matches a shop's wording. It only does that for Most shops first. "Pokemon" and "TCG" aren't in names, so they don't count against one.
+- **Did you mean:** `didYouMean()` finds the nearest word that at least two products have, one or two letters away, or splits two words typed as one. It only suggests something that finds a product.
+- **Under the search box:** `docs/suggest.js` draws the list and looks after the keys, and `look()` in `docs/app.js` decides what's in it. On a page that only has one product, the search index loads when someone starts typing.
+- **Filters:** `filtered()` says if anything has changed from how Browse starts. `maxPrice()` is the one rule for the highest price. An address never has a price that doesn't pass it.
+- **The page about PokePrice** is `docs/about.js`. Who runs the site and where to write are the same settings the privacy policy uses. Cloudflare's page leaves the address out, because programs that send spam read pages like that.
 
 ### Measuring photos
 

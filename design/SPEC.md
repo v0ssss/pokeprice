@@ -83,18 +83,21 @@ All of them are at the top of `docs/style.css`.
 
 **Header:** logo, Browse, Releases, Shops, Open packs and Watchlist, a search box, then Log in and Create account. Logged in, a Dashboard link, the bell and the account's letter replace those two, and Watchlist has a count. Home and Browse have their own search, so the header's is hidden there. On phones the four links are a second row, Create account is on Home and in the footer, and the search is on Home and Browse.
 
-**Footer:** the theme switch, links to Browse, the weekly price report, the release calendar, the shops and opening pretend packs, the three newest sets, the account pages, the privacy policy and the terms. Then "Prices don't include postage. Confirm the price and stock on the shop's own page before you pay.", and a line saying the site isn't affiliated with The Pokémon Company or any shop.
+**Footer:** the theme switch, links to Browse, the weekly price report, the release calendar, the shops and opening pretend packs, the three newest sets, the account pages, the page about PokePrice, the privacy policy and the terms. Then "Prices don't include postage. Confirm the price and stock on the shop's own page before you pay.", and a line saying the site isn't affiliated with The Pokémon Company or any shop.
 
 "Skip to content" comes first on every page.
 
 ## Browse: the most important page
 
-**Search** covers product name, set, type and shop wording. "etb" means "elite trainer box". Filter as people type, after about 150 ms.
+**Search** covers product name, set, type and shop wording. "etb" means "elite trainer box". Filter as people type, after about 150 ms. With Most shops first, products with every word in their own name, set or type come before the ones that only match a shop's wording.
+
+**While someone types** in the search on Home or in the header, the first five products show under it, with a photo, the name, how many shops and the price. Under those is "See all 31 products". They're the same products, in the same order, as the list they lead to. Tab and the arrow keys go through them, and Escape closes them. Browse doesn't need this, because its list changes as people type.
 
 From the top: the heading, seven buttons for the kinds of product, the search and menus, then languages and availability, how many products there are, and the shelves.
 
 - **Kinds:** Everything, then one button for each of the six, with a photo of a real product in a white circle on its colour. The chosen one has its name on white. Choosing one clears a type chosen from the menu, and the other way round.
-- **Language** buttons are always in view: All languages, English, Japanese, Chinese, Korean. Several can be on.
+- On a phone the kinds are in one row that moves sideways, with part of the next one showing. The chosen one is always in view.
+- **Language** buttons are always in view: All languages, English, Japanese, Chinese, Korean. Several can be on. On a phone the first says All, so they fit in one row.
 
 | Filter | Options |
 |---|---|
@@ -102,13 +105,13 @@ From the top: the heading, seven buttons for the kinds of product, the search an
 | Product type | The 15 types in the data. "Accessories & merch" shows only when chosen |
 | Set | Sets in the data, newest first |
 | Shop | Every shop, A to Z |
-| Highest price | Dollars |
+| Highest price | Dollars, above zero. Anything else is left out of the search, and a line under the box says so |
 
 - In stock and Check with shop start on. With none of the four on, any availability counts.
 - All of it is on the page at every width, phones too. Nothing is behind a button.
-- A set, shop, type or highest price that's in use also shows as a chip that can be tapped off. Clear all filters resets everything except the search and the sort.
+- A set, shop, type or highest price that's in use also shows as a chip that can be tapped off. Clear all filters goes back to how Browse starts, with the search and the sort kept. It only shows when a filter has been changed.
 - Search and filters live in the page address.
-- On a phone the shelves start below all of this. Someone who comes with a search starts at the list, and so does someone who presses Search on the keyboard.
+- On a phone the shelves start below all of this, about 620 px down. Someone who comes with a search starts at the list, and so does someone who presses Search on the keyboard.
 
 **Sort:** Most shops first (default), Just restocked, Cheapest first, Cheapest per pack, Dearest first.
 
@@ -120,7 +123,7 @@ Show 48, then a Show more button.
 
 **Compare** is a window, and fills the screen on phones. It lists every shop, sold out included, in the same order. Each availability has its own heading, such as "In stock, 36 shops, cheapest first", because prices start again from the cheapest in each part. The product page does the same. Mark the first one Cheapest if it's in stock and there is more than one shop. Show the shop's own listing title, since shops word things differently, with any note from it, such as "Pre-owned". Buttons: Buy, Check stock, Pre-order, View. Links open in a new tab. If a shop's last check failed, say its price may be out of date. The list scrolls inside the window, with the product's name above it and the way to the product page below it, both always in view. Closing returns to the same place in the results. Each shop has the bookmark to watch it there, and the flag from "Report a wrong match" below.
 
-**Nothing found:** name the filters in the way and offer Clear all filters.
+**Nothing found:** name the filters in the way and offer Clear all filters. When no product matches the words at all, suggest the nearest name ("Did you mean Charizard?") with a button to search for it, and show six popular products.
 
 **Below the results:** Watch this search (phase 2), then eBay and Facebook Marketplace links that carry the search over.
 
@@ -129,7 +132,7 @@ A type's page and a shop's page are this page with one filter chosen. A set has 
 ## Home
 
 - **Top:** "Who's got it cheapest today?", the search box, and links to booster boxes, Elite Trainer Boxes, tins and booster bundles. Beside it is today's best deal, with a photo in the middle of a white circle, the price, how far under the typical price it is, and a button to the shop.
-- **The deal** is the biggest percentage under the typical price, for something in stock at 10 or more shops. Over 40% is more likely a wrong match, so it doesn't count. Neither does a listing with a note, such as pre-owned, or one we couldn't check last time. With no deal it's the product at the most shops, and nothing is said about a saving.
+- **The deal** is the biggest percentage under the typical price, for something in stock at 10 or more shops. Over 40% is more likely a wrong match, so it doesn't count. Neither does a listing with a note, such as pre-owned or no shrink wrap, one whose title or address says pre-order, or one we couldn't check last time. With no deal it's the product at the most shops, and nothing is said about a saving.
 - **Eight tiles:** the newest set's booster box, twice as big, then the kinds of product most shops have in stock, each from a different set.
 - **What does your money get?** A slider from $20 to $600, starting at $300. For each kind of product, the English set that gives the most packs for that much, with a block for every pack. If it isn't enough for any, it says what they start at. A price counts when three or more shops have the product, and it isn't over 40% under the middle one.
 - **Biggest price drops this week:** the top four, by the same rules as the weekly price report, which it links to. It needs a week of history. Hide it until at least four products qualify.
