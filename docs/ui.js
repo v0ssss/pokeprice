@@ -82,20 +82,20 @@ function placed(image) {
   return {wide, cls: wide ? `photo k${wide} x${x} y${y}` : 'photo'};
 }
 // A product's picture: a shop's own photo, or our drawing when no shop has one or it doesn't load. It always goes in a disc(), where its white background
-// can't be seen. One with a dark background fills the circle instead.
-export function photo(g, size = '') {
+// can't be seen. One with a dark background fills the circle instead. `says` is its words for someone who can't see it, for when nothing beside it has them.
+export function photo(g, size = '', says = '') {
   const drawn = () => drawing(groupOf(g.type), g.set || g.name), {wide, cls} = placed(g.image);
   const u = source(g.image, wide > 110 ? size === 's' ? '' : 'l' : size); // one with a lot of blank space is drawn bigger, so it needs more dots
   if (!u) return h('img', {alt: '', src: drawn()});
   const small = size === 'l' && u.searchParams.has('width') && new URL(u); // a phone shows it smaller
   if (small) small.searchParams.set('width', '400');
-  const instead = e => { if (e.target.className) { e.target.className = ''; e.target.removeAttribute('srcset'); e.target.src = drawn(); } };
-  return h('img', {class: g.dark ? 'photo whole' : cls, alt: '', ...(small ? {srcset: `${small.href} 400w, ${u.href} 800w`, sizes: '(max-width: 760px) 300px, 46vw'} : {}), loading: size === 'l' ? null : 'lazy', decoding: 'async', onerror: instead, src: u.href});
+  const instead = e => { if (e.target.className) { e.target.className = e.target.alt = ''; e.target.removeAttribute('srcset'); e.target.src = drawn(); } };
+  return h('img', {class: g.dark ? 'photo whole' : cls, alt: says, ...(small ? {srcset: `${small.href} 400w, ${u.href} 800w`, sizes: '(max-width: 760px) 300px, 46vw'} : {}), ...(size === 'l' ? {fetchpriority: 'high'} : {loading: 'lazy'}), decoding: 'async', onerror: instead, src: u.href});
 }
 // Calls `ready` once a picture can be drawn straight away, which is a moment after it loads, and `lost` if it doesn't load
 export const painted = (ready, lost) => ({decoding: 'async', onload: e => (e.target.decode ? e.target.decode() : Promise.resolve()).catch(() => { /* it's here anyway */ }).then(ready), onerror: lost});
 // The white circle every product's picture goes in, in its own colours. `cls` says where the circle goes.
-export const disc = (g, size, cls) => h('span', {class: cls ? `disc ${cls}` : 'disc'}, photo(g, size));
+export const disc = (g, size, cls, says) => h('span', {class: cls ? `disc ${cls}` : 'disc'}, photo(g, size, says));
 // only a photo, and an empty circle without one
 export const face = image => { const u = source(image); return h('span', {class: 'face'}, h('span', {class: 'disc'}, u && h('img', {class: placed(image).cls, alt: '', decoding: 'async', src: u.href}))); };
 export const picture = (g, size = '') => h('div', {class: `th type-${groupOf(g.type)} ${size}`.trim()}, disc(g, size));

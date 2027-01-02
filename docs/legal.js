@@ -12,18 +12,18 @@ const list = (...items) => h('ul', null, items.filter(Boolean).map(i => h('li', 
 const part = (heading, ...parts) => h('section', null, h('h2', null, heading), ...parts);
 
 function page(title, updated, ...parts) {
-  document.title = `${title}, PokePrice`;
+  document.title = `${title} | PokePrice`;
   put(main, h('article', {class: 'read'}, h('div', null, h('h1', {tabindex: -1}, title), h('p', {class: 'mut'}, `Updated ${updated}`)),
     draft && h('p', {class: 'note bad'}, 'This is a draft. It isn’t in force yet.'), ...parts));
 }
 
 export function privacy() {
-  page('Privacy policy', '1 January 2027',
+  page('Privacy policy', '2 January 2027',
     p('You can search, compare and open products without telling us who you are. If you make an account, we keep your email address, your watchlist and your alert settings, so the site can do its job. We count page views and clicks to shops, but never who made them. We don’t sell your details, and there are no ads or tracking cookies.'),
     part('Who we are', p('PokePrice is run by ', config.RUN_BY || '[name to come]', '. For questions, requests and complaints about your details, write to ', contact(), '.')),
     part('If you don’t have an account',
       p('We don’t ask for your details. Other companies send parts of the site to your browser. As with any website, each one sees your IP address and which browser you use:'),
-      list('Cloudflare sends the site itself.', 'GitHub sends the prices.', 'Google sends the font.', 'The shops, and the companies that host their sites, send the product photos.', 'TCGdex and TCGplayer send the pictures of cards, only on the page for opening pretend packs.'),
+      list('Cloudflare sends the site and the prices.', 'GitHub sends the prices when Cloudflare can’t.', 'The shops, and the companies that host their sites, send the product photos.', 'TCGdex and TCGplayer send the pictures of cards, only on the page for opening pretend packs.'),
       p('When you follow a link to a shop, that shop’s own privacy policy applies.'),
       p('The Share button copies a product’s link or hands it to an app you choose. We don’t find out who you send it to.')),
     part('What we count',

@@ -1,10 +1,31 @@
 /* PokePrice. The rules are in design/SPEC.md. Colour means product type, the price is the biggest thing, and everything is flat and square. */
+/* Archivo, from our own address, with only the widths and weights used here: 62% to 100%, and 400 to 900. The second file has letters such as ś and Ł.
+   Its licence is in archivo-licence.txt. Until it arrives, a font the device has stands in, sized so that lines end in the same places and nothing moves. */
+@font-face{font-family:Archivo;font-weight:400 900;font-stretch:62% 100%;font-display:swap;src:url(archivo.woff2) format("woff2");
+  unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:Archivo;font-weight:400 900;font-stretch:62% 100%;font-display:swap;src:url(archivo-more.woff2) format("woff2");
+  unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:"Archivo stand-in";font-stretch:62% 69%;font-weight:400 600;size-adjust:76%;ascent-override:115.5%;descent-override:27.6%;line-gap-override:0%;
+  src:local("Arial"),local("ArialMT"),local("Roboto"),local("Roboto-Regular"),local("Helvetica"),local("Liberation Sans")}
+@font-face{font-family:"Archivo stand-in";font-stretch:69.1% 80%;font-weight:400 600;size-adjust:80%;ascent-override:109.7%;descent-override:26.2%;line-gap-override:0%;
+  src:local("Arial"),local("ArialMT"),local("Roboto"),local("Roboto-Regular"),local("Helvetica"),local("Liberation Sans")}
+@font-face{font-family:"Archivo stand-in";font-stretch:80.1% 92%;font-weight:400 600;size-adjust:88%;ascent-override:99.8%;descent-override:23.9%;line-gap-override:0%;
+  src:local("Arial"),local("ArialMT"),local("Roboto"),local("Roboto-Regular"),local("Helvetica"),local("Liberation Sans")}
+@font-face{font-family:"Archivo stand-in";font-stretch:92.1% 100%;font-weight:400 600;size-adjust:100%;ascent-override:87.8%;descent-override:21.0%;line-gap-override:0%;
+  src:local("Arial"),local("ArialMT"),local("Roboto"),local("Roboto-Regular"),local("Helvetica"),local("Liberation Sans")}
+@font-face{font-family:"Archivo stand-in";font-stretch:62% 69%;font-weight:601 900;size-adjust:75.6%;ascent-override:116.1%;descent-override:27.8%;line-gap-override:0%;
+  src:local("Arial Bold"),local("Arial-BoldMT"),local("Roboto Bold"),local("Roboto-Bold"),local("Helvetica-Bold"),local("Liberation Sans Bold")}
+@font-face{font-family:"Archivo stand-in";font-stretch:69.1% 80%;font-weight:601 900;size-adjust:82%;ascent-override:107.1%;descent-override:25.6%;line-gap-override:0%;
+  src:local("Arial Bold"),local("Arial-BoldMT"),local("Roboto Bold"),local("Roboto-Bold"),local("Helvetica-Bold"),local("Liberation Sans Bold")}
+@font-face{font-family:"Archivo stand-in";font-stretch:80.1% 92%;font-weight:601 900;size-adjust:86.5%;ascent-override:101.5%;descent-override:24.3%;line-gap-override:0%;
+  src:local("Arial Bold"),local("Arial-BoldMT"),local("Roboto Bold"),local("Roboto-Bold"),local("Helvetica-Bold"),local("Liberation Sans Bold")}
+@font-face{font-family:"Archivo stand-in";font-stretch:92.1% 100%;font-weight:601 900;size-adjust:99%;ascent-override:88.7%;descent-override:21.2%;line-gap-override:0%;
+  src:local("Arial Bold"),local("Arial-BoldMT"),local("Roboto Bold"),local("Roboto-Bold"),local("Helvetica-Bold"),local("Liberation Sans Bold")}
 :root{
   /* the same in both themes. The light ones always have --ink on top, and the six kinds of product below have white */
   --ink:#101122;--lilac:#b1bbfd;--pale:#e6e9ff;--pink:#ffb8d6;--green:#6fd695;
   --side:max(16px,3vw,env(safe-area-inset-left),env(safe-area-inset-right));
-  /* Archivo, and until it arrives, a narrow font the device has: Windows, a Mac or an iPhone, Android. Lines then end in much the same places. */
-  --narrow:Archivo,Bahnschrift,"Avenir Next Condensed",sans-serif-condensed,sans-serif;
+  --font:Archivo,"Archivo stand-in",system-ui,sans-serif;--narrow:Archivo,"Archivo stand-in",Bahnschrift,"Avenir Next Condensed",sans-serif-condensed,sans-serif;
   color-scheme:dark;--bg:#101122;--block:#1c2047;--hover:#2a3075;--deep:#0b0c19;--rule:#2c3270;--text:#fff;--text-muted:#b4bae0;--accent:#b1bbfd;
   --btn:#fff;--btn-text:#101122;--btn-hover:#e6e9ff;--selected:#b1bbfd;--selected-text:#101122;--text-success:#6fd695;--text-note:#ffb8d6;--check:#ffb27a;--track:#363d80;
   --field:#fff;--underline:none;--footer:#0b0c19;--tag:#fff;--tag-text:#101122;--tag-hole:#101122;--tag-pre:#b1bbfd;--tag-pre-text:#101122;--unlit:#2c3270;
@@ -17,7 +38,7 @@
 *,*::before,*::after{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html:has(dialog[open]){overflow:hidden;padding-right:var(--bar,0)}
-body{margin:0;background:var(--bg);color:var(--text);font:400 16px/1.5 Archivo,system-ui,sans-serif;-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%;overflow-x:clip;min-height:100vh;display:flex;flex-direction:column}
+body{margin:0;background:var(--bg);color:var(--text);font:400 16px/1.5 var(--font);-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%;overflow-x:clip;min-height:100vh;display:flex;flex-direction:column}
 h1,h2,h3,p,ul,ol,dl,dd,fieldset{margin:0;padding:0;border:0}
 p{text-wrap:pretty}
 ul,ol{list-style:none}
@@ -60,7 +81,7 @@ main:focus,h1:focus,h2:focus,dialog:focus{outline:0;box-shadow:none!important}
 .price i{margin-right:.03em;font-style:normal;font-size:.5em;vertical-align:.62em;letter-spacing:0}
 .price sup{margin-left:.07em;font-size:.42em;vertical-align:.86em;letter-spacing:0;line-height:0}
 .pr{font-stretch:66%;font-weight:900;font-size:30px;line-height:1;letter-spacing:-.02em;white-space:nowrap}
-.noprice{font:600 16px/1.3 Archivo,system-ui,sans-serif;letter-spacing:0}
+.noprice{font:600 16px/1.3 var(--font);letter-spacing:0}
 .dn,.up{font-weight:700;font-size:14px;white-space:nowrap}
 .dn{color:var(--text-success)}.up,.warn{color:var(--check)}
 
@@ -134,12 +155,11 @@ summary::-webkit-details-marker{display:none}
 .ft>div{padding-block:clamp(36px,5vw,64px)}
 .theme{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-bottom:24px}
 .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:24px;margin-bottom:28px}
-.ft h2{font:700 15px/1.5 Archivo,system-ui,sans-serif;letter-spacing:0}
-.ft li a{display:inline-flex;align-items:center;min-height:34px;color:var(--text-muted)}
+.ft h2{font:700 15px/1.5 var(--font);letter-spacing:0}
+.ft li a{display:inline-flex;align-items:center;min-height:44px;color:var(--text-muted)}
 .ft li a:hover{color:#fff}
 .ft p{color:var(--text-muted)}
 @media (scripting:none){.theme{display:none}}
-@media (max-width:760px),(pointer:coarse){.ft li a{min-height:44px}}
 
 /* the six kinds of product. Each has its colour in both themes, always with white on top */
 .type-box{--type:#3442b4}.type-etb{--type:#1d5f8a}.type-bundle{--type:#4b2f9e}.type-pack{--type:#7a2fa0}.type-blister{--type:#14573a}.type-collection{--type:#ad2b57}
@@ -168,7 +188,7 @@ summary::-webkit-details-marker{display:none}
 .bay-info>a{text-decoration:none}
 .bay-info>a::after{content:"";position:absolute;inset:0} /* the whole bay can be pressed */
 .bay-info:not(:has(.price-tag))>:first-child{margin-top:14px}
-.bay-info :is(h2,h3){color:var(--text);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:5;overflow:hidden;font:750 17px/1.22 Archivo,system-ui,sans-serif;letter-spacing:0;text-wrap:wrap}
+.bay-info :is(h2,h3){color:var(--text);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:5;overflow:hidden;font:750 17px/1.22 var(--font);letter-spacing:0;text-wrap:wrap}
 .bay-info>a:hover :is(h2,h3){text-decoration:underline}
 .bay-info>a span{display:block;margin-top:3px;color:var(--text-muted)}
 .bay-info .st{color:var(--text)}
@@ -235,6 +255,7 @@ summary::-webkit-details-marker{display:none}
 @media (scripting:enabled){[data-first] :is(.count,.about .mut,.section-head>p.mut:has(time),.calendar .sm,.top-shops .sm){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
 .instead:not(:empty){margin-bottom:12px}
 .instead:empty{position:absolute} /* it has to stay on the page to be read out, but must not leave a gap */
+#results{transition:opacity .15s}#results[aria-busy=true]{opacity:.45} /* the last list, while the one that was asked for is on its way */
 #results~.b,.shelf+p{margin-top:22px}
 .shelf+p{display:flex;align-items:center;min-height:48px} /* as tall as the button that takes its place */
 .none+div:not(:empty){margin-top:36px}
@@ -288,7 +309,7 @@ summary::-webkit-details-marker{display:none}
 .only{display:none}
 .cover-deal{position:relative;align-self:stretch;display:grid;grid-template:1fr auto/minmax(min-content,1fr) minmax(0,1.15fr);align-items:end;gap:16px 12px;min-height:300px}
 .cover-words{grid-area:1/1;display:flex;flex-direction:column;align-items:flex-start}
-.cover-deal h2{margin-top:18px;font:750 20px/1.25 Archivo,system-ui,sans-serif;letter-spacing:0}
+.cover-deal h2{margin-top:18px;font:750 20px/1.25 var(--font);letter-spacing:0}
 .cover-deal h2 a{text-decoration:none}
 .cover-deal h2 a::after{content:"";position:absolute;inset:0}
 .cover-deal h2 a:hover{text-decoration:underline}
@@ -356,7 +377,7 @@ summary::-webkit-details-marker{display:none}
 
 /* lists on the release calendar and the account pages */
 .nm{display:block;min-height:44px;color:var(--text);text-decoration:none}
-.nm h3,.ttl{font:750 17px/1.25 Archivo,system-ui,sans-serif;letter-spacing:0;overflow-wrap:anywhere}
+.nm h3,.ttl{font:750 17px/1.25 var(--font);letter-spacing:0;overflow-wrap:anywhere}
 .nm:hover h3,.nm:hover .ttl{text-decoration:underline}
 .ttl{display:block}
 
@@ -854,6 +875,7 @@ dialog::backdrop{background:#0b0c19cc}
 .also .b{margin-top:8px}
 .nm .ttl{text-decoration:underline;text-decoration-color:var(--accent);text-underline-offset:3px}
 .nm:has(>.ttl){min-height:0;padding:3px 0}
+:is(.nm:has(>.ttl),.hit .nm){position:relative}:is(.nm:has(>.ttl),.hit .nm)::after{content:"";position:absolute;inset:50% 0 auto;height:44px;margin-top:-22px} /* easier to press, and it looks the same */
 .lab{display:none}
 .spark{display:block;width:100px;max-width:100%;height:32px;stroke:var(--text-muted);stroke-width:2.5;stroke-linejoin:round;flex:none}
 .spark.dn{stroke:var(--text-success)}.spark.up{stroke:var(--check)}

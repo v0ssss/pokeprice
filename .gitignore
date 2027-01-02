@@ -4,6 +4,7 @@ webhook.txt
 supabase/.temp/
 supabase/.branches/
 .site/
+node_modules/
 .wrangler/
 docs/data.json
 docs/history.json

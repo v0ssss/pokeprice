@@ -8,7 +8,9 @@ import {fileURLToPath} from 'node:url';
 import {html} from './html.mjs'; // must come first: the site's display code needs it
 import {slug} from '../docs/data.js';
 import {homePage} from '../docs/home.js';
+import * as usual from '../docs/config.js';
 import {HEADERS, PAGE} from './headers.mjs';
+import {join} from './join.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url)), out = root + '.site/';
 const url = (process.env.SUPABASE_URL || '').trim().replace(/\/+$/, ''), key = (process.env.SUPABASE_PUBLISHABLE_KEY || '').trim();
@@ -29,9 +31,6 @@ let page = readFileSync(out + 'index.html', 'utf8');
 const swap = (from, to) => { if (page.split(from).length !== 2) stop(`Expected ${from} once in docs/index.html.`); page = page.replace(from, () => to); };
 // Pages have addresses like /product/NAME, so their files must be asked for from the top. docs/ can't do that itself, because the old
 // GitHub Pages address is a folder down, and theme.js has to load there to send people here.
-swap('src="theme.js"', 'src="/theme.js"');
-swap('href="style.css"', 'href="/style.css"');
-swap('src="app.js"', 'src="/app.js"');
 for (const part of ['head', 'main']) for (const end of ['', '/']) swap(`<!-- ${end}${part} -->`, `<!-- ${end}${part} -->`); // pages.mjs fills these in
 // The top of Home, as docs/app.js draws it. The prices come later, because this only runs when the site changes.
 swap(/<!-- main -->[^]*<!-- \/main -->/.exec(page)?.[0], `<!-- main -->\n<main class="w" id="main" tabindex="-1" data-first="/">${html([homePage().box])}</main>\n<!-- /main -->`);
@@ -40,13 +39,26 @@ const newest = [...readFileSync(root + 'catalog.py', 'utf8').split('\nSETS = {')
 if (newest.length < 3) stop('Expected the sets in catalog.py.');
 swap(/<!-- sets -->[^]*<!-- \/sets -->/.exec(page)?.[0], newest.map(name => `<li><a href="/set/${slug(name)}">${name.replace(/[&<>]/g, c => `&#${c.charCodeAt()};`)}</a></li>`).join(''));
 if (url) {
-  writeFileSync(out + 'config.js', Object.entries({API: url, KEY: key, ALERTS: alerts, PUSH_KEY: push, COUNTS: 'on', BOT_KEY: bot, RUN_BY: by, CONTACT: contact, PRICES: ''}).map(([k, v]) => `export const ${k} = ${JSON.stringify(v)};\n`).join(''));
   swap('https://*.supabase.co', url); // the page may only talk to this one project
   if (bot) swap("script-src 'self'", "script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com");
 }
+// PREVIEW is for cloudflare/preview.mjs. It counts visits without saving them, and with accounts it keeps the code apart, because preview.py has its own config.js
+const {PREVIEW, TEST_API = '', TEST_KEY = ''} = process.env;
+const values = {...usual, PRICES: '/prices/', ...(url ? {API: url, KEY: key, ALERTS: alerts, PUSH_KEY: push, COUNTS: 'on', BOT_KEY: bot, RUN_BY: by, CONTACT: contact} : PREVIEW ? {COUNTS: 'on', API: TEST_API, KEY: TEST_KEY} : {})};
+const settle = files => writeFileSync(out + 'config.js', Object.entries({...values, FILES: files}).map(([k, v]) => `export const ${k} = ${JSON.stringify(v)};\n`).join(''));
+settle({});
+const joined = TEST_API ? null : await join(out, settle), name = file => joined?.files[file] || '/' + file;
+swap('src="theme.js"', `src="${name('theme.js')}"`);
+swap('href="archivo.woff2"', `href="${name('archivo.woff2')}"`);
+swap('href="style.css"', `href="${name('style.css')}"`);
+swap('<script type="module" src="app.js"></script>', [`<script type="module" src="${name('app.js')}"></script>`, ...(joined?.app || []).map(path => `<link rel="modulepreload" href="${path}">`)].join('\n'));
+// Home asks for its prices before its code is here, and meets the host of most shops' photos. Other pages have their own: see pages.mjs
+swap('<!-- /head -->', '<link rel="preload" href="/prices/home.json" as="fetch" crossorigin>\n<link rel="preconnect" href="https://cdn.shopify.com">\n<!-- /head -->');
 writeFileSync(out + 'index.html', page);
 writeFileSync(out + '_headers', `/*
 ${Object.entries(HEADERS).map(([k, v]) => `  ${k}: ${v}\n`).join('')}/
   Cache-Control: ${PAGE}
+/built/*
+  Cache-Control: public, max-age=31536000, immutable
 `);
-console.log(`Site ready in .site/, accounts and visitor counts ${url ? 'on' : 'off'}, bot check ${url && bot ? 'on' : 'off'}, alert emails ${url && alerts ? 'on' : 'off'}, phone notifications ${url && push ? 'on' : 'off'}.`);
+console.log(`Site ready in .site/, ${joined ? 'code joined' : TEST_API ? 'code in separate files' : 'CODE NOT JOINED, because esbuild isn’t here'}, accounts and visitor counts ${url ? 'on' : 'off'}, bot check ${url && bot ? 'on' : 'off'}, alert emails ${url && alerts ? 'on' : 'off'}, phone notifications ${url && push ? 'on' : 'off'}.`);

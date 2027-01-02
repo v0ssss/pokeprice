@@ -1,5 +1,5 @@
-// Answers every address on the site that isn't a file: the pages (see pages.mjs), the pictures shown with shared links (see picture.mjs), the
-// sitemap, the visitor counts, reports of wrong matches, and the Unsubscribe button email apps show.
+// Answers every address on the site that isn't a file: the pages (see pages.mjs), the prices they read, the pictures shown with shared links (see
+// picture.mjs), the sitemap, the visitor counts, reports of wrong matches, and the Unsubscribe button email apps show.
 import * as config from '../.site/config.js'; // made by build.mjs just before this
 import {answer, pictured, unavailable} from './pages.mjs';
 import {draw} from './picture.mjs';
@@ -11,20 +11,31 @@ const FRESH = 2 * 60e3, KEEP = 86400; // use a small file for 2 minutes, and kee
 const send = (status, body, more) => new Response(body, {status, headers: {...HEADERS, ...more}});
 const page = ({status, page}) => send(status, page, {'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': PAGE});
 
-// one of the small files, as text, or null if there's no such file
-async function read(name, {env, origin, later}) {
+// One of the small files, or null if there's no such file. GitHub's own mark for this version of it comes along as its ETag.
+async function file(name, {env, origin, later}) {
   const cache = globalThis.caches?.default, key = `${origin}/_prices/${name}`, kept = await cache?.match(key);
-  if (kept && Date.now() - kept.headers.get('X-Saved') < FRESH) return kept.text();
+  if (kept && Date.now() - kept.headers.get('X-Saved') < FRESH) return kept;
   let r;
   try { r = await fetch((env.PRICES || PRICES) + name, {headers: {'User-Agent': 'pokeprice.org'}, signal: AbortSignal.timeout(8000)}); } catch { /* the one we kept is next */ }
   if (r?.ok) {
-    const text = await r.text();
-    if (cache) later(cache.put(key, new Response(text, {headers: {'Cache-Control': `public, max-age=${KEEP}`, 'X-Saved': String(Date.now())}})).catch(() => { /* it's only a spare */ }));
-    return text;
+    const body = await r.arrayBuffer(), tag = r.headers.get('ETag'), one = new Response(body, {headers: {'Cache-Control': `public, max-age=${KEEP}`, 'X-Saved': String(Date.now()), ...(tag ? {ETag: tag} : {})}});
+    if (cache) later(cache.put(key, one.clone()).catch(() => { /* it's only a spare */ }));
+    return one;
   }
   if (r?.status === 404) return null;
-  if (kept) return kept.text();
+  if (kept) return kept;
   throw new Error('The prices can’t be read');
+}
+const read = async (name, tools) => (await file(name, tools))?.text() ?? null;
+
+// The same files for the browser, so it never has to ask GitHub. Only the ones the site reads are passed on. A browser keeps each for a minute, and after
+// that only downloads it again when it has changed. docs/prices.js goes to GitHub itself when this has no answer, such as after too many requests in a day.
+const PRICE_FILE = /^((home|browse|open|shops|releases|price-report|history|card-prices)\.json|(search\.json|data\.json)\.gz|(product|set|type|shop)\/[a-z0-9-]{1,120}\.json|price-report\/\d{4}-\d\d-\d\d\.json)$/;
+async function prices(name, request, tools) {
+  const r = PRICE_FILE.test(name) ? await file(name, tools).catch(() => undefined) : null, tag = r?.headers.get('ETag'), plain = t => t?.replace(/^W\//, '');
+  if (!r) return send(r === null ? 404 : 503, null, {'Cache-Control': 'no-store'});
+  const about = {'Cache-Control': 'public, max-age=60', ...(tag ? {ETag: tag} : {})};
+  return tag && plain(request.headers.get('If-None-Match')) === plain(tag) ? send(304, null, about) : send(200, r.body, {...about, 'Content-Type': name.endsWith('.gz') ? 'application/gzip' : 'application/json'});
 }
 
 // The picture shown with a shared link to a product. Cloudflare keeps each one for a day, so while it says the same thing it's only drawn once.
@@ -101,6 +112,7 @@ export default {
     }
     const [, pictureOf] = /^\/picture\/([a-z0-9-]{1,120})\.png$/.exec(path) || [];
     if (pictureOf) return picture(pictureOf, tools).catch(e => { console.error(e.message); return send(302, null, {Location: `${url.origin}/share.png`}); }); // the site's own will do
+    if (path.startsWith('/prices/')) return prices(path.slice(8), request, tools);
     if (/\.\w+$/.test(path)) return env.ASSETS.fetch(request); // a file that isn't there
 
     const shell = await (await env.ASSETS.fetch(new URL('/', url))).text();

@@ -111,7 +111,15 @@ export function faces(groups) {
   }));
 }
 
+// What the menus over a list offer: the sets and the shops. The file behind each list has these too, so the menus work before every product is here.
+export function choices(d, groups) {
+  const used = new Set([...groups.values()].map(g => g.set));
+  return {sets: (d.sets || []).filter(s => used.has(s)), stores: Object.fromEntries(Object.entries(d.stores).map(([name, {id}]) => [name, {id}]))};
+}
+
 // ---------- the small files split.mjs makes from the price file ----------
+// the products in the file behind a list, the way search() gives them. Each only has the listing that's shown
+export const fromList = d => d.products.map(({best, ...g}) => { const i = {...best, price: best.price ?? Infinity}; return {g: {...g, items: [i]}, best: i}; });
 // The search index: every product, with what a list or a search needs. Its listings have no titles or links: those are in the product's own file.
 export function fromIndex(d) {
   const shop = Object.keys(d.stores), groups = new Map();

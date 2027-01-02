@@ -10,4 +10,5 @@ export const COUNTS = '';  // 'on' counts pages opened and clicks to shops. See 
 export const BOT_KEY = ''; // Cloudflare Turnstile's site key, for the bot check
 export const RUN_BY = '';  // who runs the site and where to write, for the privacy policy and terms
 export const CONTACT = '';
-export const PRICES = ''; // where to read prices. Empty: from GitHub. cloudflare/preview.mjs uses its own
+export const PRICES = ''; // where to read prices. Empty: from GitHub. On Cloudflare they come through the site's own address
+export const FILES = {};  // the names files have on Cloudflare, by their names here. See cloudflare/join.mjs
