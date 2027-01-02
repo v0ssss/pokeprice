@@ -212,6 +212,7 @@ def wording(title, set_, kind):
     for r, same in SAME:
         t = r.sub(same, t)
     t = plain_base(t) if not set_ else t
+    t = re.sub(r"\bcsv(\d+) (\d)c\b", r"csv\1\2c", t)  # CSV10.5C
     if re.search(r"\bvol \d", t):  # "Gem Pack Vol 6" and "Gem Pack Vol 6 CBB6C" are the same thing
         t = re.sub(r"\bcbb\d+c?\b", " ", t)
     if re.search(r"first partner (?:illustration|pack)", t):
@@ -229,8 +230,9 @@ def wording(title, set_, kind):
             t = re.sub(r"\bxy\b", " ", t)
     drop = FILLER | EXTRA | WITHOUT.get(kind, set())
     words = {w for w in re.findall(r"[a-z0-9]+", t) if w not in drop and not re.fullmatch(r"0\d\d|m\d[a-z]?|me\d+|sv\d+[a-z]?|swsh\d+|sm\d{1,2}[a-z]?|s\d+[a-z]?", w)}
-    if words - GENERIC:
-        words = {w for w in words if not re.fullmatch(r"csv\d+c?", w)} | WITH.get(kind, set())
+    codes = {w for w in words if re.fullmatch(r"csv\d+c?", w)}  # a Chinese set's code says nothing more, unless it's all there is
+    if words - GENERIC - codes - {"slim", "jumbo"}:
+        words = words - codes | WITH.get(kind, set())
     if not set_ and all(w in GENERIC | COUNTED or re.fullmatch(r"x?\d+", w) for w in words):  # "3 Pack Blister": only the series says which one it is
         series = series_of(norm(title)).lower()
         return words | set(series.split(" &")[0].split()) if series else set()  # too vague to match with anything
@@ -284,7 +286,7 @@ def classify(title, link=""):
     return c
 
 
-SLIPS = [(re.compile(rf"\b{a}\b", re.I), b) for a, b in (("booste", "Booster"), ("trianer", "Trainer"), ("evoltions?", "Evolution"), ("terestal", "Terastal"), ("enhance(?= booster)", "Enhanced"))]  # ones that change what it is
+SLIPS = [(re.compile(rf"\b{a}\b", re.I), b) for a, b in (("booste", "Booster"), ("trianer", "Trainer"), ("evoltions?", "Evolution"), ("terestal", "Terastal"), ("masqueade", "Masquerade"), ("enhance(?= booster)", "Enhanced"))]  # ones that change what it is
 
 
 def work_out(title):
@@ -326,8 +328,8 @@ def work_out(title):
         left = [w for w in re.findall(r"[a-z0-9]+", plain_base(norm(without_noise(title)))) if w not in FILLER | EXTRA and w not in set("booster elite trainer bundle build battle display sleeved half 36 30 center centre tcg".split())]
         if not set_ and not [w for w in left if not re.fullmatch(r"\d{1,2}|me\d+|sv\d+|swsh\d+", w)]:
             set_ = series_of(t) if series_of(t) in SERIES else ""
-        # half-size boxes are a different product
-        if kind == "Booster Box" and re.search(r"\bhalf\b|enhanced|\b18 (?:pack|booster)|18 packs", t):
+        # half-size boxes are a different product. Chinese boxes often hold 18 packs, so there it says nothing
+        if set_ and kind == "Booster Box" and re.search(r"\bhalf\b|enhanced" + ("" if lang == "Chinese" else r"|\b18 (?:pack|booster)|18 packs"), t):
             return dict(kind="sealed", type=kind, set=set_, lang=lang, key=f"{lang}|{kind}|{set_}|half", name=f"{set_} Half Booster Box")
         # a Stadium holds more than the Build & Battle Box, and costs about three times as much
         if kind == "Build & Battle" and "stadium" in t and set_:

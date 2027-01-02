@@ -40,15 +40,16 @@ export const plainWords = s => norm(s).replace(/[^a-z0-9]+/g, ' ');
 // catalog.py names the usual kinds of product. The rest go by a shop's own title, without the words shops add to sell it, and with ordinary capitals.
 const SELLING = /\((?:[^()]*(?:www\.|\$\d|\b(?:cyber monday|black friday|clearance|in-?store)\b)[^()]*|mint \(m\)[^()]*|(?:new|fs|mi|unopened)|release date[^()]*)\)|\*/gi;
 const SEALED = /\bpokémon card product\b|(?:\bpokémon[\s:|–—-]*)?\b(?:tcg|(?:trading )?card game)\b(?! classic\b)|\b(?:factory |brand new )?sealed\b|\bbrand new\b|\bpre[- ]?orders?\b|\blocal pick[- ]?up only\b/gi;
-const LEAD = /^pokémon\b(?! (?:cent(?:er|re)|go|day|league|worlds?|trainer|select|concierge)\b)[\s:|–—-]*(?=\S+ \S)/i; // "Pokémon" at the start of a name, unless it's part of it
+const LEAD = /^pokémon\b(?!['’]s| (?:cent(?:er|re)|go|day|league|worlds?|trainer|select|concierge)\b)[\s:|–—-]*(?=\S+ \S)/i; // "Pokémon" at the start of a name, unless it's part of it
 const SERIES = '(?:(?:scarlet & violet|mega evolution|sword & shield|sun & moon|xy)(?: [\\d.]+)?[\\s:|–—-]+)+';
 const AS_IS = /^(?:VMAX|VSTAR|GMAX|BREAK|UNION|WOTC|SWSH|NYCC|SDCC|NISB)$/, SHORT = /^(?:BOX|TIN|SET|NEW|ONE|TWO|RED|ART|DAY|KIT|LID|MEW|POP|PRE|FIG|UP|YU)$/, JOIN = /^(?:OF|AND|THE|WITH|FOR|IN|OR)$/;
+const CHINESE = /^(?:[([]?s(?:implified)?[- ]?chinese[)\]]?[\s:|–—-]*|s-(?=\d)|s (?=chasing ))(?=\S+ \S)/i; // the language has a place of its own
 const SMALL = /^(?:and|of|the|with|for|in|or|to|on|at|by|from|an?|ex|x|vs|per|each|its|both|no|cm|mm|ml|ct|pcs|nanoblock)$/;
 const capital = w => w[0].toUpperCase() + w.slice(1).toLowerCase();
 export const curly = s => s.replace(/(?<=\p{L})'/gu, '’'); // sets and releases keep a straight one in the data, because it's part of their name there
 export function tidy(title, set) {
   const t = title.replace(/\s+/g, ' ').replace(/\bpok[eé]mon\b/gi, 'Pokémon').replace(SELLING, ' ').replace(SEALED, ' ').replace(/[([]\s*[)\]]/g, ' ').replace(/\s+/g, ' ')
-    .replace(/(?<=\b(?:box|tin|blister|deck|collection|pack|bundle))(?:[–-](?=\p{Lu})|—)/giu, m => ` ${m} `).replace(/(?: ?[:|–—-] (?=[:|–—-]))+/g, '').replace(/ {2,}/g, ' ').replace(/([([]) | (?=[)\]:,])/g, '$1').replace(/^[\s:|–—,-]+|[\s:|–—,-]+$/g, '').replace(LEAD, '').replace(/(?: [|–—-])? Pokémon$/, '').replace(/(?<=\S \S.*)(?: [|–—-])? [([]?(?:assorted|random)(?: (?:art(?:work)?|designs?|styles?))?[)\]]?$/i, '').replace(/(?<=\d)(?:St|Nd|Rd|Th)\b/gi, m => m.toLowerCase());
+    .replace(/(?<=\b(?:box|tin|blister|deck|collection|pack|bundle))(?:[–-](?=\p{Lu})|—)/giu, m => ` ${m} `).replace(/(?: ?[:|–—-] (?=[:|–—-]))+/g, '').replace(/ {2,}/g, ' ').replace(/([([]) | (?=[)\]:,])/g, '$1').replace(/^[\s:|–—,-]+|[\s:|–—,-]+$/g, '').replace(LEAD, '').replace(CHINESE, '').replace(LEAD, '').replace(/\b(?:csv|cbb)\d+(?:\.\d)?c?\b/gi, m => m.toUpperCase()).replace(/(?: [|–—-])? Pokémon$/, '').replace(/(?<=\S \S.*)(?: [|–—-])? [([]?(?:assorted|random)(?: (?:art(?:work)?|designs?|styles?))?[)\]]?$/i, '').replace(/(?<=\d)(?:St|Nd|Rd|Th)\b/gi, m => m.toLowerCase());
   const short = set ? t.replace(new RegExp(`^${SERIES}(?=${set.replace(/^Pokémon /, '').replace(/[^\p{L}\d ]/gu, '.')})`, 'iu'), '') : t; // a set says enough without its series
   return curly((short || title).replace(/(?<![\p{L}\d.’'-])\p{L}+/gu, (w, at) => /^[A-Z]{4,}$/.test(w) && !AS_IS.test(w) || SHORT.test(w) ? capital(w) : JOIN.test(w) ? w.toLowerCase() : /^(?:Vmax|Vstar|Gx|Xy|Etb|Upc)$/.test(w) ? w.toUpperCase()
     : /^(?:Ex|eX)$/.test(w) && at ? 'ex' : /^[a-z]{2,}$/.test(w) && !SMALL.test(w) ? capital(w) : w)).replace(/^\p{Ll}(?!x )/u, c => c.toUpperCase());

@@ -152,7 +152,9 @@ class Matching(unittest.TestCase):
                      ("30th Celebration Ultra-Premium Collection Day + Night", "30th Celebration Ultra-Premium Collection Day / Night")):  # both, or one of them
             self.assertNotEqual(key(a), key(b), a)
         self.same("Unova Heavy Hitters Premium Collection", "Unova Heavy Hitters Premium Collection | 12 Booster Packs + Foil Promos + Oversize Card")
-        self.same("Prismatic Evolutions Elite Trainer Box", "Prismatic Evolutions ETB")
+        self.same("Gem Pack Vol. 3 [CBB3C] Booster Packs/Box (Booster Box (18 Packs)) Chinese", "Pokemon Chinese Gem Pack Vol 3 Booster Box")
+        self.same("CSV9.5C Grand Gathering Coin Box (Glaceon)", "Terastal Grand Gathering Coin Box (Glaceon) Chinese")
+        self.assertNotEqual(key("S-Chinese Pokemon Csv10.5c Slim Booster Box"), key("S-Chinese Pokemon Csv10.6c Slim Booster Box"))
         self.assertEqual(catalog.classify("Prismatic Evolutions ETB | Surging Sparks Booster Box + 3 Booster Packs")["type"], "Case / multi-buy")
 
     def test_a_base_set_is_its_series(self):
