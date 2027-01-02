@@ -4,7 +4,7 @@
 import {dayOf, stretches} from './data.js';
 import {h, put, svg, money, plural, day} from './ui.js';
 
-const short = (d, year) => new Date(d * 864e5).toLocaleDateString('en-AU', {day: 'numeric', month: 'short', timeZone: 'UTC', ...(year ? {year: 'numeric'} : {})});
+const short = (d, year) => day(d, year, true);
 
 // A chart says little about a few days, so until there are two weeks a sentence says it all.
 const ENOUGH = 14;

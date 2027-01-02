@@ -1,6 +1,6 @@
 import {STOCK, LANGS, TYPES, GROUPS, groupOf, faces, alike, group, fromIndex, fromFile, shops, search, results, newFilters, noFilters, readFilters, writeFilters, sorts, maxPrice,
   pageFilters, browseLink, firstLook, inStock, shopList, sortShops, findShops, SHOP_SORTS, releaseList, releaseOf, isOut, coverDeal, newestSets, setFacts} from './data.js';
-import {h, put, cross, mark, letter, tick, lens, money, plural, ago, productLink, photo, picture, shopLink} from './ui.js';
+import {h, put, cross, mark, letter, tick, lens, money, plural, ago, productLink, disc, picture, shopLink} from './ui.js';
 import {homePage} from './home.js';
 import {productView, productHead, listHead, filterWords, inWords, bay as lit, shelf, darkShelf, kinds, field, compareWords, parts, shopRows, preNote, secondHand, saveRow, named, shopsView, shopWall, shopPanel, SHOPS,
   setView, releasesView, comingPanel, RELEASES} from './views.js';
@@ -49,7 +49,7 @@ function compare(g) {
     details(g).then(full => { if (comparing === mine && dialog.open) fill(full); }, () => { if (comparing === mine) put(list, h('div', {class: 'col'}, h('p', {class: 'mut', role: 'alert'}, 'The shops didn’t load. Check your connection, then try again.'), h('div', null, h('button', {class: 'b', type: 'button', onclick: get}, 'Try again')))); });
   };
   dialog.replaceChildren(
-    h('div', {class: `cmp-head type-${groupOf(g.type)}`}, photo(g, 's'), h('div', null, h('h2', {id: 'compare-name'}, h('a', {href: productLink(g)}, g.name)), about), close), list,
+    h('div', {class: `cmp-head type-${groupOf(g.type)}`}, disc(g, 's'), h('div', null, h('h2', {id: 'compare-name'}, h('a', {href: productLink(g)}, g.name)), about), close), list,
     h('div', {class: 'cmp-foot'}, h('p', null, 'Prices don’t include postage.'), h('a', {class: 'b', href: productLink(g)}, 'View product page')));
   open(dialog);
   get();

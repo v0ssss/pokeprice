@@ -1,7 +1,7 @@
 // The pack opening page: everything is pretend except the cards, the packs and the prices. app.js only loads this, open.css and the music when someone
 // comes here. pack-engine.js decides what's in a pack, pull-rates.js has the odds, and card-prices.mjs reads what cards sell for.
 import {slug, groupOf} from './data.js';
-import {h, put, icon, shape, money, price, plural, day, photo, painted, svg} from './ui.js';
+import {h, put, icon, shape, money, price, plural, day, disc, painted, svg} from './ui.js';
 import {bay} from './views.js';
 import {setColour, scrap} from './art.js';
 import {toOpen} from './packs.js';
@@ -223,13 +223,13 @@ function deal() {
 const take = () => { deal(); const cards = now.dealt; now.dealt = null; return cards; };
 
 function box() {
-  const what = called(now.p), b = h('button', {class: `box type-${groupOf(now.p.g.type)}`, type: 'button', 'aria-label': `Open the ${what}`, onclick: () => unbox(b)}, photo(now.p.g, 'l'));
+  const what = called(now.p), b = h('button', {class: 'box', type: 'button', 'aria-label': `Open the ${what}`, onclick: () => unbox(b)}, disc(now.p.g, 'l'));
   stage.className = 'stage white';
   put(stage, b);
   put(acts, button(`Open the ${what}`, () => unbox(b)), button('Skip to the end', () => { pay(); rest(); }, true));
   go(b, [{scale: .3, opacity: 0}, {scale: 1.06, opacity: 1, offset: .55}, {scale: .98, offset: .78}, {scale: 1}], 560, {easing: 'ease-out'});
 }
-async function unbox(b) { // it jumps, the packs fly out of it, and it's gone. It never leaves the white circle, or its photo's white corners would show
+async function unbox(b) { // it jumps, the packs fly out of it, and it's gone
   if (now.busy) return;
   const t = turn;
   now.busy = true; pay(); put(acts); heads(); deal(); music.box(); look();
@@ -238,13 +238,14 @@ async function unbox(b) { // it jumps, the packs fly out of it, and it's gone. I
   const up = flying.map((k, i) => { const x = (i - (n - 1) / 2) * wide, high = -96 - (i % 3) * 24; return go(k, [{translate: '0 30px', scale: .4, opacity: 0}, {translate: `${x * .8}px ${high}px`, scale: 1, opacity: 1, rotate: `${x / 14}deg`, offset: .46}, {translate: `${x}px ${high + 12}px`, scale: 1, opacity: 1, rotate: `${x / 12}deg`, offset: .66}, {translate: '0 0', scale: 1.5, rotate: '0deg', opacity: i ? 0 : 1}], 1500, {delay: 190 + i * 24, fill: 'both', easing: 'ease-in-out'}); });
   await Promise.all(up);
   if (t !== turn) return;
-  now.busy = false; stage.className = 'stage'; sealed(flying[0]);
+  now.busy = false; sealed(flying[0]);
 }
 
 // a pack on the table. Drag across the top to tear it, or press the button
 function sealed(from) {
   const k = packEl(now.packs[now.at], 500, {design: now.at}), pull = h('div', {class: 'pull'}, k, h('div', {class: 'tear-line', 'aria-hidden': 'true'})), left = now.packs.length - now.at - 1;
   const was = from?.getBoundingClientRect();
+  stage.className = 'stage white';
   put(stage, pull); heads();
   if (now.open) deal();
   put(acts, button('Tear it open', () => tear(pull, k, 0)), left > 0 && button(now.at ? `Open the last ${left + 1} at once` : `Open all ${left + 1} at once`, () => { pay(); rest(); }, true));
@@ -276,6 +277,7 @@ async function tear(pull, k, p, back) {
   go(k.querySelector('.pk-strip'), [{translate: '0 0'}, {translate: `${back ? -70 : 70}% -900%`, rotate: `${back ? -60 : 60}deg`, opacity: 0}], 620, {fill: 'forwards', easing: 'cubic-bezier(.2,.5,.5,1)'});
   const grid = h('div', {class: 'cards' + (cards.length < 6 ? ' five' : ''), role: 'group', 'aria-label': 'Cards from this pack'}, cards.map(turned));
   now.cards = cards; now.left = cards.length; now.god = isGod(cards) && sorting(cards)[0];
+  stage.className = 'stage';
   stage.prepend(grid);
   const from = k.getBoundingClientRect();
   [...grid.children].forEach((c, i) => { // up out of the pack together, then each to its own place

@@ -151,10 +151,10 @@ export function draw({name, price, where, more, small, date, type, pre}) {
   if (said.length === 2) said = even(font, said);
   for (let n = 0; n < said.length; n++) write(font, said[n], LEFT - 3, 330 - (said.length - 1 - n) * step);
 
-  // a small $, the dollars, and raised cents that are left out when they're .00, the same as price() in docs/ui.js
-  const [, dollars = price, cents = '00'] = /^\$([\d,]+)\.(\d\d)$/.exec(price) || [], sign = dollars !== price;
+  // a small $, the dollars, and raised cents if it has any, the same as price() in docs/ui.js
+  const [, dollars = price, cents] = /^\$([\d,]+)(?:\.(\d\d))?$/.exec(price) || [], sign = dollars !== price;
   let x = LEFT + 84;
-  const before = sign ? Math.round(width(mark, '$')) + 2 : 0, wide = Math.round(width(huge, dollars)), after = cents === '00' ? 0 : Math.round(width(mark, cents)) + 5, across = 84 + before + wide + after + 34;
+  const before = sign ? Math.round(width(mark, '$')) + 2 : 0, wide = Math.round(width(huge, dollars)), after = cents ? Math.round(width(mark, cents)) + 5 : 0, across = 84 + before + wide + after + 34;
   tag(across);
   if (sign) write(mark, '$', x, 465);
   write(huge, dollars, x += before, 516);

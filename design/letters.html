@@ -12,10 +12,10 @@
 const PLAIN = Array.from({length: 95}, (_, i) => String.fromCharCode(32 + i)).join(''), SOME = PLAIN.replace(/[%;<=>@\\^_`{}~]/g, '') + 'é’–', MORE = 'ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÑÒÓÔÕÖØÙÚÛÜÝßàáâãäåæçèéêëìíîïñòóôõöøùúûüýÿ‘’“”–—…×·•®™°½″';
 const MONTHS = [...new Set('January February March April May June July August September October November December 0123456789')].join('');
 // The light theme's colours, and the one for each kind of product, the same as in docs/style.css
-const INK = '#101122', QUIET = '#565b86', BLUE = '#4450c4', WHITE = '#ffffff', OWN = {box: '#b1bbfd', etb: '#e6e9ff', bundle: '#8f9bf0', pack: '#cdb9ff', blister: '#9fe6bb', collection: '#ffb8d6'}, EDGE = [[0, '#ffffff'], [.38, '#b1bbfd'], [1, '#6974ca']];
+const INK = '#101122', QUIET = '#565b86', BLUE = '#4450c4', WHITE = '#ffffff', OWN = {box: '#3442b4', etb: '#1d5f8a', bundle: '#4b2f9e', pack: '#7a2fa0', blister: '#14573a', collection: '#ad2b57'}, EDGE = [[0, '#ffffff'], [.38, '#b1bbfd'], [1, '#6974ca']];
 const DEEP = 22; // how many rows the edge of the shelf has
 // what's written on what: letters on the product's own colour, on white, and on the price tag
-const INKS = {name: ['own', INK], logo: ['own', BLUE], ink: ['white', INK], quiet: ['white', QUIET], address: ['white', BLUE], price: ['tag', WHITE]};
+const INKS = {name: ['own', WHITE], logo: ['own', WHITE], ink: ['white', INK], quiet: ['white', QUIET], address: ['white', BLUE], price: ['tag', WHITE]};
 // Their weight, how wide they are, how tall in dots, how much closer together they sit, their ink, and which letters. A name uses the first size if it
 // fits on two lines. That one only has the letters names really use, because it's the biggest, and a name with others uses the second.
 const FONTS = {name: [900, 72, 92, -.012, 'name', SOME], long: [900, 72, 62, -.012, 'name', PLAIN + MORE], price: [900, 66, 140, -.03, 'price', ',0123456789Soldut '], mark: [900, 66, 66, 0, 'price', '$0123456789'],
@@ -115,9 +115,9 @@ export async function share() {
   const say = (text, x, y, set, colour, closer = 0) => { pen.font = set; pen.letterSpacing = closer + 'px'; pen.fillStyle = colour; pen.fillText(text, x, y); return pen.measureText(text).width; };
   pen.fillStyle = WHITE; pen.fillRect(0, 0, 1200, 630); pen.fillStyle = OWN.box; pen.fillRect(0, 0, 1200, 430);
   for (let n = 0; n < DEEP; n++) { pen.fillStyle = `rgb(${edge(n).map(Math.round).join()})`; pen.fillRect(0, 430 + n, 1200, 1); }
-  pen.save(); pen.fillStyle = BLUE; logo(64, 40); pen.restore();
-  say('PokePrice', 126, 78, font(850, 82, 42), INK);
-  ['Compare Pokémon', 'TCG prices across', 'Australian shops'].forEach((line, n) => say(line, 60, 196 + n * 95, font(900, 72, 102), INK, -1.2));
+  pen.save(); pen.fillStyle = WHITE; logo(64, 40); pen.restore();
+  say('PokePrice', 126, 78, font(850, 82, 42), WHITE);
+  ['Compare Pokémon', 'TCG prices across', 'Australian shops'].forEach((line, n) => say(line, 60, 196 + n * 95, font(900, 72, 102), WHITE, -1.2));
   pen.font = font(900, 66, 96); pen.letterSpacing = '-1.9px'; const wide = Math.round(pen.measureText('pokeprice.org').width) + 116;
   pen.fillStyle = INK; pen.beginPath(); for (const [x, y] of [[90, 440], [64 + wide, 440], [64 + wide, 576], [90, 576], [64, 550], [64, 466]]) pen.lineTo(x, y); pen.fill();
   pen.fillStyle = WHITE; pen.beginPath(); pen.arc(102, 508, 11, 0, 7); pen.fill();

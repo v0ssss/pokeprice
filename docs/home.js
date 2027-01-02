@@ -1,7 +1,7 @@
 // Home. build.mjs puts homePage() in the page as sent, so its top shows before any prices arrive, and nothing in this file may look at the browser.
 import {PLURAL, COMPARED, groupOf, shops, dayOf, today, isOut, typical, inStock, newFilters, browseLink, releaseOf, releaseList, picks, packBuys, newestSets, justIn, drops} from './data.js';
 import {bestBuy} from './packs.js';
-import {h, put, slider, money, price, plural, day, ago, productLink, photo, shopLink} from './ui.js';
+import {h, put, slider, money, price, plural, day, ago, productLink, disc, shopLink} from './ui.js';
 import {tile, named, dateOf, releaseLink, setRow} from './views.js';
 
 const FIND = ['Booster Box', 'Elite Trainer Box', 'Tin', 'Booster Bundle']; // links under the search box
@@ -31,7 +31,7 @@ export function homePage(search) {
 // Today's deal. The photo and the name open the product, and the button goes to the shop.
 function dealView({g, under, url}) {
   const best = g.items[0], less = under && typical(g)?.price - best.price;
-  return [h('div', {class: 'cover-pic'}, photo(g, 'l')), h('div', {class: 'cover-words'}, h('h2', null, h('a', {href: productLink(g)}, named(g))), h('p', {class: 'cover-price' + (best.price >= 1000 ? ' long' : '')}, price(best.price)),
+  return [disc(g, 'l', 'cover-pic'), h('div', {class: 'cover-words'}, h('h2', null, h('a', {href: productLink(g)}, named(g))), h('p', {class: 'cover-price' + (best.price >= 1000 ? ' long' : '')}, price(best.price)),
     h('p', null, `In stock at ${best.store}. ${less > 0 ? `That’s ${money(less)} under the typical price.` : `The cheapest of ${plural(shops(g.items.filter(i => i.status === 'in')), 'shop')} with it in stock.`}`)), url && shopLink({...best, url}, true)];
 }
 // the shape of the tiles, until they're here
@@ -47,7 +47,7 @@ function sections({data, groups, past}, {corner, checked, pitch}) {
   const sets = newestSets(data, groups), soon = releaseList(data, groups, r => !isOut(r)).slice(0, 4), fresh = justIn(groups), down = drops(groups, past);
   return [down.length > 0 && h('section', {class: 'edge'}, head('Biggest price drops this week', h('a', {class: 'see', href: '/price-report'}, 'Weekly price report')), h('div', {class: 'mosaic'}, down.map(({g, was, percent}) => tile(g, inStock(g), {corner: corner(g), extra: h('p', null, h('strong', null, `▼ ${-percent}%`), `, was ${money(was)}`)})))),
     fresh.length > 2 && h('section', {class: 'edge'}, head('Just in stock', h('p', {class: 'mut'}, checked('Prices '))),
-      h('ul', {class: 'restock'}, fresh.map(({g, i}) => h('li', null, h('a', {href: productLink(g)}, h('strong', null, named(g)), h('span', null, `${i.store}, ${ago(i.changed)}`), price(i.price)))))),
+      h('ul', {class: 'restock'}, fresh.map(({g, i}) => h('li', null, h('a', {href: productLink(g)}, h('strong', null, named(g)), h('span', null, `${i.store}, `, h('span', {class: 'nb'}, ago(i.changed))), price(i.price)))))),
     sets.length > 2 && h('section', {class: 'edge'}, head('Newest sets', h('a', {class: 'see', href: '/browse'}, 'Browse all products')), h('ul', {class: 'band set-index'}, sets.map(setRow))),
     soon.length > 0 && h('section', {class: 'edge soon'}, head('Coming out soon', h('div', {class: 'row'}, h('a', {class: 'see', href: '/browse?stock=preorder'}, 'See all pre-orders'), h('a', {class: 'see', href: '/releases'}, 'Release calendar'))),
       h('div', {class: `mosaic of-${soon.length}`}, soon.map(comingTile))),
@@ -101,5 +101,5 @@ function budget() {
 function comingTile(r, n) {
   const days = dayOf(r.date) - today();
   return h('article', {class: `tile deep tone-${n + 1}`}, h('h3', null, h('a', {href: releaseLink(r) || '/releases'}, named(r))), h('p', {class: 'days display'}, h('span', {class: 'hide'}, 'In '), days, h('small', null, days === 1 ? ' day' : ' days')),
-    h('p', null, dateOf(r, true, true), r.pre ? ', ' : ', no ', h('span', {class: 'nb'}, 'pre-orders'), r.pre ? ` at ${plural(r.pre, 'shop')}` : ' yet'), h('div', {class: 'tile-pic'}, photo(r.first || r)));
+    h('p', null, dateOf(r, true, true), r.pre ? ', ' : ', no ', h('span', {class: 'nb'}, 'pre-orders'), r.pre ? ` at ${plural(r.pre, 'shop')}` : ' yet'), disc(r.first || r, '', 'tile-pic'));
 }

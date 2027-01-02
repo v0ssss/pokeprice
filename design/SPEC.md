@@ -1,22 +1,23 @@
 # PokePrice design spec
 
-What each page has, and how it behaves. The look is the owner's second design, built in January 2027.
+What each page has, and how it behaves. The look is the owner's second design, built in January 2027. "Coming out soon" on Home is the reference for all of it: deep colours, white words, and each product on a white circle.
 
 ## Look
 
-1. **Colour means the kind of product.** There are six kinds, each with a light colour of its own. It's the same in both themes, always with dark ink on it.
+1. **Colour means the kind of product.** There are six kinds, each with a deep colour of its own. It's the same in both themes, always with white words on it.
 2. **Tiles for picks, shelves for lists.** A few chosen products go on flat tiles. Any full list of products goes on shelves.
-3. **The price is the biggest thing.** A small $, big dollars, and raised cents that are left out when they're .00. Screen readers get it in full.
-4. **Flat and square.** No rounded corners, shadows, or borders around cards. The light inside a shelf's bay is the one exception.
+3. **The price is the biggest thing.** A small $, big dollars and raised cents. Cents are left out everywhere on the site when they're .00, so it's $299 and $299.95, and screen readers get the same.
+4. **Flat and square.** No rounded corners, shadows, or borders around cards. The white circle behind each product is the one round thing.
+5. **Every product sits in the middle of a white circle,** at about the same size as the others. See Photos below.
 
 | Kind | Colour | Types in it |
 |---|---|---|
-| Booster box | `#b1bbfd` | Booster Box, Case / multi-buy |
-| Elite Trainer Box | `#e6e9ff` | Elite Trainer Box, Pokémon Center ETB |
-| Bundle | `#8f9bf0` | Booster Bundle, Build & Battle, Deck |
-| Pack | `#cdb9ff` | Booster Pack, Sleeved Pack |
-| Blister | `#9fe6bb` | Blister |
-| Collection | `#ffb8d6` | Collection Box, Ultra / Super Premium, Tin, Mini Tin, Accessories & merch |
+| Booster box | `#3442b4` | Booster Box, Case / multi-buy |
+| Elite Trainer Box | `#1d5f8a` | Elite Trainer Box, Pokémon Center ETB |
+| Bundle | `#4b2f9e` | Booster Bundle, Build & Battle, Deck |
+| Pack | `#7a2fa0` | Booster Pack, Sleeved Pack |
+| Blister | `#14573a` | Blister |
+| Collection | `#ad2b57` | Collection Box, Ultra / Super Premium, Tin, Mini Tin, Accessories & merch |
 
 | | Dark | Light |
 |---|---|---|
@@ -38,14 +39,18 @@ All of them are at the top of `docs/style.css`.
 - **Font:** Archivo, with its width axis. Headings are 72% wide and weight 900, prices 66% and 900, and product names 750 at 17 px or more. Body text is 16 px, and nothing is under 13 px. If headings look wide, the width axis isn't loading.
 - Price down is green with ▼, price up is orange with ▲. Never rely on colour alone.
 - Controls are at least 44 px tall.
+- **Dates** in lists have the month in three letters, such as 6 Nov 2026. Headings and sentences have it in full.
 - **Themes:** Auto, Light and Dark, switched at the foot of every page. Auto is light from 7 am to 7 pm. The choice is saved as `pp-theme`. Light uses the `.light` class.
 - The logo was drawn for the design and isn't final.
 
 **Photos**
 
 - Use the shops' own photos of the real product, loaded from the shops. Never copy, edit or keep one.
-- A photo's white background disappears into the colour behind it. On a dark or patterned place, the photo goes on a white disc.
-- Some shops' photos have a dark or busy background, or a logo. Another shop's photo of the same product comes first. If there's no other, a dark one fills its whole place.
+- Every photo goes on a pure white circle, so its white background can't be seen and its colours are true. Never tint one.
+- The product is in the middle of its circle, whatever blank space the shop left around it. A square one is 54% as wide as the circle, and a long one up to 68%. Its corners stay inside.
+- On a tile the circle can go past the edges. The product never does, and there's always some space under it.
+- A photo that hasn't been measured yet is shown whole, in the middle, at 70% of the circle.
+- Some shops' photos have a dark or busy background, or a logo. Another shop's photo of the same product comes first. If there's no other, a dark one fills its whole circle.
 - Our own drawing is only for a product no shop has a photo of, or when the photo won't load. Never put a drawing at the top of a page.
 
 **Price per pack**
@@ -55,8 +60,8 @@ All of them are at the top of `docs/style.css`.
 
 **Shelves**
 
-- Each product has a bay: its photo in the light, the shelf's edge with a price tag hanging from it, then the name, the language if it isn't English, the stock, the shop, the price per pack and "Compare 5 shops". The bookmark in the corner watches it. Pressing anywhere else opens the product.
-- From 2 to 6 bays across, by width. Unlit bays fill a short last row, and two rows of them stand in while prices load. Screen readers skip them.
+- Each product has a bay: its photo in a white circle on the kind's colour, the shelf's edge with a price tag hanging from it, then the name, the language if it isn't English, the stock, the shop, the price per pack and "Compare 5 shops". The bookmark in the corner watches it, clear of the product, and turns lilac once it's on. Pressing anywhere else opens the product.
+- From 2 to 6 bays across, by width. Plain dark bays fill a short last row, and two rows of them stand in while prices load. Screen readers skip them.
 - The shop reads "Best at Target", or "At Target" when only one shop has it.
 
 ## Site structure
@@ -88,7 +93,7 @@ All of them are at the top of `docs/style.css`.
 
 From the top: the heading, seven buttons for the kinds of product, the search and menus, then languages and availability, how many products there are, and the shelves.
 
-- **Kinds:** Everything, then one button for each of the six, with a photo of a real product. Choosing one clears a type chosen from the menu, and the other way round.
+- **Kinds:** Everything, then one button for each of the six, with a photo of a real product in a white circle on its colour. The chosen one has its name on white. Choosing one clears a type chosen from the menu, and the other way round.
 - **Language** buttons are always in view: All languages, English, Japanese, Chinese, Korean. Several can be on.
 
 | Filter | Options |
@@ -123,13 +128,13 @@ A type's page and a shop's page are this page with one filter chosen. A set has 
 
 ## Home
 
-- **Top:** "Who's got it cheapest today?", the search box, and links to booster boxes, Elite Trainer Boxes, tins and booster bundles. Beside it is today's best deal, with a photo, the price, how far under the typical price it is, and a button to the shop.
+- **Top:** "Who's got it cheapest today?", the search box, and links to booster boxes, Elite Trainer Boxes, tins and booster bundles. Beside it is today's best deal, with a photo in the middle of a white circle, the price, how far under the typical price it is, and a button to the shop.
 - **The deal** is the biggest percentage under the typical price, for something in stock at 10 or more shops. Over 40% is more likely a wrong match, so it doesn't count. Neither does a listing with a note, such as pre-owned, or one we couldn't check last time. With no deal it's the product at the most shops, and nothing is said about a saving.
 - **Eight tiles:** the newest set's booster box, twice as big, then the kinds of product most shops have in stock, each from a different set.
 - **What does your money get?** A slider from $20 to $600, starting at $300. For each kind of product, the English set that gives the most packs for that much, with a block for every pack. If it isn't enough for any, it says what they start at. A price counts when three or more shops have the product, and it isn't over 40% under the middle one.
 - **Biggest price drops this week:** the top four, by the same rules as the weekly price report, which it links to. It needs a week of history. Hide it until at least four products qualify.
 - **Just in stock:** the last six from `since`, newest first, in stock only.
-- **Newest sets:** the six newest with something in stock or on pre-order. Each opens its set.
+- **Newest sets:** the six newest with something in stock or on pre-order, each with how many shops have it, then when it came out or comes out. Each opens its set.
 - **Coming out soon:** the next four releases, each with the days left, its date and how many shops have pre-orders. Hide it when there are none.
 - **Create an account,** for people who aren't logged in.
 
@@ -143,7 +148,7 @@ The top is in the page as sent, before any prices arrive, and it can be used str
   - It brings the list back as they left it: filters, sort, how many were showing and how far down they were. The product they came from has an outline and says "Just viewed" until the list changes.
   - Someone who opens another product from "More like this", reloads, or logs in on the way still goes back to the same list.
   - Someone who came from another site or a shared link has no list, so it says "Browse Elite Trainer Boxes, from every set". The page Cloudflare sends says that too, so the bar is always there and nothing moves.
-- On wide screens the photo is on the left, on the kind's colour, with everything else beside it. On phones the photo comes first. After that every width has the same order: the slider, the shops, the alert, price history with second-hand links, then "More like this".
+- On wide screens the photo is on the left, in a whole white circle on the kind's colour, with everything else beside it. On phones the photo comes first. After that every width has the same order: the slider, the shops, the alert, price history with second-hand links, then "More like this".
 - Name, type, set, language, the best in-stock price and its shop. How far under the typical price it is comes just under the price. Then Buy, Watch and Share.
 - **Release date**, if we know it, in the details. Until that day it's under the name too, with the days left.
 - **Typical price:** the middle price across the shops with it in stock, each counted once at its cheapest. Only with 5 or more shops.
@@ -175,7 +180,7 @@ The top is in the page as sent, before any prices arrive, and it can be used str
 
 - A Share button beside Buy and Watch, on the product page only. It needs no account, and nothing tells us who shared what.
 - Its window shows the picture people will see, then Share link (where the phone or browser has a share window), Copy link, Save picture (Share picture on phones, which can also save it) and Close. Copying closes the window and says "Link copied." A browser that won't copy shows the link, selected.
-- **The picture** is 1200 by 630 and looks like a shelf on the site, always in the light theme's colours. The product's name is on the colour for its kind, with our logo and the date of the check above it. Under the shelf's edge are the cheapest price on a big tag, who has it, one more line, "Postage not included" and pokeprice.org. A pre-order's tag is blue.
+- **The picture** is 1200 by 630 and looks like a shelf on the site, always in the light theme's colours. The product's name is in white on the colour for its kind, with our logo and the date of the check above it. Under the shelf's edge are the cheapest price on a big tag, who has it, one more line, "Postage not included" and pokeprice.org. A pre-order's tag is blue.
 - The extra line says the price may be out of date, or when it comes out, or the typical price if 5 or more shops have it, in that order. If it's sold out everywhere, the tag says so and there's no price.
 - A long name uses smaller letters, on up to four lines. Two lines are split as evenly as they can be.
 - Name only the shop with the cheapest price, never a dearer one. Say what the price is, never whether to buy.
@@ -185,7 +190,7 @@ The top is in the page as sent, before any prices arrive, and it can be used str
 
 ## Set pages
 
-- `/set/NAME` starts with up to three photos of real products from the set, each of a different kind, on the set's own colour. With them are its name, when it came out or comes out, and how many shops have any of it. On phones the photos come first.
+- `/set/NAME` starts with up to three photos of real products from the set, each of a different kind, in a white circle on its kind's colour. On the set's own colour are its name, when it came out or comes out, and how many shops have any of it. On phones the photos come first.
 - Then the lowest price for a pack in each kind of product, cheapest first, when at least two kinds have a count we know. Each one opens its product.
 - The shelves have what can be bought or pre-ordered, or everything if nothing can. "Filter all 42 products" opens Browse with the set chosen and nothing left out.
 - Below are Watch this search, second-hand links and three more sets.
@@ -202,9 +207,9 @@ The top is in the page as sent, before any prices arrive, and it can be used str
 
 ## Release calendar
 
-- `/releases` starts with a grid for each month that still has something coming, three at most, with weeks that start on a Monday. The day something comes out has a photo of it and opens its page. A dark square is the day a set's prerelease events start, with a line underneath that says so.
+- `/releases` starts with a grid for each month that still has something coming, three at most, with weeks that start on a Monday. The day something comes out has a photo of it under the number, and opens its page. A dark square is the day a set's prerelease events start, with a line underneath that says so.
 - Then come the releases still to come, the next one first, and "Out now", newest first, with how many shops have each in stock. The dates are Pokémon's own, and each release still to come links to the page its date is from. Never use a leak or a shop's guess. With nothing coming, it says so.
-- Each release still to come has the day, its name, which opens its set or product, the days left, and how many shops have pre-orders. Below that are up to six products, the ones most shops have on pre-order first, with their lowest price. The shops with pre-orders are folded away when there are more than three, each opening its own pre-orders. Then come the kinds of product nobody has on pre-order.
+- Each release still to come has a photo in a square that stays one size, the day, its name, which opens its set or product, the days left, and how many shops have pre-orders. Below that are up to six products, the ones most shops have on pre-order first, with their lowest price. The shops with pre-orders are folded away when there are more than three, each opening its own pre-orders. Then come the kinds of product nobody has on pre-order.
 - A set's page, and Browse with that set chosen, say when it comes out until it does.
 - **Email me when pre-orders open** covers a whole release. It sends an email when a kind of product, such as the booster box, goes on pre-order anywhere, and another for each other kind. If some are open already, the button says "Email me when more open", and those aren't sent again. Cases don't count. Nothing is sent once the release is out.
 - One product that already has pre-orders gets the usual Watch button instead.
@@ -216,7 +221,7 @@ The top is in the page as sent, before any prices arrive, and it can be used str
 A game at `/open`, in the menu as "Open packs". It's the one place with single cards. They aren't in the search, have no pages and can't be watched.
 
 - **On the pegs:** every set's booster pack, newest first, in a row that slides sideways. Pressing one puts a pack on the table.
-- **The table** is the set's own colour. Drag across the top of the pack or press "Tear it open". The cards come out face down, and turn over one at a time or with "Flip them all". A rare one comes up close while everything else goes dark. Once a card is face up, pressing it shows it bigger.
+- **The table** is the set's own colour, with the pack or box on a white circle. On the pegs, the chosen pack stays in full colour with an outline around it. Drag across the top of the pack or press "Tear it open". The cards come out face down, and turn over one at a time or with "Flip them all". A rare one comes up close while everything else goes dark. Once a card is face up, pressing it shows it bigger.
 - **Anything we can open:** English products in stock, listed or on pre-order, from a set with cards here. Boxes, blisters and cases have all their packs, which can be opened one at a time or all at once. When we aren't sure how many packs something has, the page says so and asks.
 - **The till** has what they're up or down, from the cheapest price today. A receipt lists each card worth something, and its first line says nothing was really bought.
 - **A card's price** is the cheapest at the Australian shops we check. If none has it in stock, or only at a price that can't be right, it's what the card sold for in the United States, in Australian dollars. Its close-up says which, and how many shops have it.

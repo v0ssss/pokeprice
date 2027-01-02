@@ -75,6 +75,7 @@ Built with Python, plain HTML, CSS and JavaScript, GitHub Actions and Cloudflare
 | `catalog.py` | Works out set, type and language, and matches products |
 | `singles.py` | Works out which single card a listing is, for the page that opens pretend packs |
 | `split.mjs` | Splits the prices into small files, and keeps the record of product addresses |
+| `photo-sizes.mjs` | Works out how big each photo should be and where it goes, so every product is about the same size in the middle of its circle |
 | `price-report.mjs` | Makes the weekly price report, and keeps every one |
 | `card-prices.mjs` | Works out what single cards cost for the page that opens pretend packs, from the Australian shops' prices and, once a day, [TCGCSV](https://tcgcsv.com) |
 | `card-lists.mjs` | Makes the lists of cards in `docs/cards/` from [TCGdex](https://tcgdex.dev)'s card database. Run it by hand when a set comes out |
