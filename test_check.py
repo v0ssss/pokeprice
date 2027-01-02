@@ -228,6 +228,10 @@ class NotOutYet(unittest.TestCase):
         with mock.patch.object(check.time, "time", return_value=datetime(*day, tzinfo=timezone.utc).timestamp()):
             return check.listing({"name": "Toy Shop"}, "https://toys.au/p/1", title, 200.0, can, tags, "")["status"]
 
+    def test_photos_are_only_asked_for_over_https(self):
+        photo = lambda image: check.listing({"name": "Toy Shop"}, "https://toys.au/p/1", "Flowing Fists Booster Box", 200.0, True, "", image)["image"]
+        self.assertEqual([photo(i) for i in ("http://toys.au/a.jpg?b=http://c", "https://toys.au/a.jpg", "", None)], ["https://toys.au/a.jpg?b=http://c", "https://toys.au/a.jpg", "", ""])
+
     def test_a_set_comes_out_at_midnight_in_brisbane(self):  # 2 pm the day before in UTC
         before, after = (2027, 2, 5, 13, 59), (2027, 2, 5, 14, 0)
         for title in ("Flowing Fists Booster Box", "Flowing Fists Tin", "Flowing Fists Card Sleeves"):

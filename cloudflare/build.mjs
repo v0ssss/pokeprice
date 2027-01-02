@@ -9,7 +9,7 @@ import {html} from './html.mjs'; // must come first: the site's display code nee
 import {slug} from '../docs/data.js';
 import {homePage} from '../docs/home.js';
 import * as usual from '../docs/config.js';
-import {HEADERS, PAGE} from './headers.mjs';
+import {HEADERS, PAGE, policy} from './headers.mjs';
 import {join} from './join.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url)), out = root + '.site/';
@@ -56,7 +56,7 @@ swap('<script type="module" src="app.js"></script>', [`<script type="module" src
 swap('<!-- /head -->', '<link rel="preload" href="/prices/home.json" as="fetch" crossorigin>\n<link rel="preconnect" href="https://cdn.shopify.com">\n<!-- /head -->');
 writeFileSync(out + 'index.html', page);
 writeFileSync(out + '_headers', `/*
-${Object.entries(HEADERS).map(([k, v]) => `  ${k}: ${v}\n`).join('')}/
+${Object.entries({...HEADERS, 'Content-Security-Policy': policy(page)}).map(([k, v]) => `  ${k}: ${v}\n`).join('')}/
   Cache-Control: ${PAGE}
 /built/*
   Cache-Control: public, max-age=31536000, immutable

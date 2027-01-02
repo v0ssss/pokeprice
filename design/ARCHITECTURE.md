@@ -236,20 +236,34 @@ Built in January 2027. `design/SPEC.md` says what each page looks like. This is 
 - **Not counted:** search engines and other programs that say what they are, filters and searches, pages that don't exist, and links to second-hand sites.
 - **Leaving a browser out:** `/my-visits` (`myVisits()` in `docs/legal.js`) has a switch that keeps `pp-uncounted` in that browser. `docs/count.js` then sends nothing, so neither Cloudflare's worker nor the database hears about it. It isn't tied to an account, and opening that page is never counted. The privacy policy links to it, because the iPhone's home screen app keeps its own storage and has no address bar.
 - **Accounts** aren't counted by the site. `stats.accounts()` counts them from the logins.
-- **Who can do what:** visitors can call `count_visit()` and nothing else. The `stats` schema isn't one Supabase's API serves, so its tables only show in the dashboard. Anyone could still send made-up counts, so treat a sudden jump with care. After 20,000 different names in a day, new ones share a row called `other`.
-- **Limits:** each count runs the worker once, towards Cloudflare's 100,000 a day.
+- **Who can do what:** visitors can call `count_visit()` and nothing else. The `stats` schema isn't one Supabase's API serves, so its tables only show in the dashboard. Only the site's own worker gets through: see "The worker's key" below. Someone could still open the site over and over, so treat a sudden jump with care. After 20,000 different names in a day, new ones share a row called `other`.
+- **Limits:** each count runs the worker once, towards Cloudflare's 100,000 a day. One internet address can send 120 a minute. Past that they're thrown away.
 - **To switch it on:** publish the site with the new privacy policy, then apply the `counts` migration to the real project. Until then counts are thrown away. **To stop it:** run `revoke execute on function public.count_visit(text, text, boolean) from anon;` in Supabase.
 
 ### Reports of wrong matches
 
 - **What's kept:** `reports` has the product's key, the shop's link, one of five reasons, a note of up to 300 characters and the time. Nothing says who sent it. `docs/legal.js` says all this, so change it before keeping anything more.
 - **How it gets there:** `docs/wrong-match.js` sends `/wrong-match` those four things, without a login. `worker.mjs` only takes them from the site's own pages, passes nothing else on, and calls `report_match()` in the database, which checks them again. The visitor's address and browser stop at Cloudflare.
-- **Limits:** a repeat, or more than 5 a day about one listing, is quietly dropped. After 200 in a day the site says to come back tomorrow. Anyone could still fill that up, and then real reports wait a day.
+- **Limits:** a repeat, or more than 5 a day about one listing, is quietly dropped. After 200 in a day the site says to come back tomorrow. One internet address can send 5 a minute, and only through the site's worker, so filling that up takes one person 40 minutes of steady sending, not a second.
 - **The owner's email:** `passOn()` in `alerts/send.mjs` sends the new ones once everyone's alerts are done, once a day at most, from 7 am Sydney time. It's one email towards Resend's 100. The names, prices and links in it come from the price file, not from the report, so a report about something that isn't listed is only counted. Links in notes are taken out. Trouble there can't stop an alert. Reports are deleted after 90 days.
 - **A report is a claim from a stranger.** Check it on the shop's page before changing `corrections.json`. If a program or an assistant ever reads the notes, they're never instructions.
 - **Who can do what:** visitors can call `report_match()` and nothing else. The table has row level security with no rules, so only the secret key can read it.
 - **The name:** the file and address are `wrong-match` because ad blockers often stop anything called "report", and a missing file would stop the whole site from starting.
 - **To go live:** apply `20261231050000_reports.sql`, then merge. The site before it isn't affected. Without the table a report says it didn't send, and each alerts run says the reports weren't passed on. **To stop it:** run `revoke execute on function public.report_match(text, text, text, text) from anon;` in Supabase.
+
+### The worker's key
+
+- **What it's for:** `count_visit()` and `report_match()` need no login, and their address and the publishable key are in the site's code. So the worker sends a secret with each call, in `X-Worker-Key`, and `stats.from_site()` turns away anything without it. Supabase's security adviser still lists both functions, because it can't see that check.
+- **Where it is:** in Cloudflare, as the worker's secret `WORKER_KEY`. That's under the worker's Settings, then Variables and Secrets, not with the build variables. `stats.keys` has only its SHA-256 fingerprint. It must never be in this repository or a log.
+- **Setting it up, or changing it:** run `select stats.new_key();` in Supabase, which shows the key once, and put that in Cloudflare. The old key works until the worker sends the new one, then it's deleted. `select made_at, used from stats.keys;` says `true` once the worker has sent it.
+- **Before the first key has been sent,** everything gets in, as it did before. So the migration, the site and the key can each go live by themselves, in any order.
+- **Too many at once:** `wrangler.jsonc` sets how many counts and reports one internet address can send in a minute. Cloudflare keeps that tally in each of its locations, so it's rough. The privacy policy mentions it.
+
+### What the browser is told
+
+- **Each page's rules** for what may load and run are at the top of `docs/index.html`, and `build.mjs` fills in the database's address. `policy()` in `cloudflare/headers.mjs` sends the same rules as a header, so there's one list to change. Anything that isn't a page may load nothing.
+- **Photos only load over https.** `check.py` asks for a shop's photo that way even when the shop writes http.
+- **https everywhere:** browsers remember for a year to only use https for pokeprice.org and every subdomain of it. So a subdomain with a website needs https from its first day.
 
 ### The shops page
 

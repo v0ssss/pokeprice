@@ -9,7 +9,7 @@ import {gunzipSync, gzipSync} from 'node:zlib';
 import {tmpdir} from 'node:os';
 import {split, websites, corrected} from '../split.mjs';
 import {ask, cardLists, firstPrices, refresh} from '../card-prices.mjs';
-import {HEADERS, PAGE} from './headers.mjs';
+import {HEADERS, PAGE, policy} from './headers.mjs';
 
 process.env.PREVIEW = 'yes';
 await import('./build.mjs'); // makes .site/
@@ -42,7 +42,7 @@ if (sold) files.set('card-prices.json', sold);
 const file = path => { const at = SITE + (path === '/' ? 'index.html' : path.slice(1)); return !path.includes('..') && existsSync(at) && statSync(at).isFile() ? readFileSync(at) : null; };
 const site = async request => { // what Cloudflare does for a file
   const path = new URL(request.url ?? request).pathname, body = file(path);
-  return new Response(body, {status: body ? 200 : 404, headers: {...HEADERS, 'Content-Type': KINDS[path === '/' ? '.html' : extname(path)] || 'application/octet-stream', 'Cache-Control': path === '/' ? PAGE : path.startsWith('/built/') ? 'public, max-age=31536000, immutable' : 'no-store'}});
+  return new Response(body, {status: body ? 200 : 404, headers: {...HEADERS, 'Content-Security-Policy': policy(readFileSync(SITE + 'index.html', 'utf8')), 'Content-Type': KINDS[path === '/' ? '.html' : extname(path)] || 'application/octet-stream', 'Cache-Control': path === '/' ? PAGE : path.startsWith('/built/') ? 'public, max-age=31536000, immutable' : 'no-store'}});
 };
 const env = {PRICES: `http://localhost:${port}/data/`, ASSETS: {fetch: site}};
 

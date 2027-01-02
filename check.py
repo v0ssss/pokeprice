@@ -160,7 +160,7 @@ def listing(store, url, title, price, available, tags, image):
             pass
     if not c or c["kind"] == "accessory" and not available:
         return None
-    return {"url": url, "store": store["name"], "title": title, "price": price, "image": image if isinstance(image, str) else "",
+    return {"url": url, "store": store["name"], "title": title, "price": price, "image": re.sub("^http:", "https:", image) if isinstance(image, str) else "",  # the site only shows photos sent over https
             "status": status_of(available, title, tags, c), **c}
 
 

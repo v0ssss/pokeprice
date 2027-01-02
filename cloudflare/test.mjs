@@ -554,10 +554,18 @@ test('a page is sent packed to every browser that can open it, and plain to the 
   deepEqual([await asks({clientAcceptEncoding: 'identity'}, 'gzip, br'), await asks({clientAcceptEncoding: 'gzip'}, 'br'), await asks({}, 'gzip')], [null, 'gzip', 'gzip']);
 });
 test('every answer carries the security headers, and pages stay as they were made', async () => {
-  for (const path of ['/product/delta-reign-booster-box-english', '/zzz', '/product/old-name', '/sitemap.xml']) { const {headers} = await open(path); equal(headers.get('content-security-policy'), "frame-ancestors 'none'", path); equal(headers.get('x-content-type-options'), 'nosniff', path); }
+  for (const path of ['/product/delta-reign-booster-box-english', '/zzz', '/product/old-name', '/sitemap.xml']) { const {headers} = await open(path); equal(headers.get('content-security-policy').endsWith("; frame-ancestors 'none'"), true, path); equal(headers.get('strict-transport-security'), 'max-age=31536000; includeSubDomains'); equal(headers.get('x-content-type-options'), 'nosniff', path); }
   const p = await open('/browse');
   match(p.headers.get('cache-control'), /no-transform/);
   match(p.head, /default-src 'none'; script-src 'self'/);
+  // the header has every rule the page has, and one more that only works in a header
+  const rules = /http-equiv="Content-Security-Policy" content="([^"]+)"/.exec(p.head)[1], full = `${rules}; frame-ancestors 'none'`, files = readFileSync(new URL('../.site/_headers', import.meta.url), 'utf8');
+  for (const path of ['/browse', '/product/delta-reign-booster-box-english', '/zzz']) equal((await open(path)).headers.get('content-security-policy'), full, path);
+  deepEqual(files.match(/Content-Security-Policy: .*/g), ['Content-Security-Policy: ' + full], 'and so do Home and every file, once');
+  match(rules, /img-src 'self' https: data:;/);
+  match(rules, /connect-src 'self' https:\/\/raw\.githubusercontent\.com https:\/\/abcdefgh\.supabase\.co;/);
+  doesNotMatch(full, /http:|\*/);
+  equal((await open('/sitemap.xml')).headers.get('content-security-policy'), "default-src 'none'; frame-ancestors 'none'", 'nothing runs in what isn’t a page');
   doesNotMatch(p.head, /unsafe/);
   match((await open('/sitemap.xml')).headers.get('content-type'), /xml/);
   match(readFileSync(new URL('../.site/robots.txt', import.meta.url), 'utf8'), /Sitemap: https:\/\/pokeprice\.org\/sitemap\.xml/);
@@ -1344,12 +1352,12 @@ test('Cloudflare is told the pictures need its Node library', () => {
 
 // ---------- visitor counts ----------
 const PHONE = 'Mozilla/5.0 (Linux; Android 14; CUBOT X70) AppleWebKit/537.36 Chrome/143.0 Mobile Safari/537.36';
-async function sendCount(what, {origin = 'https://pokeprice.org', agent = PHONE, method = 'POST'} = {}) {
+async function sendCount(what, {origin = 'https://pokeprice.org', agent = PHONE, method = 'POST', ip = '203.0.113.9', env} = {}) {
   const saved = [], later = [], body = typeof what === 'string' ? what : JSON.stringify(what);
   globalThis.fetch = async (url, options) => { saved.push({url: String(url), ...options, body: JSON.parse(options.body)}); return new Response(null, {status: 204}); };
   try {
-    const r = await worker.fetch(new Request('https://pokeprice.org/count', {method, body: method === 'POST' ? body : undefined, headers: {Origin: origin, 'User-Agent': agent, 'Content-Length': String(body.length), 'CF-Connecting-IP': '203.0.113.9', Cookie: 'a=b', Referer: 'https://pokeprice.org/browse?q=secret'}}),
-      {ASSETS: {fetch: async () => new Response(shell)}}, {waitUntil: p => later.push(p)});
+    const r = await worker.fetch(new Request('https://pokeprice.org/count', {method, body: method === 'POST' ? body : undefined, headers: {Origin: origin, 'User-Agent': agent, 'Content-Length': String(body.length), 'CF-Connecting-IP': ip, Cookie: 'a=b', Referer: 'https://pokeprice.org/browse?q=secret'}}),
+      {ASSETS: {fetch: async () => new Response(shell)}, ...env}, {waitUntil: p => later.push(p)});
     await Promise.all(later);
     return {status: r.status, headers: r.headers, saved};
   } finally { globalThis.fetch = real; }
@@ -1431,13 +1439,13 @@ test('the Unsubscribe button works without a page, and the one in the price repo
 
 // ---------- reports of wrong matches ----------
 const WORDS = {product: 'English|Booster Box|Delta Reign', url: 'https://shop.example/1?a=b', why: 'product', note: 'It’s a “tin”'};
-async function sendReport(what, {origin = 'https://pokeprice.org', method = 'POST', answer = 204, stream} = {}) {
+async function sendReport(what, {origin = 'https://pokeprice.org', method = 'POST', answer = 204, stream, env} = {}) {
   const saved = [], body = stream || (typeof what === 'string' ? what : JSON.stringify(what)), quiet = console.error, lines = [];
   globalThis.fetch = async (url, options) => { saved.push({url: String(url), ...options, body: JSON.parse(options.body)}); if (!answer) throw new Error('down'); return new Response(null, {status: answer}); };
   console.error = (...a) => lines.push(a.join(' '));
   try {
     const r = await worker.fetch(new Request('https://pokeprice.org/wrong-match', {method, duplex: 'half', body: method === 'POST' ? body : undefined, headers: {Origin: origin, 'User-Agent': PHONE, 'CF-Connecting-IP': '203.0.113.9', Cookie: 'a=b', Referer: 'https://pokeprice.org/product/x'}}),
-      {ASSETS: {fetch: async () => new Response(shell)}}, {waitUntil() {}});
+      {ASSETS: {fetch: async () => new Response(shell)}, ...env}, {waitUntil() {}});
     return {status: r.status, saved, lines, headers: r.headers};
   } finally { globalThis.fetch = real; console.error = quiet; }
 }
@@ -1464,6 +1472,37 @@ test('the site and the database know the same reasons, and robots stay away', ()
   const sql = readFileSync(new URL('../supabase/migrations/20261231050000_reports.sql', import.meta.url), 'utf8');
   deepEqual([.../why in \(([^)]*)\)/.exec(sql)[1].matchAll(/'(\w+)'/g)].map(m => m[1]), Object.keys(WRONG));
   match(readFileSync(new URL('../.site/robots.txt', import.meta.url), 'utf8'), /^Disallow: \/wrong-match$/m);
+});
+
+// ---------- only the site may count or report ----------
+test('counts and reports carry the site’s key, and nothing else ever does', async () => {
+  const env = {WORKER_KEY: ' a-made-up-key\n'}; // pasted with a space and a new line
+  for (const r of [await sendCount({page: '/'}, {env}), await sendReport(WORDS, {env})]) deepEqual([r.status, r.saved[0].headers['X-Worker-Key'], [...r.headers.values()].join().includes('made-up')], [204, 'a-made-up-key', false]);
+  for (const r of [await sendCount({page: '/'}), await sendReport(WORDS)]) deepEqual(Object.keys(r.saved[0].headers).sort(), ['Content-Type', 'apikey'], 'without one, they’re sent as before');
+  let sent;
+  globalThis.fetch = async (url, options) => { sent = options.headers; return new Response('true'); };
+  try { await worker.fetch(new Request('https://pokeprice.org/unsubscribe?token=0b0bf219-0000-4000-8000-000000000001', {method: 'POST'}), {...env, ASSETS: {}}, {waitUntil() {}}); } finally { globalThis.fetch = real; }
+  deepEqual(Object.keys(sent).sort(), ['Content-Type', 'apikey'], 'unsubscribing has a code of its own');
+  const sql = readFileSync(new URL('../supabase/migrations/20270102000000_site_only.sql', import.meta.url), 'utf8');
+  match(sql, /'x-worker-key'/); equal(sql.match(/perform stats\.from_site\(\);/g).length, 2);
+  for (const file of ['config.js', 'index.html', '_headers']) doesNotMatch(readFileSync(new URL('../.site/' + file, import.meta.url), 'utf8'), /WORKER_KEY|X-Worker-Key/i, file);
+});
+test('one internet address can only send so many a minute', async () => {
+  const limit = (answer, asked = []) => ({asked, limit: async ({key}) => { asked.push(key); if (answer === 'broken') throw new Error('no answer'); return {success: answer}; }});
+  for (const [answer, status, saved] of [[true, 204, 1], [false, 429, 0], ['broken', 204, 1]]) {
+    const counts = limit(answer), reports = limit(answer), a = await sendCount({page: '/'}, {env: {COUNTS: counts}}), b = await sendReport(WORDS, {env: {REPORTS: reports}});
+    for (const r of [a, b]) deepEqual([r.status, r.saved.length, r.headers.get('retry-after')], [status, saved, status === 429 ? '60' : null], String(answer));
+    deepEqual([counts.asked, reports.asked], [['203.0.113.9'], ['203.0.113.9']]);
+  }
+  // a whole household, or one person's block, counts as one
+  const of = async ip => { const counts = limit(true); await sendCount({page: '/'}, {ip, env: {COUNTS: counts}}); return counts.asked[0]; };
+  deepEqual([await of('2001:db8:1:2:3:4:5:6'), await of('2001:db8:1:2::9'), await of('2001:db8::1'), await of('::1')], ['2001:db8:1:2', '2001:db8:1:2', '2001:db8:0:0', '0:0:0:0']);
+  const not = limit(true);
+  await sendCount({page: '/'}, {agent: 'Googlebot/2.1', env: {COUNTS: not}}); await sendCount({page: '/?'}, {env: {COUNTS: not}}); await sendReport({}, {env: {REPORTS: not}}); await sendReport(WORDS, {origin: 'https://elsewhere.example', env: {REPORTS: not}});
+  deepEqual(not.asked, [], 'what’s refused anyway doesn’t use any up');
+  const set = readFileSync(new URL('../wrangler.jsonc', import.meta.url), 'utf8');
+  for (const name of ['COUNTS', 'REPORTS']) match(set, new RegExp(`"name": "${name}", "namespace_id": "\\d+", "simple": {"limit": \\d+, "period": 60}`));
+  equal((await sendReport(WORDS, {answer: 429})).headers.get('retry-after'), null, 'the day’s limit says tomorrow, not in a minute');
 });
 
 // ---------- the watchlist ----------

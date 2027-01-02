@@ -34,7 +34,7 @@ function open(g, i, {ask, close, toast}, done) {
     form('Send report', async () => {
       let r;
       try { r = await fetch('/wrong-match', {method: 'POST', body: JSON.stringify({product: g.key, url: i.url, why, note: note.value})}); } catch { throw stop('It didn’t send. Check your connection, then try again.'); }
-      if (!r.ok) throw stop(r.status === 429 ? 'We’ve had a lot of reports today. Please try again tomorrow.' : 'It didn’t send. Try again in a minute.');
+      if (!r.ok) throw stop(r.status === 429 ? r.headers.get('Retry-After') ? 'That’s a few at once. Wait a minute, then try again.' : 'We’ve had a lot of reports today. Please try again tomorrow.' : 'It didn’t send. Try again in a minute.');
       told.add(i.url);
       done();
       close();
