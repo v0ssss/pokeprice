@@ -18,7 +18,7 @@ function page(title, updated, ...parts) {
 }
 
 export function privacy() {
-  page('Privacy policy', '3 January 2027',
+  page('Privacy policy', '2 January 2027',
     p('You can search, compare and open products without telling us who you are. If you make an account, we keep your email address, your watchlist and your alert settings, so the site can do its job. We count page views and clicks to shops, but never who made them. We don’t sell your details, and there are no ads or tracking cookies.'),
     part('Who we are', p('PokePrice is run by ', config.RUN_BY || '[name to come]', '. For questions, requests and complaints about your details, write to ', contact(), '.')),
     part('If you don’t have an account',
