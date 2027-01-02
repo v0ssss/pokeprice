@@ -82,7 +82,7 @@ ACCESSORY = re.compile(r"binder(?! collection)|portfolio|\bsleeves?\b|play ?mats
 
 BOX = r"booster (?:display )?box|booster display|display box|booster (?:36|30|20) ?packs"
 TYPES = [  # order matters
-    ("Case / multi-buy", r"(?<!on the )\bcase\b(?! file)|sealed display|booster bundle display|\bset of \d|\bart ?set\b|artwork pack set|\bset of \d|both (?:versions|decks)|complete set|box bundle|loose pack|pack bundle set|display of (?:6|10)"),
+    ("Case / multi-buy", r"(?<!on the )\bcase\b(?! file)|sealed display|booster bundle display|\bset of \d|\bart ?set\b|artwork pack set|\bset of \d|both (?:versions|decks)|complete set|box bundle|loose pack|pack bundle set|display of (?:6|10)|\bday \+ night\b|\bset day & night\b"),
     ("Pokémon Center ETB", r"(?:pokemon cent(?:er|re)|\bpc\b).*elite trainer box|elite trainer box.*pokemon cent(?:er|re)"),
     ("Elite Trainer Box", r"elite trainer box"),
     ("Booster Bundle", r"booster bundle"),
@@ -168,6 +168,8 @@ NOISE = [re.compile(p, re.I) for p in (
     r"(?<=violet|shield|lution|utions) \d{1,2}(?:\.\d)?\b(?![- ]*(?:x\b|pack|booster|card|tin|box))",  # Scarlet & Violet 8.5
     r"\bs ?& ?v\b",
     r"\b(?:sv|swsh|sm|me) ?\d{1,2}\.\d\b",
+    r"(?:\||– (?=\d+ booster packs \+ \d+ promo cards$))(?=[^|()]*\bbooster packs\b)[^|()]*\+[^|()]*$",  # what's in the box: "Premium Collection | 12 Booster Packs + Foil Promos"
+    r"\(save \$\d+\)",
     r"\bin[- ]stock\b|\bx ?1\b",
     r"\b(?:extended )?(?:cyber monday|black friday)(?: (?:fire )?(?:deal|sale))?(?: extended)?\b|\((?:in[- ]store )?sale only[^)]*\)|\(in[- ]store sale[^)]*\)",
 )]
@@ -184,6 +186,8 @@ SAME = [(re.compile(r"\b(?:" + a + r")\b"), b) for a, b in (
     ("clafable", "clefable"), ("tyrainitar", "tyranitar"), ("mir(?:iad|ad)on", "miraidon"), ("diance", "diancie"), ("articune", "articuno"), ("luminose", "lumiose"), ("heavy hitter", "heavy hitters"),
 )]
 GENERIC = set("booster blister checklane sleeved elite trainer tin mini deck case display bundle build battle premium ultra super theme enhanced collector chest pair twin bulk lot".split())
+# words that say how many, or what kind of pack, and not which series it's from
+COUNTED = set("set complete fun".split())
 EXTRA = set("collectible unopened default asst assortment select or choose option options games standard edition".split())
 # words that only repeat what the product's type says, so some shops leave them out. The first are always in, and the second never are
 WITH = {"Tin": {"tin"}, "Mini Tin": {"mini", "tin"}, "Blister": {"blister"}, "Booster Box": {"booster"}, "Booster Pack": {"booster"}}
@@ -227,7 +231,7 @@ def wording(title, set_, kind):
     words = {w for w in re.findall(r"[a-z0-9]+", t) if w not in drop and not re.fullmatch(r"0\d\d|m\d[a-z]?|me\d+|sv\d+[a-z]?|swsh\d+|sm\d{1,2}[a-z]?|s\d+[a-z]?", w)}
     if words - GENERIC:
         words = {w for w in words if not re.fullmatch(r"csv\d+c?", w)} | WITH.get(kind, set())
-    if not set_ and all(w in GENERIC or w.isdigit() for w in words):  # "3 Pack Blister": only the series says which one it is
+    if not set_ and all(w in GENERIC | COUNTED or re.fullmatch(r"x?\d+", w) for w in words):  # "3 Pack Blister": only the series says which one it is
         series = series_of(norm(title)).lower()
         return words | set(series.split(" &")[0].split()) if series else set()  # too vague to match with anything
     return words
@@ -319,7 +323,7 @@ def work_out(title):
         if many and set_ and not promo and "display" not in t and "stadium" not in t and re.search({"Booster Pack": r"booster packs?\b", "Booster Box": r"booster box"}.get(each, "."), t) and each in PER_SET:
             return dict(kind="sealed", type=kind, set=set_, lang=lang, key=f"{lang}|{kind}|{many} {each}|{set_}", name=f"{set_} {each} × {many}")
     if kind in PER_SET and not promo:
-        left = [w for w in re.findall(r"[a-z0-9]+", plain_base(norm(without_noise(title)))) if w not in FILLER | EXTRA and w not in set("booster elite trainer bundle build battle display sleeved 36 30 center centre tcg".split())]
+        left = [w for w in re.findall(r"[a-z0-9]+", plain_base(norm(without_noise(title)))) if w not in FILLER | EXTRA and w not in set("booster elite trainer bundle build battle display sleeved half 36 30 center centre tcg".split())]
         if not set_ and not [w for w in left if not re.fullmatch(r"\d{1,2}|me\d+|sv\d+|swsh\d+", w)]:
             set_ = series_of(t) if series_of(t) in SERIES else ""
         # half-size boxes are a different product
@@ -330,7 +334,10 @@ def work_out(title):
             return dict(kind="sealed", type=kind, set=set_, lang=lang, key=f"{lang}|{kind}|{set_}|stadium", name=f"{set_} Build & Battle Stadium")
         if set_:
             return dict(kind="sealed", type=kind, set=set_, lang=lang, key=f"{lang}|{kind}|{set_}", name=f"{set_} {kind}")
-    ident = " ".join(sorted(wording(title, set_, kind)))
+    words = wording(title, set_, kind)
+    if words and kind == "Case / multi-buy" and all(re.search(f, t) for f in forms):  # all three together, not just the two smaller ones
+        words.add("box")
+    ident = " ".join(sorted(words))
     return dict(kind="sealed", type=kind, set=set_, lang=lang, key=f"{lang}|{kind}|{ident}" if ident else "", name="")
 
 

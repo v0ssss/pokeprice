@@ -143,6 +143,17 @@ class Matching(unittest.TestCase):
         self.assertNotEqual(catalog.classify("Dragonite V or Hoopa V Box (01. Dragonite V)")["key"], catalog.classify("Dragonite V or Hoopa V Box (02. Hoopa V)")["key"])  # the number is all there is
         self.types(self.CASE, "Mega Charizard ex X and Y Tin (1 each)")
 
+    def test_sets_and_bundles_keep_apart(self):
+        key = lambda t: catalog.classify(t)["key"]
+        for a, b in (("Scarlet & Violet Booster Pack Art Bundle [Set of 4]", "Sword and Shield Base Set Booster Pack Art Bundle [Set of 4]"),  # only the series says which one it is
+                     ("Scarlet & Violet Booster Box x6 CASE", "Sword & Shield Booster Box x6 CASE"), ("Mega Evolution Half Booster Box", "Scarlet & Violet Half Booster Box"), ("Mega Evolution Fun Pack", "Scarlet & Violet Fun Pack"),
+                     ("Chaos Rising ETB + Booster Bundle", "Chaos Rising - Bundle (Booster Box, Elite Trainer Box, Booster Bundle)"),
+                     ("30th Celebration Ultra-Premium Collection Day + Night", "30th Celebration Ultra-Premium Collection Day / Night")):  # both, or one of them
+            self.assertNotEqual(key(a), key(b), a)
+        self.same("Unova Heavy Hitters Premium Collection", "Unova Heavy Hitters Premium Collection | 12 Booster Packs + Foil Promos + Oversize Card")
+        self.same("Prismatic Evolutions Elite Trainer Box", "Prismatic Evolutions ETB")
+        self.assertEqual(catalog.classify("Prismatic Evolutions ETB | Surging Sparks Booster Box + 3 Booster Packs")["type"], "Case / multi-buy")
+
     def test_a_base_set_is_its_series(self):
         scarlet = self.same("Scarlet & Violet Booster Box", "SV01 Base Set Booster Box", "Scarlet & Violet Base Booster Box", "Scarlet & Violet Base Set Booster Box | Pokemon TCG (Mint (M) / Box / Anime)")
         sword = self.same("Sword & Shield 1 Base Set - Booster Box", "SWSH01 Base Set Booster Box")
