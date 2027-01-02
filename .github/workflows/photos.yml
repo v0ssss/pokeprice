@@ -1,0 +1,62 @@
+name: Measure new photos
+# Part of check.yml, after the prices are saved, so trouble here can't touch them. measure.py looks at up to 100 photos it hasn't seen, once each,
+# and keeps four numbers for each, never the photo. The job that opens photos can't change anything here, and the one that saves runs no code of theirs.
+on:
+  workflow_call:
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {contents: read}
+    outputs: {new: "${{ steps.look.outputs.new }}"}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with: {python-version: "3.12"}
+      - run: pip install -r requirements.txt -r requirements-photos.txt
+      - name: Load the products and the sizes so far
+        run: |
+          git fetch --depth 1 origin data
+          mkdir small
+          git archive FETCH_HEAD product | tar -x -C small
+          found=$(git ls-remote --heads origin photos)  # if GitHub can't be reached it stops here, instead of looking at every photo again
+          if [ -n "$found" ]; then
+            git fetch --depth 1 origin photos
+            git show FETCH_HEAD:photos.json > photos.json
+            cp photos.json before.json
+          fi
+      - id: look
+        name: Look at some new ones
+        env:
+          CHECKER_CONTACT: "${{ vars.CHECKER_CONTACT }}"  # shown with every request, as in prices.yml
+        run: |
+          python measure.py small photos.json
+          cmp -s photos.json before.json || echo "new=yes" >> "$GITHUB_OUTPUT"
+      - if: steps.look.outputs.new == 'yes'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with: {name: photos, path: photos.json, if-no-files-found: error, retention-days: 1, overwrite: true}
+  save:
+    needs: look
+    if: needs.look.outputs.new == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {contents: write}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with: {name: photos, path: photos}
+      - name: Save the sizes
+        # a single commit on a branch of their own. The data branch is replaced at every check, so two things can't both save there
+        working-directory: photos
+        run: |
+          python3 - <<'CHECK'  # only numbers get in
+          import json
+          for size in json.load(open("photos.json")).values():
+              assert type(size) is int or type(size) is list and len(size) == 4 and all(type(n) is int for n in size)
+          CHECK
+          git init -q -b photos
+          git config user.name pokeprice
+          git config user.email actions@users.noreply.github.com
+          git add photos.json
+          git commit -qm "Where the product is in each photo"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" photos

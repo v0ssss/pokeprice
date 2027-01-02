@@ -81,7 +81,8 @@ Built with Python, plain HTML, CSS and JavaScript, GitHub Actions and Cloudflare
 | `corrections.json` | Wrong matches, preferred names and split products, put right by hand |
 | `releases.json` | When sets and products come out, each with the page on Pokémon's site that says so |
 | `test_check.py` | Tests the matching and price rules, and that the checker follows each shop's rules and copes with shops that misbehave, without contacting any |
-| `requirements.txt` | The exact versions of what the checker needs |
+| `measure.py`, `test_measure.py` | Looks at each product's photo once to see where the product is in it, so the site can show them all at about the same size. It keeps four numbers and never the photo |
+| `requirements.txt`, `requirements-photos.txt` | The exact versions of what the checker and `measure.py` need |
 | `stores.json` | The shops to check, with an id and a permission for each |
 | `docs/index.html` | The website's page |
 | `docs/app.js` | Browse, Compare, and moving between pages |
@@ -115,6 +116,7 @@ Built with Python, plain HTML, CSS and JavaScript, GitHub Actions and Cloudflare
 | `docs/theme.js`, `docs/style.css` | Light and dark themes, and the look |
 | `design/` | How the website should look and work, how the code fits together, and the page that makes the letters for the share pictures |
 | `.github/workflows/check.yml`, `.github/workflows/prices.yml` | Start each check, then read the shops and save the prices |
+| `.github/workflows/photos.yml` | Measures up to 100 new photos after each check |
 | `.github/workflows/test.yml` | Runs the tests on the `development` and `redesign` branches |
 
 ## Run it yourself
@@ -137,10 +139,11 @@ python3 preview.py
 
 It prints the address to open. Emails aren't really sent: read them at `/_mail` on the same address. That page also has buttons that pretend prices or stock changed, or that it's Sunday morning, to see the alert emails and the weekly price report. Phone notifications do work, on that computer: turn them on under Alerts and emails, then use the same buttons.
 
-**Run the tests.** The first checks how the price checker treats shops, titles and prices, and needs `pip install -r requirements.txt`. The second checks the rules for alerts, by email and by phone, and the weekly price report, the product addresses, the pages and pictures Cloudflare sends and the visitor counts. The third checks the database's access rules, and needs the preview's database running.
+**Run the tests.** The first checks how the price checker treats shops, titles and prices, and needs `pip install -r requirements.txt`. The second checks how photos are measured, and needs `pip install pillow`. The third checks the rules for alerts, by email and by phone, and the weekly price report, the product addresses, the pages and pictures Cloudflare sends and the visitor counts. The fourth checks the database's access rules, and needs the preview's database running.
 
 ```bash
 python3 test_check.py
+python3 test_measure.py
 node --test alerts/test.mjs cloudflare/test.mjs cloudflare/open.test.mjs
 npx supabase@3.8.0 test db
 ```
