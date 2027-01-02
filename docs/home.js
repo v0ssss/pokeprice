@@ -31,7 +31,7 @@ export function homePage(search) {
 // Today's deal. The photo and the name open the product, and the button goes to the shop.
 function dealView({g, under, url}) {
   const best = g.items[0], less = under && typical(g)?.price - best.price;
-  return [disc(g, 'l', 'cover-pic'), h('div', {class: 'cover-words'}, h('h2', null, h('a', {href: productLink(g)}, named(g))), h('p', {class: 'cover-price' + (best.price >= 1000 ? ' long' : '')}, price(best.price)),
+  return [disc(g, 'l', 'cover-pic'), h('div', {class: 'cover-words'}, h('h2', null, h('a', {href: productLink(g)}, named(g))), h('p', {class: 'cover-price' + (best.price >= (best.price % 1 ? 100 : 1000) ? ' long' : '')}, price(best.price)),
     h('p', null, `In stock at ${best.store}. ${less > 0 ? `That’s ${money(less)} under the typical price.` : `The cheapest of ${plural(shops(g.items.filter(i => i.status === 'in')), 'shop')} with it in stock.`}`)), url && shopLink({...best, url}, true)];
 }
 // the shape of the tiles, until they're here

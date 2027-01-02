@@ -269,7 +269,7 @@ summary::-webkit-details-marker{display:none}
 .cover-price .price{font-size:clamp(104px,14.5vw,200px)}
 .cover-price.long .price{font-size:clamp(72px,10vw,140px)}
 .cover-deal .b{grid-area:2/1;justify-self:start;position:relative;z-index:1;margin-bottom:36px}
-.cover-pic{grid-area:1/2/3;align-self:center;z-index:-1;margin:20px -6% 20px -4%}
+.cover-pic{grid-area:1/2/3;align-self:center;z-index:-1;margin:20px -6% 20px 1%}
 /* a part of the page whose rows or tiles go from one edge to the other, with its heading in line with everything else */
 .edge{padding-top:clamp(36px,5vw,72px)}
 .edge>.band{padding-block:0}
@@ -312,7 +312,7 @@ summary::-webkit-details-marker{display:none}
   .cover{grid-template-columns:minmax(0,1fr);gap:18px;min-height:0}
   .cover-deal{column-gap:8px;min-height:330px;padding-top:0}
   .cover-deal .b{justify-self:stretch;margin-bottom:20px}
-  .cover-pic{margin:0 -2% 0 -10%}
+  .cover-pic{margin:0 -2% 0 -4%}
   .cover-text{padding-block:28px 0}
   .cover-text>p{margin:12px 0 18px;font-size:18px}
   .short{gap:0 14px;font-size:14px;font-stretch:84%}
