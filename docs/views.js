@@ -2,7 +2,7 @@
 // so nothing in here may look at the browser: no window, no location, no waiting. Shop titles only ever go in as text.
 import {STOCK, PLURAL, LANGS, GROUPS, groupOf, shops, slug, today, dayOf, isOut, weekChange, goodPrice, typical, listingNotes, priceLimits, shopsWithin, newFilters, maxPrice, DEFAULT_STOCK, sorts, browseLink, releaseMonths, SHOP_SORTS, sortShops, stockStep, showcase} from './data.js';
 import {packsInside, perPack, toOpen} from './packs.js';
-import {h, put, icon, svg, shape, slider, money, price, plural, day, productLink, status, photo, face, picture, shopLink, flag, cross, mark, send, letter} from './ui.js';
+import {h, put, icon, svg, shape, slider, money, price, plural, day, productLink, status, disc, face, picture, shopLink, flag, cross, mark, send, letter} from './ui.js';
 import {setColour} from './art.js';
 import {historyPanel} from './chart.js';
 
@@ -147,13 +147,13 @@ const monthView = ({first, skip, days}) => h('section', null, h('h2', null, day(
 // A day something comes out has a photo of it, and leads to its own page. With two on one day there's a photo of each, and their links are in the list.
 function dayView(d) {
   const [date, month] = day(d.day).split(' '), says = words => h('span', {class: 'hide'}, ` ${month}, ${words}`), [r, another] = d.out, link = r && !another && releaseLink(r);
-  return r ? h(link ? 'a' : 'div', {class: 'comes', href: link}, d.out.filter(r => r.first).slice(0, 2).map(r => photo(r.first, 's')), h('span', null, date, says(and(d.out.map(named)))))
+  return r ? h(link ? 'a' : 'div', {class: 'comes', href: link}, h('span', null, date, says(and(d.out.map(named)))), d.out.filter(r => r.first).slice(0, 2).map(r => disc(r.first, 's')))
     : isEarly(d) ? h('div', {class: 'early'}, date, says(`${and(d.early.map(named))} prerelease events ${d.day < today() ? 'started' : 'start'}`)) : h('div', {'aria-hidden': 'true'}, date);
 }
 // A set that's out, after a square with how many shops have it. The square has the set's own colour, or the same dark blue as the rest without one.
 function outNow(r) {
   const link = releaseLink(r), not = r.in ? '' : r.listed ? `, listed at ${plural(r.listed, 'shop')}` : r.pre ? `, on pre-order at ${plural(r.pre, 'shop')}` : r.total ? ', sold out' : ', not at any shop we check';
-  return h('li', null, h(link ? 'a' : 'div', {href: link}, h('span', null, h('strong', null, named(r)), h('small', null, dateOf(r), not)),
+  return h('li', null, h(link ? 'a' : 'div', {href: link}, h('span', null, h('strong', null, named(r)), h('small', null, h('time', {datetime: r.date}, day(dayOf(r.date), true, true)), not)),
     h('span', {class: 'display'}, svg({'aria-hidden': 'true'}, shape('rect', {width: '100%', height: '100%', fill: setColour(r.name)})), h('b', null, r.in), h('span', {class: 'hide'}, ` ${r.in === 1 ? 'shop has' : 'shops have'} it in stock`))));
 }
 // One release that's still to come. Its name is first in here, because that's the order to hear it in, and the big number goes beside it.
@@ -174,7 +174,7 @@ function comingOut(r, button) {
       r.pre > 0 && r.closed.length > 0 && h('p', {class: 'mut'}, `No pre-orders right now for ${and(r.closed.map(t => PLURAL[t]))}.`), r.note && h('p', {class: 'mut'}, r.note),
       h('div', {class: 'row'}, r.set && r.opens > 0 && h('a', {class: 'b q', href: onOrder(r)}, r.opens > 1 ? `See all ${r.opens} on pre-order` : 'See it on pre-order', h('span', {class: 'hide'}, ` for ${r.name}`)), more),
       h('p', {class: 'mut sm'}, 'Date from ', h('a', {class: 'see', href: r.from, target: '_blank', rel: 'noopener'}, r.from.includes('/en-AU/') ? 'Pokémon’s Australian site' : 'Pokémon’s US site', h('span', {class: 'hide'}, ` for ${r.name} (opens in a new tab)`)))),
-    r.first && h('a', {class: `release-pic type-${groupOf(r.first.type)}`, href: link, tabindex: -1, 'aria-hidden': 'true'}, photo(r.first)));
+    r.first && h('a', {class: `release-pic type-${groupOf(r.first.type)}`, href: link, tabindex: -1, 'aria-hidden': 'true'}, disc(r.first)));
 }
 const shopsWith = r => h('ul', {class: 'shops'}, r.shops.map(([name, n]) => h('li', null, h('a', {href: onOrder(r, name)}, name, h('span', {class: 'hide'}, `, ${r.name} pre-orders`)), h('p', {class: 'mut sm'}, plural(n, 'product')))));
 // above the products in Browse, when a set that's still to come out is chosen
@@ -187,7 +187,7 @@ export const comingPanel = (r, button) => h('div', {class: 'panel row sp about'}
 export function setView({set, release, list, count, pre, facts}, {checked, shelf, button, save, notice, still}) {
   const coming = release && !isOut(release), pics = showcase(list);
   return [h('div', {class: 'wide'}, h('section', {class: 'set-banner'}, svg({'aria-hidden': 'true'}, shape('rect', {width: '100%', height: '100%', fill: setColour(set)})),
-      pics.length > 0 && h('div', {class: 'set-pics', 'aria-hidden': 'true'}, pics.map((g, n) => h('a', {class: `type-${groupOf(g.type)}`, href: productLink(g), tabindex: -1}, photo(g, n ? '' : 'l')))),
+      pics.length > 0 && h('div', {class: 'set-pics', 'aria-hidden': 'true'}, pics.map((g, n) => h('a', {class: `type-${groupOf(g.type)}`, href: productLink(g), tabindex: -1}, disc(g, n ? '' : 'l')))),
       h('div', {class: 'set-name'}, h('h1', {tabindex: -1}, set), h('p', null, coming ? ['Comes out on ', dateOf(release, true), `, ${countdown(release).toLowerCase()}. `] : release && (dayOf(release.date) === today() ? 'Out today. ' : ['Out since ', dateOf(release), '. ']), facts && whereNow(facts, coming)),
         coming && h('div', {class: 'row'}, h('a', {class: 'see', href: '/releases'}, 'See the release calendar'), button ? button({...release, set, pre: facts?.pre}) : still && hold('b q', letter(), `Email me when ${facts?.pre ? 'more' : 'pre-orders'} open`)))),
       facts?.packs.length > 1 && h('section', null, h('h2', {class: 'hide'}, 'What each pack comes to'), h('ul', {class: 'pack-prices'}, facts.packs.map(p => h('li', {class: `type-${groupOf(p.type)}`}, h('a', {href: productLink(p)}, price(perPack(p.price, p.packs)), h('span', null, packWords(p, facts.in > 0)))))))),
@@ -202,12 +202,12 @@ const whereNow = ({in: now, listed, pre, all}, coming) => coming ? pre ? `Pre-or
 // what a price per pack is for. When some of the set is in stock, it says which prices are pre-orders
 const IN = {'Booster Box': 'a booster box', 'Blister': 'a blister', 'Booster Bundle': 'a booster bundle', 'Elite Trainer Box': 'an Elite Trainer Box'};
 const packWords = ({type, packs, pre}, mixed) => (packs > 1 ? `a pack, in ${IN[type]} of ${packs}` : `for a ${type === 'Sleeved Pack' ? 'sleeved' : 'single'} pack`) + (pre && mixed ? ', on pre-order' : '');
-// One of the newest sets, from newestSets() in data.js, with how many days are left or when it came out
+// One of the newest sets, from newestSets() in data.js: how many shops have it, then how many days are left or when it came out
 export function setRow({set, shops: n, pre, face, release}) {
   const days = release && dayOf(release.date) - today(), has = [plural(n, 'shop'), h('span', {class: 'hide'}, pre ? ' with pre-orders' : ' with it in stock')];
-  return h('li', null, h('a', {href: '/set/' + slug(set)}, picture(face), h('strong', {class: 'display'}, set), h('span', null, days > 0 ? [h('b', null, days === 1 ? 'tomorrow' : `in ${days} days`), ...has] : [h('b', null, has), release && monthOf(release.date)])));
+  return h('li', null, h('a', {href: '/set/' + slug(set)}, picture(face), h('strong', {class: 'display'}, set), h('span', null, h('b', null, has), release && (days > 1 ? `in ${days} days` : days === 1 ? 'tomorrow' : monthOf(release.date)))));
 }
-const monthOf = date => { const [, month, year] = day(dayOf(date), true).split(' '); return `${month.length < 5 ? month : month.slice(0, month[0] === 'S' ? 4 : 3)} ${year}`; }; // Nov 2026, July 2026, Sept 2026
+const monthOf = date => day(dayOf(date), true, true).replace(/^\d+ /, ''); // Nov 2026
 // under a list: the way to keep its search
 export const saveRow = button => h('div', {class: 'panel row sp'}, h('div', {class: 'grow'}, h('h3', null, 'Come back to this search'), h('p', {class: 'mut sm'}, 'Save it to your watchlist to see what matches later.')), button);
 
@@ -215,13 +215,13 @@ export const saveRow = button => h('div', {class: 'panel row sp'}, h('div', {cla
 const eachPack = (g, {price, status}) => packsInside(g) > 1 && price < Infinity && status !== 'sold' && money(perPack(price, packsInside(g)));
 
 // ---------- shelves. Any full list of products goes on one ----------
-// A product in its bay, lit in the colour of its kind. `corner` is the watch button, `button` the way to compare, and `from` who has this price, if
+// A product in its bay, on the colour of its kind. `corner` is the watch button, `button` the way to compare, and `from` who has this price, if
 // that's one shop. The name comes before the price in here, because that's the order to hear them in. The watchlist has more to say under the shop,
 // and can hold something without a price now (no `best`) or that no shop lists any more (no `key`, so no page of its own).
 export const bestShop = (g, {status, price, store}) => `${g.total < 2 || price === Infinity ? 'At' : status === 'sold' ? 'Last price at' : 'Best at'} ${store}`;
 export function bay(g, best, {level = 'h3', from, extra, corner, button} = {}) {
   const each = best && eachPack(g, best), page = g.key && productLink(g);
-  return h('article', {class: `bay type-${groupOf(g.type)}`}, h('div', {class: 'bay-light'}, photo(g)), corner, h('div', {class: 'shelf-edge'}),
+  return h('article', {class: `bay type-${groupOf(g.type)}`}, h('div', {class: 'bay-light'}, disc(g)), corner, h('div', {class: 'shelf-edge'}),
     h('div', {class: 'bay-info'}, h(page ? 'a' : 'div', {href: page}, h(level, null, g.name), g.lang && g.lang !== LANGS[0] && h('span', null, g.lang)),
       best && [h('div', {class: 'price-tag' + (best.status === 'preorder' ? ' pre' : '')}, price(best.price)), status(best.status)], h('span', null, from || bestShop(g, best)), extra, each && h('span', {class: 'per-pack'}, `${each} a pack`), button));
 }
@@ -271,7 +271,7 @@ export const shopRows = (g, {s, items}, tools = {}) => [h('h3', {class: 'part'},
 export function tile(g, best, {corner, cls = '', extra, where} = {}) {
   const at = {in: 'In stock at', listed: 'Check stock with', preorder: 'Pre-order at', sold: 'Last price at'}[best.status], each = eachPack(g, best);
   return h('article', {class: ['tile type-' + groupOf(g.type), cls, best.price >= 1000 && best.price < Infinity && 'long'].filter(Boolean).join(' ')}, h('h3', null, g.gone ? named(g) : h('a', {href: productLink(g)}, named(g))), price(best.price), h('p', null, where ?? `${at} ${best.store}${g.total > 1 ? `, best of ${g.total}` : ''}`), extra,
-    each && h('p', {class: 'tile-per-pack'}, `${each} a pack`), h('div', {class: 'tile-pic'}, photo(g, cls.includes('tile-xl') ? 'l' : '')), corner);
+    each && h('p', {class: 'tile-per-pack'}, `${each} a pack`), disc(g, cls.includes('tile-xl') ? 'l' : '', 'tile-pic'), corner);
 }
 
 // ---------- the product page ----------
@@ -288,7 +288,7 @@ export function productView(g, {hist = [], at = Date.now() / 1000, checked, noti
   return [h('div', {class: 'wide item' + (still ? ' still' : '')},
     backBar(back || wayOut(g)),
     h('section', {class: 'product-hero'},
-      h('div', {class: `media type-${groupOf(g.type)}`}, photo(g, 'l')),
+      h('div', {class: `media type-${groupOf(g.type)}`}, disc(g, 'l')),
       h('div', {class: 'copy'},
         h('p', {class: 'mut kind'}, type ? h('a', {href: type}, g.type) : g.type, set && ' from ', set && h('a', {href: set}, g.set), g.lang && `, ${g.lang}`),
         h('h1', {class: g.name.length > 60 && 'long', tabindex: -1}, g.name),
@@ -367,7 +367,6 @@ function compareShops(g, {checked, watching, bookmark, report, open, still, usua
 // The band over the shops. `r` comes from priceLimits() in data.js. Everything is drawn in percentages, so it fits any width without a script. The slider
 // itself is the browser's own, so it works with a finger, a mouse, a keyboard and a screen reader. `.js` is for words that are only true with a script.
 const BASE = 128, NUMBER = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
-const round = n => money(n).replace(/\.00$/, '');
 function limitBand(r, usual, {still, value, set}) {
   const x = p => ((p - r.min) / (r.max - r.min) * 100).toFixed(2) + '%', most = Math.max(...r.bars.map(b => b.shops)), tall = n => most > 3 ? 44 + 40 * (n - 1) / (most - 1) : 24 + 20 * n;
   const bars = r.bars.map(b => [b.at, shape('line', {x1: x(b.at), x2: x(b.at), y1: BASE - tall(b.shops), y2: BASE})]), fill = shape('line', {class: 'fill', x1: 0, y1: 150, y2: 150});
@@ -376,10 +375,10 @@ function limitBand(r, usual, {still, value, set}) {
   return {box: h('section', {class: 'limit-band band'}, h('div', {class: 'section-head'}, title, h('p', null, h('span', {class: 'js'}, 'Drag to your limit and the list below follows. '), 'Each bar is a price, and taller means more shops charge it.')),
       h('div', {class: 'ruler'}, svg({'aria-hidden': 'true'}, ...bars.map(b => b[1]), ...(usual ? [shape('line', {class: 'usually', x1: at, x2: at, y1: 0, y2: BASE}), shape('text', {...words, y: 13}, 'Typical'), shape('text', {...words, y: 30}, money(usual.price))] : []),
         shape('line', {class: 'rail', x1: 0, x2: '100%', y1: 150, y2: 150}), fill), bar),
-      h('p', {class: 'sm'}, `${round(r.low)} to ${round(r.high)}.`, r.far > 0 && ` ${NUMBER[r.far] || r.far} dearer ${r.far > 1 ? 'shops aren’t' : 'shop isn’t'} drawn.`)),
+      h('p', {class: 'sm'}, `${money(r.low)} to ${money(r.high)}.`, r.far > 0 && ` ${NUMBER[r.far] || r.far} dearer ${r.far > 1 ? 'shops aren’t' : 'shop isn’t'} drawn.`)),
     show(limit, n, lines) {
-      const any = limit >= r.max, says = any ? 'any price' : `${round(limit)} or less`;
-      put(title, h('span', {class: 'js'}, `${plural(n, 'shop')} at ${says}`), still && h('noscript', null, `${plural(shops(lines), 'shop')} from ${round(r.low)}`));
+      const any = limit >= r.max, says = any ? 'any price' : `${money(limit)} or less`;
+      put(title, h('span', {class: 'js'}, `${plural(n, 'shop')} at ${says}`), still && h('noscript', null, `${plural(shops(lines), 'shop')} from ${money(r.low)}`));
       bars.forEach(([to, line]) => line.setAttribute('class', !any && to > limit ? 'over' : 'near'));
       fill.setAttribute('x2', x(limit));
       bar.value = limit;

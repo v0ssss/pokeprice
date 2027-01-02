@@ -15,6 +15,7 @@ import {dirname} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {gunzipSync, gzipSync} from 'node:zlib';
 import {STOCK, LANGS, TYPES, PLURAL, group, faces, alike, brief, coverDeal, newFilters, usualSlug, plainWords, browseLink, firstLook, shopList, releaseOf, releaseList, newestSets, setFacts} from './docs/data.js';
+import {measured} from './photo-sizes.mjs';
 import {weekly} from './price-report.mjs';
 
 export const SITE = 'https://pokeprice.org', MANY = 5; // search engines are asked to list a product once this many shops sell it
@@ -51,11 +52,11 @@ export function addresses(groups, before = [], old = {}) {
 }
 
 // ---------- the files ----------
-export function split({data, past = {}, days = {}, before = [], old = {}, sites = {}, reports = {}, wrong = {}}) {
+export function split({data, past = {}, days = {}, before = [], old = {}, sites = {}, reports = {}, wrong = {}, sizes = {}}) {
   const groups = group(data), {names, moved, end} = addresses(groups, before, old), files = new Map(), add = (path, what) => files.set(path, JSON.stringify(what));
   const health = Object.fromEntries(Object.entries(data.stores).map(([name, {asks, pages, ...s}]) => [name, {...s, site: sites[s.id]}])), shops = shopList(health, groups); // the site has no use for what a shop's robots.txt says
   const stores = Object.keys(data.stores), status = Object.keys(STOCK), types = Object.keys(TYPES), sets = data.sets || [], setNames = [...new Set([...groups.values()].map(g => g.set || ''))].sort();
-  for (const g of groups.values()) g.slug = names[g.key];
+  for (const g of groups.values()) { g.slug = names[g.key]; if (!g.dark) g.image = measured(g.image, sizes); }
   const buttons = {faces: faces(groups)}; // the same on every page with a shelf
   const dated = r => r ? {release: {name: r.name, date: r.date}} : {}, more = alike(groups); // more products like one, for the foot of its page
 
@@ -121,7 +122,7 @@ export function save(files, folder) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [, , from, to, last] = process.argv, read = (path, none) => existsSync(path) ? JSON.parse(readFileSync(path, 'utf8')) : none;
   const files = split({data: read(from + '/data.json'), past: read(from + '/history.json', {}), days: existsSync(from + '/days.json.gz') ? JSON.parse(gunzipSync(readFileSync(from + '/days.json.gz'))) : {}, before: last ? read(last, {}).items : [], old: read(from + '/names.json', {}), sites: websites(),
-    reports: read(from + '/price-reports.json', {}), wrong: corrected()});
+    reports: read(from + '/price-reports.json', {}), wrong: corrected(), sizes: read(from + '/photos.json', {})});
   save(files, to);
   console.log(files.size, 'small files');
 }

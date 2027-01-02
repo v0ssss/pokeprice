@@ -1,5 +1,5 @@
 // Shows the site on this computer the way Cloudflare does, with today's live prices split into small files here. preview.py starts it.
-//     node cloudflare/preview.mjs [port] [folder with data.json, history.json, days.json.gz, names.json and price-reports.json, instead of the live ones]
+//     node cloudflare/preview.mjs [port] [folder with data.json, history.json, days.json.gz, names.json, price-reports.json and photos.json, instead of the live ones]
 // It prints what the visitor counts would add. They're only saved when preview.py gives it the test database, in TEST_API and TEST_KEY.
 import {createServer} from 'node:http';
 import {existsSync, readFileSync, statSync, writeFileSync} from 'node:fs';
@@ -24,10 +24,10 @@ async function get(name) {
   const r = await fetch(LIVE + name, {signal: AbortSignal.timeout(60e3)});
   return r.ok ? Buffer.from(await r.arrayBuffer()) : null;
 }
-const [prices, history, days, names, reports] = await Promise.all([get(folder ? 'data.json' : 'data.json.gz'), get('history.json'), get('days.json.gz'), get('names.json'), get('price-reports.json')]);
+const [prices, history, days, names, reports, sizes] = await Promise.all([get(folder ? 'data.json' : 'data.json.gz'), get('history.json'), get('days.json.gz'), get('names.json'), get('price-reports.json'), get('photos.json')]);
 if (!prices) { console.error('Today’s prices didn’t load. Check your connection, then try again.'); process.exit(1); }
 const data = folder ? prices : gunzipSync(prices), text = b => JSON.parse(b || '{}');
-const files = split({data: text(data), past: text(history), days: text(days && gunzipSync(days)), old: text(names), sites: websites(), reports: text(reports), wrong: corrected()}).set('history.json', history || '{}').set('data.json.gz', gzipSync(data));
+const files = split({data: text(data), past: text(history), days: text(days && gunzipSync(days)), old: text(names), sites: websites(), reports: text(reports), wrong: corrected(), sizes: text(sizes)}).set('history.json', history || '{}').set('data.json.gz', gzipSync(data));
 
 // What cards sell for. Until the live site has a record of them, this reads them here, and keeps them so they're asked for once a day at most.
 async function cards() {

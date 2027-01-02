@@ -198,9 +198,9 @@ const hidden = p => /<meta name="robots" content="noindex">/.test(p.head);
 test('a product page has its words, price, shops and time before any script runs', async () => {
   const p = await open('/product/delta-reign-booster-box-english');
   equal(p.status, 200);
-  for (const words of ['<title>Delta Reign Booster Box price in Australia: compare 5 shops | PokePrice</title>', '<meta name="description" content="$300.00 at Shop A is the cheapest in stock.', '<link rel="canonical" href="https://pokeprice.org/product/delta-reign-booster-box-english">',
+  for (const words of ['<title>Delta Reign Booster Box price in Australia: compare 5 shops | PokePrice</title>', '<meta name="description" content="$300 at Shop A is the cheapest in stock.', '<link rel="canonical" href="https://pokeprice.org/product/delta-reign-booster-box-english">',
     '<meta property="og:title" content="Delta Reign Booster Box price in Australia: compare 5 shops">', '<meta property="og:url" content="https://pokeprice.org/product/delta-reign-booster-box-english">']) ok(p.head.includes(words), words);
-  for (const words of ['>Delta Reign Booster Box</h1>', '$300.00', 'Cheapest in stock, at Shop A', ...['A', 'B', 'C', 'D', 'E'].map(s => `>Shop ${s}<`), ' 1 sold-out shop', 'No price', 'Prices checked at ', '(Sydney time)', 'href="https://shop.example/', 'Lowest seen: $300.00']) ok(p.main.includes(words), words);
+  for (const words of ['>Delta Reign Booster Box</h1>', '$300', 'Cheapest in stock, at Shop A', ...['A', 'B', 'C', 'D', 'E'].map(s => `>Shop ${s}<`), ' 1 sold-out shop', 'No price', 'Prices checked at ', '(Sydney time)', 'href="https://shop.example/', 'Lowest seen: $300']) ok(p.main.includes(words), words);
   doesNotMatch(p.main, /<button|Watching/); // watching needs a script and an account
   equal(hidden(p), false);
   equal(asked.length, 1); // one small file, never the full prices
@@ -212,22 +212,22 @@ test('the bar over a product leads to more of its type until the browser knows w
   deepEqual(bar(main), ['/type/booster-boxes', 'Browse booster boxes', ', From every set']);
   ok(main.indexOf('class="back"') < main.indexOf('class="product-hero"'));
   deepEqual(bar(html(g({type: 'Something new'}))), ['/browse', 'Browse all products', '']);
-  deepEqual(bar(html(productView(priced(['A', 10]), {checked: () => '', back: {href: '/browse?q=etb&max=250', text: 'Back to 28 products', kept: [NASTY, 'Up to $250.00']}}))),
-    ['/browse?q=etb&#38;max=250', 'Back to 28 products', `, ${NASTY.replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`)}, Up to $250.00`]);
+  deepEqual(bar(html(productView(priced(['A', 10]), {checked: () => '', back: {href: '/browse?q=etb&max=250', text: 'Back to 28 products', kept: [NASTY, 'Up to $250']}}))),
+    ['/browse?q=etb&#38;max=250', 'Back to 28 products', `, ${NASTY.replace(/[&<>"']/g, c => `&#${c.charCodeAt()};`)}, Up to $250`]);
 });
 test('what’s been chosen on Browse, in words', () => {
   const words = f => filterWords({...newFilters(), ...f});
   deepEqual(words({}), []);
   deepEqual(words({sort: 'low', stock: ['listed', 'in'], q: '  ', max: 'cheap'}), [], 'a sort, the usual availability in any order and a price that isn’t one aren’t choices');
   deepEqual(words({q: ' etb ', lang: ['English', 'Japanese'], type: 'Elite Trainer Box', set: 'Delta Reign', store: 'Gameology', max: '$1,250', stock: ['in']}),
-    ['“etb”', 'English', 'Japanese', 'Elite Trainer Box', 'Delta Reign', 'Gameology', 'Up to $1,250.00', 'In stock']);
+    ['“etb”', 'English', 'Japanese', 'Elite Trainer Box', 'Delta Reign', 'Gameology', 'Up to $1,250', 'In stock']);
   deepEqual([words({group: 'etb', stock: ['in', 'preorder']}), words({stock: []})], [['Elite Trainer Boxes', 'In stock or Pre-order'], ['Any availability']]);
   deepEqual(['Booster boxes', 'Elite Trainer Boxes', 'Build & Battle boxes', 'Tins'].map(inWords), ['booster boxes', 'Elite Trainer Boxes', 'Build & Battle boxes', 'tins']);
 });
 test('a product page is in the order phones show it, with sold out shops folded away', async () => {
   const view = async items => { files.set('product/many.json', run(items).get('product/delta-reign-booster-box-english.json')); return (await open('/product/many')).main; }, count = (text, what) => text.split(what).length - 1;
   const shop = (s, more) => listing({store: 'Shop ' + s, ...more}), stock = [...'ABCDEFG'].map((s, n) => shop(s, {price: 300 + n * 10})), gone = [...'HIJ'].map(s => shop(s, {status: 'sold'}));
-  const page = await view([...stock, ...gone]), at = ['class="media', '<h1', '$300.00', '$30.00 under typical', 'That’s 9% under the typical price of $330.00, the middle one at the 7 shops with it in stock.', 'Buy at Shop A', 'Compared at', 'class="limit-band', 'Compare shops', 'sold-out shops', 'class="alert-band', 'Price history', 'Second-hand'].map(w => page.indexOf(w));
+  const page = await view([...stock, ...gone]), at = ['class="media', '<h1', '$300', '$30 under typical', 'That’s 9% under the typical price of $330, the middle one at the 7 shops with it in stock.', 'Buy at Shop A', 'Compared at', 'class="limit-band', 'Compare shops', 'sold-out shops', 'class="alert-band', 'Price history', 'Second-hand'].map(w => page.indexOf(w));
   ok(at.every((n, i) => n > (at[i - 1] ?? 0)), at.join());
   const [first, rest] = page.split('<details');
   equal(count(first, '<h4>'), 7);
@@ -247,15 +247,15 @@ test('the price history has a line that breaks when nothing was in stock, a typi
   const page = await view([[day(19), 100], [day(15), 100, NASTY, 120, 5], [day(11)], [day(7), 50, 'Shop A', null, 1]]), path = kind => new RegExp(`class="${kind}" d="([^"]*)"`).exec(page)?.[1];
   equal(path('trend'), 'M0.0 120.0H120.0H240.0M360.0 240.0H600.0'); // 20 days: eight with stock, four without, then eight more. The scale is $50 to $150
   equal(path('usually'), 'M120.0 72.0H240.0'); // only the four days with five shops
-  for (const words of ['Lowest seen: $50.00', 'Nothing in stock', 'Not saved', '<details', 'Show as table', 'There are days without stock.', 'we only saved the cheapest price']) ok(page.includes(words), words);
+  for (const words of ['Lowest seen: $50', 'Nothing in stock', 'Not saved', '<details', 'Show as table', 'There are days without stock.', 'we only saved the cheapest price']) ok(page.includes(words), words);
   doesNotMatch(page, /<img src=x|<button|<input/);
   deepEqual(JSON.parse(files.get('product/kept.json')).days, [[day(19), 100], [day(15), 100, null, 120, 5], [day(11)], [day(7), 50, 'Shop A', null, 1]], 'a shop that has come off the site isn’t named on old days either');
   const plain = await view([[day(19), 100, 'Shop A', null, 1]]);
   doesNotMatch(plain, /usually|Typical/); // under five shops there's no typical price to draw
   const says = async (...days) => { const p = await view(days); return [p.includes('class="trend"'), /Price history<\/h2><p class="mut">([^<]*)</.exec(p)?.[1]]; }, on = n => new Date((today() - n) * 864e5).toLocaleDateString('en-AU', {day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC'}), soon = ' The chart appears here once there are 14 days to draw.';
-  deepEqual(await says([day(0), 100, 'Shop A', null, 1]), [false, `We started tracking this on ${on(0)}, when the lowest price was $100.00.${soon}`]);
-  deepEqual(await says([day(12), 100, 'Shop A', null, 1]), [false, `The lowest price has been $100.00 every day since ${on(12)}.${soon}`], 'thirteen days');
-  deepEqual(await says([day(12), 100, 'Shop A', null, 1], [day(5)], [day(3), 90, 'Shop A', null, 1]), [false, `The lowest price has been between $90.00 and $100.00 since ${on(12)}, on the days it was in stock.${soon}`]);
+  deepEqual(await says([day(0), 100, 'Shop A', null, 1]), [false, `We started tracking this on ${on(0)}, when the lowest price was $100.${soon}`]);
+  deepEqual(await says([day(12), 100, 'Shop A', null, 1]), [false, `The lowest price has been $100 every day since ${on(12)}.${soon}`], 'thirteen days');
+  deepEqual(await says([day(12), 100, 'Shop A', null, 1], [day(5)], [day(3), 90, 'Shop A', null, 1]), [false, `The lowest price has been between $90 and $100 since ${on(12)}, on the days it was in stock.${soon}`]);
   deepEqual(await says([day(13), 100, 'Shop A', null, 1]), [true, undefined], 'fourteen');
   match(await view(undefined), /class="trend"/); // before the record began there's still the short history
   files.delete('product/kept.json');
@@ -362,17 +362,17 @@ test('the release calendar can be read before any script runs', async () => {
     const row = (name, n, left) => `|${name}|${written(n).replace(' ', '|')}|${week(n)}, ${left}|`;
     deepEqual([p.status, hidden(p), asked.length, p.body.match(/<h1/g).length], [200, false, 1, 1]);
     match(p.head, /<title>Pokémon TCG release dates in Australia \| PokePrice<\/title>[^]*<link rel="canonical" href="https:\/\/pokeprice\.org\/releases">/);
-    for (const words of [`${row('Valentine’s Box', 1, 'tomorrow')}Pre-orders at Shop A|$|75|Watch|Date from|Pokémon’s US site|`, `${row('Flowing Fists', 37, 'in 37 days')}Pre-orders at Shop A and Shop B|Booster Box|2 shops|from|$285.00|Tin|Shop B|$30.00|Shop A|1 product|Shop B|2 products|`,
-      '|No pre-orders right now for Elite Trainer Boxes.|Some shops start earlier.|See all 2 on pre-order|Email me when more open|Date from|Pokémon’s Australian site|', `${row('Later Set', 60, 'in 60 days')}No shop we check lists it yet.|Email me when pre-orders open|Date from|`, `|Out now|The number is how many shops have it in stock.|Delta Reign|${written(-3)}|1|`]) ok(text.includes(words), words + '\n' + text);
+    for (const words of [`${row('Valentine’s Box', 1, 'tomorrow')}Pre-orders at Shop A|$|75|Watch|Date from|Pokémon’s US site|`, `${row('Flowing Fists', 37, 'in 37 days')}Pre-orders at Shop A and Shop B|Booster Box|2 shops|from|$285|Tin|Shop B|$30|Shop A|1 product|Shop B|2 products|`,
+      '|No pre-orders right now for Elite Trainer Boxes.|Some shops start earlier.|See all 2 on pre-order|Email me when more open|Date from|Pokémon’s Australian site|', `${row('Later Set', 60, 'in 60 days')}No shop we check lists it yet.|Email me when pre-orders open|Date from|`, `|Out now|The number is how many shops have it in stock.|Delta Reign|${new Date((today() - 3) * 864e5).toUTCString().slice(5, 16).replace(/^0/, '')}|1|`]) ok(text.includes(words), words + '\n' + text);
     for (const link of ['/set/flowing-fists', '/product/flowing-fists-tin-english', '/product/valentines-box-english', '/browse?set=Flowing+Fists&#38;lang=English&#38;stock=preorder', '/browse?set=Flowing+Fists&#38;store=Shop+B&#38;lang=English&#38;stock=preorder', AU]) ok(p.main.includes(`href="${link}"`), link);
     // hearing about it needs a script and an account, so the page only keeps the button's place. Nothing is folded away for two shops
     doesNotMatch(p.main, /<button|<details/);
     equal(p.main.match(/<span class="b q hold" aria-hidden="true">/g).length, 3);
     match(p.main, /<span class="hide">Flowing Fists<\/span> Booster Box/); // in full when it's read out
-    for (const [type, name] of [['collection', 'valentines-box-english'], ['box', '../set/flowing-fists']]) ok(p.main.includes(`<a class="release-pic type-${type}" href="${new URL('/product/' + name, 'https://x.y').pathname}" tabindex="-1" aria-hidden="true"><img`), type);
+    for (const [type, name] of [['collection', 'valentines-box-english'], ['box', '../set/flowing-fists']]) ok(p.main.includes(`<a class="release-pic type-${type}" href="${new URL('/product/' + name, 'https://x.y').pathname}" tabindex="-1" aria-hidden="true"><span class="disc"><img`), type);
     equal(p.main.match(/release-pic/g).length, 2, 'no picture without a product');
     const four = plain(await show(['A', 'B', 'C', 'D'].map((s, n) => fists('Booster Box', 'Shop ' + s, 299 + n))));
-    ok(four.includes('|Pre-orders at 4 shops|Booster Box|4 shops|from|$299.00|Show|Hide|the 4 shops with pre-orders|Shop A|1 product|'), four);
+    ok(four.includes('|Pre-orders at 4 shops|Booster Box|4 shops|from|$299|Show|Hide|the 4 shops with pre-orders|Shop A|1 product|'), four);
     doesNotMatch((await open('/releases')).main, /<details[^>]* open/);
     match(plain(await show([heart(), heart({store: 'Shop B', price: 70})])), /\|Pre-orders at (Shop A and Shop B|Shop B and Shop A)\|from\|\$\|70\|/);
     match(plain(await show([heart({status: 'sold'})])), /\|No pre-orders are open right now\. 1 shop lists it\.\|Email me when pre-orders open\|/);
@@ -406,8 +406,8 @@ test('the months start on a Monday, and show what comes out and when prerelease 
   doesNotMatch(seen, /style=|<button/);
   // a link only when one thing comes out that day and there's a page for it
   const day10 = items => html(releasesView(json(dated(items, [release('Flowing Fists', 10), {...BOX, date: on(10)}]), 'releases.json').releases, {checked: () => ''}));
-  match(day10([fists('Booster Box', 'Shop A', 299), heart()]), /<div class="comes"><img[^>]*><img[^>]*><span>/);
-  match(html(releasesView(json(dated([heart()], [BOX]), 'releases.json').releases, {checked: () => ''})), /<a class="comes" href="\/product\/valentines-box-english"><img[^>]*><span>\d+<span class="hide"> [A-Z][a-z]+, Valentine’s Box<\/span><\/span><\/a>/);
+  match(day10([fists('Booster Box', 'Shop A', 299), heart()]), /<div class="comes"><span>\d+<span class="hide">[^<]*<\/span><\/span>(<span class="disc"><img[^>]*><\/span>){2}<\/div>/);
+  match(html(releasesView(json(dated([heart()], [BOX]), 'releases.json').releases, {checked: () => ''})), /<a class="comes" href="\/product\/valentines-box-english"><span>\d+<span class="hide"> [A-Z][a-z]+, Valentine’s Box<\/span><\/span><span class="disc"><img[^>]*><\/span><\/a>/);
 });
 test('part-way through a month, what has already come out stays marked', () => {
   const list = [['Early Bird', '2027-01-15'], ['Later Set', '2027-01-29'], ['Flowing Fists', '2027-02-06', '2027-01-18']].map(([name, date, prerelease]) => ({...release(name, 0), date, prerelease}));
@@ -486,7 +486,7 @@ test('when GitHub doesn’t answer: the last copy, or a page that loads by itsel
   try {
     const old = await open(path, {caches});
     equal(asked.length, 1);
-    match(old.main, /\$300\.00/);
+    match(old.main, /\$300/);
     const none = await open(path);
     deepEqual([none.status, /Loading prices/.test(none.main), hidden(none)], [503, true, true]);
     equal((await open('/sitemap.xml')).status, 503);
@@ -505,7 +505,7 @@ test('every answer carries the security headers, and pages stay as they were mad
 // ---------- the look ----------
 test('a price is split into dollars and cents, and screen readers get all of it', () => {
   const cut = n => { const {dollars, cents, full} = splitPrice(n); return [dollars, cents, full]; };
-  deepEqual([190, 259.95, 1339, 9789.1, .5].map(cut), [['190', '', '$190.00'], ['259', '95', '$259.95'], ['1,339', '', '$1,339.00'], ['9,789', '10', '$9,789.10'], ['0', '50', '$0.50']]);
+  deepEqual([190, 259.95, 1339, 9789.1, .5].map(cut), [['190', '', '$190'], ['259', '95', '$259.95'], ['1,339', '', '$1,339'], ['9,789', '10', '$9,789.10'], ['0', '50', '$0.50']]);
   equal(html(price(259.95)), '<span class="price"><span class="hide">$259.95</span><span aria-hidden="true"><i>$</i>259<sup>95</sup></span></span>');
   doesNotMatch(html(price(190)), /<sup>/);
   match(html(price(Infinity)), /No price/);
@@ -527,10 +527,41 @@ test('a product’s photo is a clean one if any shop has one, a dark one fills i
   const one = store => from([store]), files = run([listing({store: 'Heaps Good Cards'})]), [light] = fromIndex(JSON.parse(gunzipSync(files.get('search.json.gz')))).values();
   deepEqual([one('Heaps Good Cards').dark, one('Savvy Trainer').dark, one('Shop A').dark, light.dark, json(files, 'product/delta-reign-booster-box-english.json').dark, json(files, 'set/delta-reign.json').products[0].dark], [true, undefined, undefined, true, true, true]);
   match(html(photo(one('Heaps Good Cards'))), /^<img class="photo whole" /);
-  equal(faces(group(world([listing({store: 'Heaps Good Cards'})]))).box, undefined, 'the buttons are white, so they need a clean one');
+  equal(faces(group(world([listing({store: 'Heaps Good Cards'})]))).box, undefined, 'the buttons need a clean one');
   const g = {type: 'Booster Box', set: 'Delta Reign'};
   for (const image of [undefined, '', 'nowhere', 'javascript:alert(1)', 'data:image/png;base64,AA']) equal(html(photo({...g, image})), `<img alt="" src="${drawing('box', 'Delta Reign')}">`);
   match(html(photo({...g, image: 'https://cdn.shopify.com/a.jpg?v=1'}, 's')), /^<img class="photo" alt="" [^>]*src="https:\/\/cdn\.shopify\.com\/a\.jpg\?v=1&#38;width=200">$/);
+});
+test('every product is about the same size and in the middle of its circle, however much blank space its photo has', async () => {
+  const css = readFileSync(new URL('../docs/style.css', import.meta.url), 'utf8'), {fit, measured, SIZES, STEPS} = await import('../photo-sizes.mjs');
+  for (const n of SIZES) ok(css.includes(`.k${n}{--k:${n}}`), `size ${n}`);
+  for (let n = -STEPS; n <= STEPS; n++) if (n) for (const way of 'xy') ok(css.includes(`.${way}${n}{--${way}:${n}}`), way + n);
+  const where = box => { const [size, x, y] = fit(box).slice(1).split('.').map(Number), [left, top, w, h] = box.map(v => v / 1000 * size); return {w, h, off: [x * 2 - size / 2 + left + w / 2, y * 2 - size / 2 + top + h / 2]}; };
+  for (const box of [[0, 0, 1000, 1000], [315, 170, 370, 660], [220, 0, 560, 1000], [0, 180, 1000, 640], [60, 120, 700, 620], [420, 300, 340, 560]]) {
+    const {w, h, off} = where(box);
+    ok(Math.abs(Math.sqrt(w * h) - 54) < 7 && Math.max(w, h) < 70.5 && Math.hypot(w, h) < 89, `${box}: ${w} by ${h}`);
+    ok(off.every(v => Math.abs(v) <= 1), `${box} is ${off} from the middle`);
+  }
+  equal(fit([400, 400, 20, 20]).split('.')[0], '#253', 'something tiny is never blown up without end');
+  equal(fit([0, 0, 300, 300]), `#179.${STEPS}.${STEPS}`, 'and nothing moves further than there are classes for');
+  // the record has each photo's address as the shop wrote it
+  const at = 'https://cdn.shopify.com/a.jpg?v=1', sizes = {[at]: [330, 220, 300, 600]}, items = [listing(), listing({store: 'Heaps Good Cards', key: 'English|Tin|Delta Reign', type: 'Tin', name: 'Delta Reign Tin'})], files = run(items, {sizes}), box = json(files, 'product/delta-reign-booster-box-english.json').image;
+  equal(box, at + fit(sizes[at]));
+  deepEqual([json(files, 'set/delta-reign.json').products.find(p => p.type === 'Booster Box').image, [...fromIndex(JSON.parse(gunzipSync(files.get('search.json.gz')))).values()].find(g => g.type === 'Booster Box').image], [box, box]);
+  equal(json(files, 'product/delta-reign-tin-english.json').image, at, 'a dark one fills its circle');
+  deepEqual([measured(at, {}), measured(at, {[at]: 0}), measured(at, {[at]: -1}), measured(at, {[at]: [0, 0, '9', 'x']}), measured(at, {[at]: [0, 0, 0, 9]}), measured('', sizes), measured(undefined, sizes)], [at, at, at, at, at, '', undefined], 'not measured yet, couldn’t be, damaged numbers, and no photo');
+  const g = {type: 'Booster Box', set: 'Delta Reign', image: box}, [, k, x, y] = /#(\d+)\.(-?\d+)\.(-?\d+)$/.exec(box), shown = html(photo(g));
+  ok(shown.startsWith(`<img class="photo k${k} x${x} y${y}" alt=""`) && !shown.includes('#1') && !/style=/.test(shown), shown);
+  match(shown, /width=800"/); // it's drawn bigger than its circle, so it needs more dots
+  match(html(photo({...g, image: at})), /^<img class="photo" .*width=400"/, 'the usual size, in the middle');
+  match(html(photo({...g, dark: true})), /^<img class="photo whole" /);
+  match(html(tile(...Object.values({g: {...g, name: 'Box', items: [], total: 1}, best: {status: 'in', store: 'Shop A', price: 9}}))), /<span class="disc tile-pic"><img class="photo k/);
+});
+test('white words can be read on the colour of every kind', () => {
+  const css = readFileSync(new URL('../docs/style.css', import.meta.url), 'utf8'), light = hex => hex.match(/../g).map(c => parseInt(c, 16) / 255).map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4).reduce((sum, v, i) => sum + v * [.2126, .7152, .0722][i], 0);
+  const colours = [...css.matchAll(/\.(type-\w+|deep|tone-\d)\{--type:#(\w{6})\}/g)];
+  equal(colours.length, 11);
+  for (const [, name, hex] of colours) ok(1.05 / (light(hex) + .05) >= 4.5, name);
 });
 test('the button for each kind has a real product on it, the same one before and after the browser takes over', async () => {
   const thing = (type, set, many, more) => [...'ABCDE'].slice(0, many).map(s => listing({store: 'Shop ' + s, type, set, key: `English|${type}|${set}`, name: `${set} ${type}`, image: `https://x.example/${slug(set + ' ' + type)}.jpg`, ...more}));
@@ -544,14 +575,14 @@ test('the button for each kind has a real product on it, the same one before and
   files.set('browse.json', made.get('browse.json')); files.set('type/tins.json', made.get('type/tins.json'));
   try {
     const all = await open('/browse'), tins = await open('/type/tins'), kinds = p => /<div class="types"[^]*?<\/div>/.exec(p.main)[0];
-    ok(kinds(all).includes('<a class="on" href="/browse"><span class="face"><img alt="" decoding="async" src="https://x.example/chaos-rising-tin.jpg"></span><span>Everything</span></a>'));
-    ok(kinds(all).includes('<a class="type-etb" href="/type/elite-trainer-boxes"><span class="face"><img alt="" decoding="async" src="https://x.example/flowing-fists-elite-trainer-box.jpg"></span><span>Elite Trainer Box</span></a>'));
-    ok(kinds(all).includes('<a class="type-pack" href="/type/booster-packs"><span class="face"></span><span>Booster Pack</span></a>'), 'no photo, so no picture, and never a drawing');
+    ok(kinds(all).includes('<a class="on" href="/browse"><span class="face"><span class="disc"><img class="photo" alt="" decoding="async" src="https://x.example/chaos-rising-tin.jpg"></span></span><span>Everything</span></a>'));
+    ok(kinds(all).includes('<a class="type-etb" href="/type/elite-trainer-boxes"><span class="face"><span class="disc"><img class="photo" alt="" decoding="async" src="https://x.example/flowing-fists-elite-trainer-box.jpg"></span></span><span>Elite Trainer Box</span></a>'));
+    ok(kinds(all).includes('<a class="type-pack" href="/type/booster-packs"><span class="face"><span class="disc"></span></span><span>Booster Pack</span></a>'), 'no photo, so an empty circle, and never a drawing');
     equal(kinds(all).match(/<a /g).length, 7);
     match(kinds(tins), /<a class="type-collection on" href="\/type\/collection-boxes">/);
     equal(kinds(tins).match(/ on"|"on"/g).length, 1);
     files.set('browse.json', JSON.stringify({...json(files, 'browse.json'), faces: undefined}));
-    match(kinds(await open('/browse')), /<span class="face"><\/span><span>Everything/); // price files from before there were photos in them
+    match(kinds(await open('/browse')), /<span class="face"><span class="disc"><\/span><\/span><span>Everything/); // price files from before there were photos in them
   } finally { files.set('browse.json', was); files.delete('type/tins.json'); }
 });
 test('the last row of a shelf is always full, however many fit across', () => {
@@ -649,13 +680,13 @@ test('a listing says what the shop’s title says about it, and no more', () => 
 });
 test('how good a price is: beside the typical one in every row, and against its own low and high after a month', () => {
   const g = priced(['A', 190], ['B', 200], ['C', 230], ['D', 240], ['E', 250.5]), page = past => html(productView(g, {hist: past, checked: () => 'Prices'}));
-  deepEqual([...page([]).matchAll(/<span class="own">((?:<strong class="dn">Cheapest<\/strong>, )?[^<]*typical[^<]*)<\/span>/gi)].map(m => m[1].replace(/<[^>]*>/g, '')), ['Cheapest, $40.00 under typical', '$30.00 under typical', 'The typical price', '$10.00 over typical', '$20.50 over typical']);
-  match(page([]), /<p class="saving">\$40\.00 under typical<\/p>/);
+  deepEqual([...page([]).matchAll(/<span class="own">((?:<strong class="dn">Cheapest<\/strong>, )?[^<]*typical[^<]*)<\/span>/gi)].map(m => m[1].replace(/<[^>]*>/g, '')), ['Cheapest, $40 under typical', '$30 under typical', 'The typical price', '$10 over typical', '$20.50 over typical']);
+  match(page([]), /<p class="saving">\$40 under typical<\/p>/);
   doesNotMatch(html(productView(priced(...'ABCDE'.split('').map(s => [s, 190])), {checked: () => 'Prices'})), /class="saving"/, 'nothing is saved when they all ask the same');
   doesNotMatch(page([[on(-20), 250]]), /class="good"/, 'three weeks say too little');
-  match(page([[on(-40), 250], [on(-9), 150], [on(-2), 190]]), /class="here" x1="40\.0%" x2="40\.0%".*40-day low \$150\.00<\/span><strong>In the middle<\/strong><span class="mut">High \$250\.00/);
+  match(page([[on(-40), 250], [on(-9), 150], [on(-2), 190]]), /class="here" x1="40\.0%" x2="40\.0%".*40-day low \$150<\/span><strong>In the middle<\/strong><span class="mut">High \$250/);
   match(page([[on(-40), 250], [on(-9), 190]]), /<strong>Lowest in 40 days<\/strong>/);
-  match(page([[on(-40), 250], [on(-9), 190]]), /▼ 24%<\/span> since last week, was \$250\.00|About the same as last week/);
+  match(page([[on(-40), 250], [on(-9), 190]]), /▼ 24%<\/span> since last week, was \$250|About the same as last week/);
 });
 test('more like this: two from its set, then the same kind of product, all in stock, and never itself', () => {
   const thing = (type, set, shops, more) => [...'ABCDEFGH'].slice(0, shops).map(s => listing({store: 'Shop ' + s, type, set, key: `English|${type}|${set}`, name: `${set} ${type}`, image: `https://x.example/${slug(set + type)}.jpg`, ...more}));
@@ -835,13 +866,13 @@ test('the report’s page arrives whole, and stays off search engines until ther
     equal(now.status, 200);
     equal(hidden(now), false);
     for (const words of ['<title>Pokémon TCG prices in Australia this week | PokePrice</title>', '<link rel="canonical" href="https://pokeprice.org/price-report">', 'The week to 17 January 2027 at Australian shops: 1 product cheaper and 0 dearer']) ok(now.head.includes(words), words);
-    for (const words of ['Sunday 17 January 2027', '>1</b>', '>0</b>', 'Out of 5 products in stock at five shops or more. In-stock prices from 7:12 am Sydney time, postage not included.', 'At Shop 1, best of 6', 'href="/product/a-tin-english"', '▼ 13%', 'was $80.00', 'How we work it out', 'on 17 January next to its cheapest price on 10 January', 'not advice', 'href="/price-report/2027-01-10"']) ok(now.main.includes(words), words);
+    for (const words of ['Sunday 17 January 2027', '>1</b>', '>0</b>', 'Out of 5 products in stock at five shops or more. In-stock prices from 7:12 am Sydney time, postage not included.', 'At Shop 1, best of 6', 'href="/product/a-tin-english"', '▼ 13%', 'was $80', 'How we work it out', 'on 17 January next to its cheapest price on 10 January', 'not advice', 'href="/price-report/2027-01-10"']) ok(now.main.includes(words), words);
     doesNotMatch(now.main, /See the newest report/, 'it is the newest');
     for (const p of [before, now]) { doesNotMatch(p.main, /<button|style=| on[a-z]+=|undefined|NaN|\[object/); equal(p.body.match(/<h1/g).length, 1); match(p.main, /class="b[^"]* hold" aria-hidden="true"/); }
     equal(JSON.parse(/<script type="application\/json" id="first">([^]*?)<\/script>/.exec(now.body)[1]).date, '2027-01-17', 'the browser reads the same file from the page');
     const old = await at(done.files, '/price-report/2027-01-10');
     for (const words of ['<title>Pokémon TCG prices in Australia, 10 January 2027 | PokePrice</title>', '<link rel="canonical" href="https://pokeprice.org/price-report/2027-01-10">']) ok(old.head.includes(words), words);
-    for (const words of ['href="/price-report">See the newest report', 'Now $70.00', 'Dearer this week', '▲ 30%, was $100.00. In stock at 6 shops']) ok(old.main.includes(words), words);
+    for (const words of ['href="/price-report">See the newest report', 'Now $70', 'Dearer this week', '▲ 30%, was $100. In stock at 6 shops']) ok(old.main.includes(words), words);
     for (const path of ['/price-report/2027-01-11', '/price-report/soon', '/price-report/..%2Fdata']) { const p = await at(done.files, path); equal(p.status, 404, path); match(p.main, /We can’t find that report/); }
     const nothing = await at(new Map(), '/price-report');
     deepEqual([nothing.status, hidden(nothing), /comes out on a Sunday soon/.test(nothing.main)], [200, true, true], 'before the first check that makes the file');
@@ -906,11 +937,11 @@ test('a set’s page arrives with real products on its colour, the price of a pa
     deepEqual([p.status, hidden(p), asked.length, p.main.match(/<h1/g).length], [200, false, 1, 1]);
     ok(p.main.includes(`<section class="set-banner"><svg aria-hidden="true"><rect width="100%" height="100%" fill="${setColour('Delta Reign')}"></rect></svg><div class="set-pics" aria-hidden="true">`));
     const pics = p.main.split('class="set-pics"')[1].split('</div>')[0];
-    deepEqual([...pics.matchAll(/<a class="type-(\w+)" href="([^"]*)" tabindex="-1"><img class="photo" alt="" [^>]*src="([^"]*)">/g)].map(m => m.slice(1)), [['box', 'booster-box'], ['pack', 'booster-pack'], ['blister', '3-pack-blister', 'blister']].map(([kind, name, file = name]) => [kind, `/product/delta-reign-${name}-english`, `https://x.example/delta-reign-${file}.jpg`]), 'from the products it lists, and neither the keyboard nor a screen reader stops there');
+    deepEqual([...pics.matchAll(/<a class="type-(\w+)" href="([^"]*)" tabindex="-1"><span class="disc"><img class="photo" alt="" [^>]*src="([^"]*)">/g)].map(m => m.slice(1)), [['box', 'booster-box'], ['pack', 'booster-pack'], ['blister', '3-pack-blister', 'blister']].map(([kind, name, file = name]) => [kind, `/product/delta-reign-${name}-english`, `https://x.example/delta-reign-${file}.jpg`]), 'from the products it lists, and neither the keyboard nor a screen reader stops there');
     equal(pics.match(/<img/g).length, 3);
     match(text, /\|Delta Reign\|Out since \|[^|]*\|\. In stock at 5 shops\.\|What each pack comes to\|\$\|7\|50\|for a sleeved pack\|\$\|7\|85\|a pack, in a blister of 3\|\$\|8\|a pack, in a booster box of 36\|\$\|10\|a pack, in an Elite Trainer Box of 9, on pre-order\|In this set\|Filter all 8 products\|6 products\|/);
     for (const link of ['/product/delta-reign-sleeved-pack-english', '/browse?set=Delta+Reign&#38;stock=any', '/set/flowing-fists', '/set/a', '/set/b', '/browse']) ok(p.main.includes(`href="${link}"`), link);
-    match(text, /\|More sets\|Browse all products\|Flowing Fists\|in 37 days\|4 shops\|A\|3 shops\|B\|2 shops\|$/);
+    match(text, /\|More sets\|Browse all products\|Flowing Fists\|4 shops\|in 37 days\|A\|3 shops\|B\|2 shops\|$/);
     doesNotMatch(p.main, /href="\/set\/(delta-reign|c|d)"/, 'three others, and never itself');
     match(p.main, /<h3>Come back to this search<\/h3>.*<span class="b q hold" aria-hidden="true">.*?Watch this search<\/span>.*Check second-hand listings too\./);
     doesNotMatch(p.main, /<button|<input|class="[^"]*(filters|kinds|strip)|style=/, 'the filters are in Browse');
@@ -983,12 +1014,12 @@ test('Home’s parts stay away until they have something real to show', () => {
   doesNotMatch(front(HOME, {}, [release('Flowing Fists', 0)]), /Comes out/, 'it’s out');
   const few = front([...sold('Tin', 'A', same(4)), ...sold('Tin', 'B', same(3))]); equal(few.match(/<article class="tile type-collection">/g).length, 2, 'under eight, they’re all the same size');
   equal(front([...sold('Tin', 'Flowing Fists', same(3)), ...sold('Tin', 'Delta Reign', same(2))]).includes('Newest sets'), false, 'two sets aren’t a list');
-  const week = front(HOME, {past: Object.fromEntries(['Elite Trainer Box|A', 'Booster Pack|B', 'Booster Bundle|C', 'Blister|D'].map(k => ['English|' + k, [[on(-9), 125]]]))}); match(plain(week.split('Biggest price drops this week')[1]), /\|▼ 94%\|, was \$125\.00\|/); equal(week.split('Biggest price drops this week')[1].split('</section>')[0].match(/<article/g).length, 4);
+  const week = front(HOME, {past: Object.fromEntries(['Elite Trainer Box|A', 'Booster Pack|B', 'Booster Bundle|C', 'Blister|D'].map(k => ['English|' + k, [[on(-9), 125]]]))}); match(plain(week.split('Biggest price drops this week')[1]), /\|▼ 94%\|, was \$125\|/); equal(week.split('Biggest price drops this week')[1].split('</section>')[0].match(/<article/g).length, 4);
 });
-test('one of Home’s newest sets: when it comes out, or how many shops have it and since when', () => {
+test('one of Home’s newest sets: how many shops have it, then when it comes out or since when', () => {
   const page = front([...sold('Tin', 'One', same(3), {status: 'preorder'}), ...sold('Tin', 'Two', same(2), {status: 'preorder'}), ...sold('Tin', 'Three', same(1)), ...sold('Tin', 'Four', same(4))], {sets: ['One', 'Two', 'Three', 'Four']}, [release('One', 5), release('Two', 1), release('Three', -200)]);
   const rows = [...page.split('Newest sets')[1].split('</section>')[0].matchAll(/<li><a href="\/set\/(\w+)">.*?<\/li>/g)].map(m => [m[1], m[0].replace(/<img[^>]*>/, '').replace(/<[^>]*>/g, '|').replace(/\|+/g, '|')]);
-  deepEqual(rows, [['one', '|One|in 5 days|3 shops| with pre-orders|'], ['two', '|Two|tomorrow|2 shops| with pre-orders|'], ['three', `|Three|1 shop| with it in stock|${new Date((today() - 200) * 864e5).toLocaleDateString('en-AU', {month: 'short', year: 'numeric', timeZone: 'UTC'})}|`], ['four', '|Four|4 shops| with it in stock|']]);
+  deepEqual(rows, [['one', '|One|3 shops| with pre-orders|in 5 days|'], ['two', '|Two|2 shops| with pre-orders|tomorrow|'], ['three', `|Three|1 shop| with it in stock|${new Date((today() - 200) * 864e5).toUTCString().slice(8, 16)}|`], ['four', '|Four|4 shops| with it in stock|']]);
 });
 
 // ---------- the price of a pack ----------
@@ -1055,13 +1086,13 @@ test('what a budget buys, in words, with the most packs first', () => {
   const things = [sold('Booster Pack', 'Chaos Rising', same(3, 7.15)), sold('Sleeved Pack', 'Chaos Rising', same(3, 7.95)), sold('Booster Box', 'Delta Reign', same(3, 299)), sold('Booster Box', 'Perfect Order', same(3, 259.95)), sold('Blister', 'Flowing Fists', same(3, 26), {status: 'preorder', name: 'Flowing Fists Three-Booster Blister'}),
     sold('Booster Bundle', 'Pitch Black', same(3, 54.99)), sold('Elite Trainer Box', 'Flowing Fists', same(3, 109.9), {status: 'preorder'}), sold('Pokémon Center ETB', 'Pitch Black', same(3, 90))].flat(), buys = packBuys(group(world(things)).values());
   const rows = (amount, from = buys) => budgetRows(from, amount).map(r => plain(html([buyRow(r)])).slice(1, -1));
-  deepEqual(rows(300), ['41| packs|41 single packs of Chaos Rising, $293.15 all up', '36| packs|1 booster box of Perfect Order, $259.95 all up', '33| packs|11 three-pack blisters of Flowing Fists on pre-order, $286.00 all up',
+  deepEqual(rows(300), ['41| packs|41 single packs of Chaos Rising, $293.15 all up', '36| packs|1 booster box of Perfect Order, $259.95 all up', '33| packs|11 three-pack blisters of Flowing Fists on pre-order, $286 all up',
     '30| packs|5 booster bundles of Pitch Black, $274.95 all up', '18| packs|2 Elite Trainer Boxes of Flowing Fists on pre-order, $219.80 all up']);
-  deepEqual(rows(20), ['2| packs|2 single packs of Chaos Rising, $14.30 all up', '0| packs|Three-pack blisters start at $26.00, for Flowing Fists on pre-order', '0| packs|Booster bundles start at $54.99, for Pitch Black',
+  deepEqual(rows(20), ['2| packs|2 single packs of Chaos Rising, $14.30 all up', '0| packs|Three-pack blisters start at $26, for Flowing Fists on pre-order', '0| packs|Booster bundles start at $54.99, for Pitch Black',
     '0| packs|Elite Trainer Boxes start at $109.90, for Flowing Fists on pre-order', '0| packs|Booster boxes start at $259.95, for Perfect Order']);
   equal(rows(10)[0], '1| pack|1 single pack of Chaos Rising, $7.15 all up');
   const [pack] = rows(30, packBuys(group(world([...sold('Sleeved Pack', 'Chaos Rising', same(3, 6.95)), ...sold('Booster Pack', 'Chaos Rising', same(3, 7.15))])).values())); equal(pack, '4| packs|4 sleeved packs of Chaos Rising, $27.80 all up');
-  equal(rows(30, packBuys(group(world(sold('Blister', 'Prismatic Evolutions', same(3, 12), {name: 'Two-Booster Blister'}))).values()))[0], '4| packs|2 two-pack blisters of Prismatic Evolutions, $24.00 all up');
+  equal(rows(30, packBuys(group(world(sold('Blister', 'Prismatic Evolutions', same(3, 12), {name: 'Two-Booster Blister'}))).values()))[0], '4| packs|2 two-pack blisters of Prismatic Evolutions, $24 all up');
   const row = html([buyRow(budgetRows(buys, 300)[1])]); match(row, /^<li class="type-box"><a href="\/product\?id=English%7CBooster\+Box%7CPerfect\+Order">/); equal(row.match(/<i><\/i>/g).length, 36, 'a block for each pack'); match(row, /<span class="pack-blocks" aria-hidden="true">/);
   doesNotMatch(html([buyRow(budgetRows(buys, 20)[4])]), /pack-blocks/);
 });
@@ -1126,7 +1157,7 @@ function says(dots, name = [['name', 330]]) {
   const where = lines('shop', 444, 40), more = lines('small', 446 + where.length * 40, 34);
   return [name.map(([font, y]) => read(dots, font, 61, y)).join(' / '), sign + dollars + (cents && '.' + cents), where.join(' / '), more.join(' / '), read(dots, 'small', 64, 600)];
 }
-const SHOWN = {name: 'Delta Reign Booster Box', price: '$1,300.95', where: 'Cheapest in stock, at Shop A', more: 'Typical price $1,339.00 across 17 shops', small: 'Postage not included', date: '31 December 2026', type: 'box', pre: false};
+const SHOWN = {name: 'Delta Reign Booster Box', price: '$1,300.95', where: 'Cheapest in stock, at Shop A', more: 'Typical price $1,339 across 17 shops', small: 'Postage not included', date: '31 December 2026', type: 'box', pre: false};
 const drawn = more => look(Buffer.from(draw({...SHOWN, ...more})));
 
 test('a product’s picture says its name, price, shop and date, and has our address', () => {
@@ -1141,8 +1172,8 @@ test('a product’s picture says its name, price, shop and date, and has our add
 });
 test('a picture’s price is written the way the site writes it, on a tag that fits it', () => {
   const price = p => { const {dots} = drawn({price: p}); return [says(dots)[1], dots[386].lastIndexOf(2)]; };
-  deepEqual(['$300.00', '$0.99', '$12.50', '$9,789.00', '$88,888.88'].map(p => price(p)[0]), ['$300', '$0.99', '$12.50', '$9,789', '$88,888.88']); // no cents when they're .00
-  ok(price('$9.00')[1] < price('$9.95')[1] && price('$9.95')[1] < price('$1,234.50')[1]);
+  deepEqual(['$300', '$0.99', '$12.50', '$9,789', '$88,888.88'].map(p => price(p)[0]), ['$300', '$0.99', '$12.50', '$9,789', '$88,888.88']); // no cents when they're .00
+  ok(price('$9')[1] < price('$9.95')[1] && price('$9.95')[1] < price('$1,234.50')[1]);
   const {dots} = drawn();
   ok(dots.slice(382, 554).every((row, y) => row[140] === 2 && row[63] === row[0] && (y > 29 && y < 142) === (row[64] === 2)) && dots[381][140] !== 2 && dots[554][140] !== 2, 'its left-hand corners are cut off, and it’s 172 dots tall');
   ok(dots[468].subarray(98, 115).some(v => v > 1 && v !== 2), 'and it has a hole');
@@ -1155,7 +1186,7 @@ test('a picture’s colours are the ones the site uses for each kind of product,
   for (const k of kinds) deepEqual(colours({type: k})(0), rgb(new RegExp(`\\.type-${k}\\{--type:([^}]+)\\}`).exec(css)[1]), k);
   const of = colours(), edge = /\.shelf-edge\{[^}]*linear-gradient\(([^,]+),(.+?) 38%,([^)]+)\)/.exec(css).slice(1).map(rgb), near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) < 3);
   deepEqual([of(1), of(2), colours({pre: true})(2)], [rgb('#fff'), rgb(named.tag), rgb(named['tag-pre'])]);
-  deepEqual([0, 1, 2, 3, 4, 5].map(n => of(40 + n * 15)), ['ink', 'accent', 'text', 'text-muted', 'accent', 'tag-text'].map(n => rgb(named[n])), 'the name, logo, shop, small print, address and price');
+  deepEqual([0, 1, 2, 3, 4, 5].map(n => of(40 + n * 15)), ['tag-text', 'tag-text', 'text', 'text-muted', 'accent', 'tag-text'].map(n => rgb(named[n])), 'the name, logo, shop, small print, address and price');
   deepEqual([of(4), of(25)], [edge[0], edge[2]], 'the edge of the shelf');
   ok(near(of(12), edge[1]) && drawn().dots.slice(372, 394).every((row, n) => row.subarray(700).every(v => v === 4 + n)));
   for (const [type, kind] of [...Object.entries(GROUPS).flatMap(([kind, {types}]) => types.map(type => [type, kind])), ['Something new', 'collection']]) for (const status of ['in', 'preorder']) {
@@ -1173,10 +1204,10 @@ test('long names get smaller, then stop in dots, and nothing runs into anything 
     'Dream Painting Vol.2 – Water Ecology / Figurine Set (Simplified Chinese) (Display / Case (12 Boxes)) and more words than there / is room for on three lines');
   equal(said({name: 'AV'.repeat(10) + 'A'})[0], 'AV'.repeat(10) + 'A'); // these fit on one line because they sit so close together
   match(said({name: 'word '.repeat(80)}, long(4))[0], /^((word )+\/ ){3}(word )+\w+…$/);
-  equal(said({price: '$190.00', where: 'Cheapest in stock, at The Pokémon Boys Collectables'})[2], 'Cheapest in stock, at The Pokémon Boys / Collectables');
+  equal(said({price: '$190', where: 'Cheapest in stock, at The Pokémon Boys Collectables'})[2], 'Cheapest in stock, at The Pokémon Boys / Collectables');
   match(said({more: 'word '.repeat(60)})[3], /^(word )+\/ (word )+\w*…$/, 'two lines at most, so it never reaches the postage');
   for (let n = 0; n < 6; n++) match(said({where: 'i'.repeat(n) + ' a, (b)'.repeat(40)})[2], /[ab)]…$/, 'wherever it stops, not after a space, a comma or an opening bracket');
-  for (const name of ['W'.repeat(200), 'word '.repeat(80), NASTY.repeat(3), 'gjpqy '.repeat(6), 'Tin', '光', '']) for (const price of ['$88,888.88', '$1.00', 'Sold out']) {
+  for (const name of ['W'.repeat(200), 'word '.repeat(80), NASTY.repeat(3), 'gjpqy '.repeat(6), 'Tin', '光', '']) for (const price of ['$88,888.88', '$1', 'Sold out']) {
     const {dots} = drawn({name, price, where: 'Wy'.repeat(60), more: 'Wy'.repeat(60)}), end = dots[386].lastIndexOf(2) + 1, same = (rows, what) => ok(rows.every(row => row.every(v => v === row[0])), `${what}: ${name.slice(0, 20)} ${price}`);
     ok(end > 200 && end < 760, 'the tag leaves room for what’s beside it');
     ok(dots.every(row => row.subarray(0, 56).every(v => v === row[0]) && row.subarray(1141).every(v => v === row[0])), 'the sides are clear');
@@ -1194,13 +1225,13 @@ test('letters we don’t have become plain ones, or are left out with their brac
 test('what a picture says depends on who has it, and it never names a dearer shop', () => {
   const words = (items, releases) => { const g = json(dated(items, releases), 'product/delta-reign-booster-box-english.json'); return pictureWords(fromFile(g), Date.parse('2026-11-30T14:01Z') / 1000); }, at = (store, price, status = 'in') => listing({store: 'Shop ' + store, price, status});
   const many = words([at('A', 10), at('B', 20), at('D', 30), at('E', 40), at('F', 50), at('G', 5, 'preorder')]);
-  deepEqual(many, {name: 'Delta Reign Booster Box', price: '$10.00', where: 'Cheapest in stock, at Shop A', more: 'Typical price $30.00 across 5 shops', small: 'Postage not included', date: '1 December 2026', type: 'box', pre: false}); // the day it was in Brisbane when the prices were checked
+  deepEqual(many, {name: 'Delta Reign Booster Box', price: '$10', where: 'Cheapest in stock, at Shop A', more: 'Typical price $30 across 5 shops', small: 'Postage not included', date: '1 December 2026', type: 'box', pre: false}); // the day it was in Brisbane when the prices were checked
   const some = (...list) => { const {price, where, more, small} = words(...list); return [price, where, more, small].filter(Boolean).join(' / '); };
-  equal(some([at('A', 10)]), '$10.00 / In stock at Shop A / Postage not included');
+  equal(some([at('A', 10)]), '$10 / In stock at Shop A / Postage not included');
   equal(some([at('A', 1234.5, 'listed'), at('B', 9, 'sold')]), '$1,234.50 / Check stock with Shop A / Postage not included');
-  equal(some([at('C', 10), at('B', 20)]), '$10.00 / Cheapest in stock, at Shop C / This price may be out of date / Postage not included'); // Shop C didn't answer last time
-  equal(some([at('A', 10, 'preorder')], [release('Delta Reign', 5, {date: '2099-02-06'})]), '$10.00 / Pre-order at Shop A / Comes out on 6 February 2099 / Postage not included');
-  equal(some([at('A', 10, 'preorder')], [release('Delta Reign', -3)]), '$10.00 / Pre-order at Shop A / Postage not included'); // it's out already
+  equal(some([at('C', 10), at('B', 20)]), '$10 / Cheapest in stock, at Shop C / This price may be out of date / Postage not included'); // Shop C didn't answer last time
+  equal(some([at('A', 10, 'preorder')], [release('Delta Reign', 5, {date: '2099-02-06'})]), '$10 / Pre-order at Shop A / Comes out on 6 February 2099 / Postage not included');
+  equal(some([at('A', 10, 'preorder')], [release('Delta Reign', -3)]), '$10 / Pre-order at Shop A / Postage not included'); // it's out already
   equal(some([at('A', 10, 'sold')]), 'Sold out / At Shop A');
   equal(some([at('C', 10, 'sold'), at('B', 20, 'sold')]), 'Sold out / At both shops that list it');
   equal(some([at('A', 10, 'sold'), at('B', 20, 'sold'), at('D', null, 'sold')]), 'Sold out / At all 3 shops that list it');
@@ -1209,13 +1240,13 @@ test('a product’s page leads to its picture, and the address changes when the 
   const path = '/product/delta-reign-booster-box-english', tag = p => /<meta property="og:image" content="https:\/\/pokeprice\.org(\/[^"]*)">\s+<meta property="og:image:width" content="1200">\s+<meta property="og:image:height" content="630">\s+<meta property="og:image:alt" content="([^"]*)">/.exec(p.head) || [];
   const page = await open(path), [, link, alt] = tag(page);
   match(link, /^\/picture\/delta-reign-booster-box-english\.png\?[a-z0-9]+$/);
-  match(alt, /^Delta Reign Booster Box, \$300\.00\. Cheapest in stock, at Shop A\. Postage not included\. \d+ [A-Z][a-z]+ 20\d\d$/);
+  match(alt, /^Delta Reign Booster Box, \$300\. Cheapest in stock, at Shop A\. Postage not included\. \d+ [A-Z][a-z]+ 20\d\d$/);
   const r = await open(link);
   deepEqual([r.status, r.headers.get('content-type'), r.headers.get('cache-control'), r.headers.get('x-content-type-options')], [200, 'image/png', 'public, max-age=600', 'nosniff']);
   deepEqual(says(look(r.bytes).dots), ['Delta Reign Booster Box', '$300', 'Cheapest in stock, at Shop A', '', 'Postage not included']);
   const g = fromFile(json(files, 'product/delta-reign-booster-box-english.json')), same = pictureWords(g, g.checked);
   equal(pictureLink(g, same), link); // the Share button in the browser works it out the same way
-  for (const more of [{price: '$299.00'}, {where: 'Cheapest in stock, at Shop B'}, {date: '1 January 2020'}]) ok(pictureLink(g, {...same, ...more}) !== link, JSON.stringify(more));
+  for (const more of [{price: '$299'}, {where: 'Cheapest in stock, at Shop B'}, {date: '1 January 2020'}]) ok(pictureLink(g, {...same, ...more}) !== link, JSON.stringify(more));
   for (const other of ['/', '/browse', '/set/delta-reign', '/shop/shop-a', '/shops', '/releases', '/privacy', '/product/nothing']) { const p = other === '/' ? {head: shell} : await open(other); equal(tag(p)[1], '/share.png', other); equal(p.head.match(/og:image"/g).length, 1, other); }
 });
 test('a picture that isn’t there, has moved, or can’t be made', async () => {
@@ -1410,10 +1441,10 @@ test('the watchlist has each product once, however many ways it’s watched', as
   const {bays, named, tabs, page} = await watchlist([{...box, alert: 'target', target: 250}, {...box, shop_id: 'shop-2', alert: 'stock'}, {...box, shop_id: 'shop-3', alert: 'target', target: 330}, {...box, shop_id: 'old-shop'}, {term: FF, label: 'Flowing Fists Booster Box', shop_id: 'shop-1'}], stock, {checks: id => id !== 'old-shop'});
   equal(bays.length, 2);
   const dr = named('Delta Reign Booster Box'), ff = named('Flowing Fists Booster Box'), about = b => say(find(b, classed('bay-info')));
-  match(about(dr), /^Delta Reign Booster Box \$299\.00 In stock Best at Shop 1, in stock at 3 shops \$8\.31 a pack Email me at \(\$\) for Delta Reign Booster Box More alert choices for Delta Reign Booster Box \$49\.00 to go Also at /);
-  deepEqual(find(find(dr, classed('also')), x => x.tag === 'li').map(say), ['old-shop We no longer check this shop, so this watch is paused. Remove Delta Reign Booster Box at old-shop', 'Shop 2 $310.00 In stock or pre-order opens Edit Delta Reign Booster Box at Shop 2', 'Shop 3 $330.00 $330.00 or less, reached Edit Delta Reign Booster Box at Shop 3']);
-  match(about(ff), /^Flowing Fists Booster Box \$280\.00 Pre-order At Shop 1\. You only watch this shop\. /);
-  deepEqual(tabs, ['All (2)', 'All shops (1)', 'One shop (2)', 'Target reached (1)']); match(page, /2 items\. \$299\.00 to buy the 1 in stock today\./); doesNotMatch(page, /Pre-order emails|Watched searches/);
+  match(about(dr), /^Delta Reign Booster Box \$299 In stock Best at Shop 1, in stock at 3 shops \$8\.31 a pack Email me at \(\$\) for Delta Reign Booster Box More alert choices for Delta Reign Booster Box \$49 to go Also at /);
+  deepEqual(find(find(dr, classed('also')), x => x.tag === 'li').map(say), ['old-shop We no longer check this shop, so this watch is paused. Remove Delta Reign Booster Box at old-shop', 'Shop 2 $310 In stock or pre-order opens Edit Delta Reign Booster Box at Shop 2', 'Shop 3 $330 $330 or less, reached Edit Delta Reign Booster Box at Shop 3']);
+  match(about(ff), /^Flowing Fists Booster Box \$280 Pre-order At Shop 1\. You only watch this shop\. /);
+  deepEqual(tabs, ['All (2)', 'All shops (1)', 'One shop (2)', 'Target reached (1)']); match(page, /2 items\. \$299 to buy the 1 in stock today\./); doesNotMatch(page, /Pre-order emails|Watched searches/);
   equal(find(dr, x => x.attributes['aria-pressed'])[0].attributes['aria-label'], 'Watch Delta Reign Booster Box'); equal(find(ff, x => x.attributes['aria-pressed'])[0].attributes['aria-label'], 'Watch Flowing Fists Booster Box at Shop 1');
   const {bays: [only]} = await watchlist(Array.from({length: 6}, (_, k) => ({...box, shop_id: 'shop-' + (k + 1)})), sold('Booster Box', 'Delta Reign', [299, 310, 330, 340, 350, 360]));
   match(about(only), /At Shop 1, the cheapest of the 6 shops you watch /); equal(find(find(only, x => x.tag === 'details'), x => x.tag === 'li').length, 3); match(about(only), /Shop 3 .* 3 more shops Shop 4 /);
@@ -1422,13 +1453,13 @@ test('the watchlist says whose price it is, and how the other shops are going', 
   const box = {term: DR, label: 'Delta Reign Booster Box'}, at = (...all) => all.map(([n, price, status = 'in']) => ({...sold('Booster Box', 'Delta Reign', [price])[0], store: 'Shop ' + n, status})), one = (n, more) => ({...box, shop_id: 'shop-' + n, ...more});
   const about = async (rows, items, how) => { const {bays: [b]} = await watchlist(rows, items, how); return [say(find(b, classed('bay-info'))[0].children.filter(x => ['price-tag', 'st', undefined].some(c => c ? classed(c)(x) : x.tag === 'span'))), find(find(b, classed('also')), x => x.tag === 'li').map(say).join(' / '), find(b, x => x.tag === 'details').length]; };
   for (const [rows, items, ...want] of [
-    [[box], at([1, 299], [2, 250, 'preorder'], [3, 200, 'sold']), '$299.00 In stock Best at Shop 1 $8.31 a pack', '', 0],
-    [[box], at([1, 299], [2, 310], [3, 250, 'preorder'], [4, 200, 'sold']), '$299.00 In stock Best at Shop 1, in stock at 2 shops $8.31 a pack', '', 0],
-    [[one(1)], at([1, 299, 'sold'], [2, 310]), '$299.00 Sold out Last price at Shop 1. You only watch this shop.', '', 0],
+    [[box], at([1, 299], [2, 250, 'preorder'], [3, 200, 'sold']), '$299 In stock Best at Shop 1 $8.31 a pack', '', 0],
+    [[box], at([1, 299], [2, 310], [3, 250, 'preorder'], [4, 200, 'sold']), '$299 In stock Best at Shop 1, in stock at 2 shops $8.31 a pack', '', 0],
+    [[one(1)], at([1, 299, 'sold'], [2, 310]), '$299 Sold out Last price at Shop 1. You only watch this shop.', '', 0],
     [[one(1)], at([1, null, 'sold'], [2, 310]), 'No price Sold out At Shop 1. You only watch this shop.', '', 0],
     [[one(5)], at([1, 299]), 'Not listed now at shop-5. You only watch this shop.', '', 0],
-    [[one(1), one(2), one(3)], at([1, 250, 'sold'], [2, 310], [3, 300]), '$300.00 In stock At Shop 3, the cheapest of the 3 shops you watch $8.33 a pack', 'Shop 1 Sold out, was $250.00 Your general settings Edit Delta Reign Booster Box at Shop 1 / Shop 2 $310.00 Your general settings Edit Delta Reign Booster Box at Shop 2', 0],
-    [[box, one(1), one(2), one(3)], at([1, null, 'sold'], [2, 310, 'preorder'], [4, 299]), '$299.00 In stock Best at Shop 4 $8.31 a pack', 'Shop 1 Sold out Your general settings Edit Delta Reign Booster Box at Shop 1 / Shop 2 $310.00, pre-order Your general settings Edit Delta Reign Booster Box at Shop 2 / shop-3 Not listed there now Your general settings Edit Delta Reign Booster Box at shop-3', 0],
+    [[one(1), one(2), one(3)], at([1, 250, 'sold'], [2, 310], [3, 300]), '$300 In stock At Shop 3, the cheapest of the 3 shops you watch $8.33 a pack', 'Shop 1 Sold out, was $250 Your general settings Edit Delta Reign Booster Box at Shop 1 / Shop 2 $310 Your general settings Edit Delta Reign Booster Box at Shop 2', 0],
+    [[box, one(1), one(2), one(3)], at([1, null, 'sold'], [2, 310, 'preorder'], [4, 299]), '$299 In stock Best at Shop 4 $8.31 a pack', 'Shop 1 Sold out Your general settings Edit Delta Reign Booster Box at Shop 1 / Shop 2 $310, pre-order Your general settings Edit Delta Reign Booster Box at Shop 2 / shop-3 Not listed there now Your general settings Edit Delta Reign Booster Box at shop-3', 0],
   ]) deepEqual(await about(rows, items), want);
   const paused = [one(1)], none = {checks: () => false}, {bays: [b]} = await watchlist(paused, at([1, 299]), none);
   deepEqual(await about(paused, at([1, 299]), none), ['We no longer check Shop 1, so this watch is paused.', '', 0]);
@@ -1437,7 +1468,7 @@ test('the watchlist says whose price it is, and how the other shops are going', 
 test('the watchlist shows a week’s change for all shops, with the biggest drop first', async () => {
   const box = {term: DR, label: 'Delta Reign Booster Box'}, fists = {term: FF, label: 'Flowing Fists Booster Box'}, stock = [...sold('Booster Box', 'Delta Reign', [299]), ...sold('Booster Box', 'Flowing Fists', [210])], past = {[DR]: [[on(-20), 350]], [FF]: [[on(-20), 300]]};
   const {bays, main} = await watchlist([box, fists], stock, {past}), about = b => say(find(b, classed('bay-info')));
-  match(about(bays[0]), /^Flowing Fists Booster Box \$210\.00 In stock At Shop 1 ▼ 30% since last week \$5\.83 a pack Email me/); match(about(bays[1]), /^Delta Reign Booster Box \$299\.00 In stock At Shop 1 ▼ 15% since last week /);
+  match(about(bays[0]), /^Flowing Fists Booster Box \$210 In stock At Shop 1 ▼ 30% since last week \$5\.83 a pack Email me/); match(about(bays[1]), /^Delta Reign Booster Box \$299 In stock At Shop 1 ▼ 15% since last week /);
   deepEqual([find(main.children, x => /^h[1-6]$/.test(x.tag)).map(x => x.tag + ' ' + say(x)), document.title], [['h1 Your shelf', 'h2 Products you watch', 'h3 Flowing Fists Booster Box', 'h3 Delta Reign Booster Box'], 'Watchlist, PokePrice']);
   match(about((await watchlist([{...box, shop_id: 'shop-1'}], stock, {past})).bays[0]), /At Shop 1\. You only watch this shop\. \$8\.31 a pack Email me/, 'the history is for every shop, so it says nothing about one');
   match(about((await watchlist([box], stock, {past: {[DR]: [[on(-20), 299]]}})).bays[0]), /At Shop 1 \$8\.31 a pack Email me/, 'the same price as last week');
@@ -1452,9 +1483,9 @@ test('the watchlist keeps what no shop lists any more', async () => {
 test('the dashboard has what hit their price, what it would cost, and the last 30 days', async () => {
   const box = {term: DR, label: 'Delta Reign Booster Box'}, fists = {term: FF, label: 'Flowing Fists Booster Box'}, stock = [...sold('Booster Box', 'Delta Reign', [299, 310]), ...sold('Booster Box', 'Flowing Fists', [210])], past = {[DR]: [[on(-20), 350], [on(-3), 320]], [FF]: [[on(-20), 300], [on(-9), 210]]};
   for (const [rows, sparks, words] of [
-    [[wants(300), fists], 2, '1 item hit your price Prices checked Add something to watch At your price Delta Reign Booster Box At Shop 1. Your target is $300.00. $299.00 Buy See all shops Your watchlist Open watchlist 2 items. $509.00 to buy them all today. ▼ $51.00 since last week. Delta Reign Booster Box At Shop 1 $299.00 ▼ 15% Flowing Fists Booster Box At Shop 1 $210.00 No change'],
-    [[{...box, shop_id: 'shop-2'}, fists], 1, 'Hi, me@example.com Prices checked Add something to watch Your watchlist Open watchlist 2 items. $520.00 to buy them all today. Delta Reign Booster Box At Shop 2 $310.00 Flowing Fists Booster Box At Shop 1 $210.00 No change'],
-    [[box, {...fists, shop_id: 'shop-9'}], 1, 'Delta Reign Booster Box is down 15% this week Prices checked Add something to watch Your watchlist Open watchlist 2 items. $299.00 to buy the 1 in stock today. ▼ $51.00 since last week. Delta Reign Booster Box At Shop 1 $299.00 ▼ 15% Flowing Fists Booster Box Not listed there now'],
+    [[wants(300), fists], 2, '1 item hit your price Prices checked Add something to watch At your price Delta Reign Booster Box At Shop 1. Your target is $300. $299 Buy See all shops Your watchlist Open watchlist 2 items. $509 to buy them all today. ▼ $51 since last week. Delta Reign Booster Box At Shop 1 $299 ▼ 15% Flowing Fists Booster Box At Shop 1 $210 No change'],
+    [[{...box, shop_id: 'shop-2'}, fists], 1, 'Hi, me@example.com Prices checked Add something to watch Your watchlist Open watchlist 2 items. $520 to buy them all today. Delta Reign Booster Box At Shop 2 $310 Flowing Fists Booster Box At Shop 1 $210 No change'],
+    [[box, {...fists, shop_id: 'shop-9'}], 1, 'Delta Reign Booster Box is down 15% this week Prices checked Add something to watch Your watchlist Open watchlist 2 items. $299 to buy the 1 in stock today. ▼ $51 since last week. Delta Reign Booster Box At Shop 1 $299 ▼ 15% Flowing Fists Booster Box Not listed there now'],
     [[{...box, shop_id: 'gone'}, {term: 'English|Tin|Old', label: 'Old Tin'}], 0, 'Hi, me@example.com Prices checked Add something to watch Your watchlist Open watchlist 2 items. None are in stock today. Delta Reign Booster Box We no longer check this shop, so this watch is paused. Old Tin No shop we check lists it now'],
   ]) { const {main, page} = await watchlist(rows, stock, {past, page: 'dashboard', checks: id => id !== 'gone'}); deepEqual([page, find(main.children, x => x.tag === 'svg' && String(x.attributes.class).startsWith('spark')).length], [words, sparks]); }
 });
@@ -1466,14 +1497,14 @@ test('the watchlist says how far each price has to go, and what we’d email abo
     ['there', wants(299), box([299]), 'At your price now'],
     ['only on pre-order', wants(300), box([299], {status: 'preorder'}), 'Waiting for stock'],
     ['pre-orders count', wants(300, pre), box([299], {status: 'preorder'}), 'At your price now Pre-orders count too.'],
-    ['a cheaper pre-order is there', wants(300, pre), both(320, 290), 'At your price now $290.00 on pre-order at Shop 9 Pre-orders count too.'],
-    ['a cheaper pre-order is nearer', wants(300, pre), both(320, 310), '$10.00 to go From $310.00 on pre-order at Shop 9 Pre-orders count too.'],
+    ['a cheaper pre-order is there', wants(300, pre), both(320, 290), 'At your price now $290 on pre-order at Shop 9 Pre-orders count too.'],
+    ['a cheaper pre-order is nearer', wants(300, pre), both(320, 310), '$10 to go From $310 on pre-order at Shop 9 Pre-orders count too.'],
     ['none of either', wants(300, pre), box([299], {status: 'sold'}), 'Waiting for stock or a pre-order Pre-orders count too.'],
     ['sold out', wants(300), box([299], {status: 'sold'}), 'Waiting for stock'],
     ['the shop has to be asked', wants(300), box([299], {status: 'listed'}), 'Waiting for stock'],
     ['nobody lists it', wants(300), sold('Tin', 'Delta Reign', [30]), 'Waiting for stock'],
-    ['the email has gone', wants(250, {alert: null, hit_at: '2026-12-30T12:00:00Z'}), box([299]), 'We told you on 30 December, when it reached $250.00, so this alert is off. Turn it on again for Delta Reign Booster Box'],
-    ['the email has gone, and it’s still there', wants(299, {alert: null, hit_at: '2026-12-30T12:00:00Z'}), box([299]), 'At your price now We told you on 30 December, when it reached $299.00, so this alert is off. Turn it on again for Delta Reign Booster Box'],
+    ['the email has gone', wants(250, {alert: null, hit_at: '2026-12-30T12:00:00Z'}), box([299]), 'We told you on 30 December, when it reached $250, so this alert is off. Turn it on again for Delta Reign Booster Box'],
+    ['the email has gone, and it’s still there', wants(299, {alert: null, hit_at: '2026-12-30T12:00:00Z'}), box([299]), 'At your price now We told you on 30 December, when it reached $299, so this alert is off. Turn it on again for Delta Reign Booster Box'],
   ]) { const {under, bays} = await watchlist([row], items), hit = classed('is-hit')(find(bays[0], classed('price-ask'))[0]); equal(under(0), ask + words, why); equal(hit, words.startsWith('At your price now'), why); }
   for (const [more, words] of [[{alert: 'percent', percent: 12.5}, 'Moves by 12.5%'], [{alert: 'stock'}, 'In stock or pre-order opens'], [{alert: 'any'}, 'Any change']]) equal((await watchlist([wants(null, more)], box([299]))).under(0), `Email me when ${words} Edit the alert for Delta Reign Booster Box`);
   for (const [target, shown, more] of [[250, '250'], [84.95, '84.95'], [1234.5, '1234.50'], [250, '', {alert: null, hit_at: '2026-12-30T12:00:00Z'}]]) equal(find((await watchlist([wants(target, more)], box([299]))).bays[0], x => x.attributes.name === 'target')[0].value, shown);
@@ -1528,8 +1559,8 @@ function notifier(agent = 'Mozilla/5.0 (Linux; Android 16) Chrome/143', open = [
 }
 test('a notification shows what it was sent, and something even when that can’t be read', async () => {
   const w = notifier();
-  await w.push(JSON.stringify({title: 'X Tin', body: 'Down to $79.00', to: '/product/x', tag: 'n1', icon: 'https://cdn.shopify.com/a.jpg', at: 1700000000}));
-  deepEqual(JSON.parse(JSON.stringify(w.shown[0])), {title: 'X Tin', body: 'Down to $79.00', tag: 'n1', lang: 'en-AU', icon: 'https://cdn.shopify.com/a.jpg', badge: '/icon-mark.png', timestamp: 1700000000000, data: {to: '/product/x'}});
+  await w.push(JSON.stringify({title: 'X Tin', body: 'Down to $79', to: '/product/x', tag: 'n1', icon: 'https://cdn.shopify.com/a.jpg', at: 1700000000}));
+  deepEqual(JSON.parse(JSON.stringify(w.shown[0])), {title: 'X Tin', body: 'Down to $79', tag: 'n1', lang: 'en-AU', icon: 'https://cdn.shopify.com/a.jpg', badge: '/icon-mark.png', timestamp: 1700000000000, data: {to: '/product/x'}});
   for (const odd of [undefined, 'not json', 'null', '{}', '{"title": 5, "body": {"a": 1}, "icon": "javascript:alert(1)", "at": "soon"}']) await w.push(odd);
   equal(w.shown.length, 6);
   for (const n of w.shown.slice(1)) deepEqual([n.title, n.body, n.icon, n.timestamp], ['Something you watch has changed', '', '/icon-192.png', undefined]); // Safari stops delivering to a site that shows nothing
