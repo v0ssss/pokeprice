@@ -101,7 +101,7 @@ export function split({data, past = {}, days = {}, before = [], old = {}, sites 
   for (const [path, what] of report.files) add(path, what);
   add('price-reports.json', report.record);
 
-  const links = ['/', '/browse', '/releases', '/shops', '/open', ...(report.dates.length ? ['/price-report'] : []), ...report.dates.map(d => '/price-report/' + d), ...[...pages.types, ...pages.sets].map(p => p[1]), ...[...groups.values()].filter(g => g.total >= MANY).map(g => '/product/' + g.slug).sort()];
+  const links = ['/', '/browse', '/releases', '/shops', '/open', '/about', ...(report.dates.length ? ['/price-report'] : []), ...report.dates.map(d => '/price-report/' + d), ...[...pages.types, ...pages.sets].map(p => p[1]), ...[...groups.values()].filter(g => g.total >= MANY).map(g => '/product/' + g.slug).sort()];
   files.set('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${links.map(l => `<url><loc>${SITE}${l}</loc></url>`).join('\n')}\n</urlset>\n`);
   add('names.json', {names, moved});
   return files;

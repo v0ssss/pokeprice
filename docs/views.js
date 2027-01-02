@@ -1,6 +1,6 @@
 // Parts of a page that are the same in the browser and in the page Cloudflare sends first. cloudflare/html.mjs runs them there,
 // so nothing in here may look at the browser: no window, no location, no waiting. Shop titles only ever go in as text.
-import {STOCK, PLURAL, LANGS, GROUPS, groupOf, shops, slug, today, dayOf, isOut, weekChange, goodPrice, typical, listingNotes, priceLimits, shopsWithin, newFilters, maxPrice, DEFAULT_STOCK, sorts, browseLink, releaseMonths, SHOP_SORTS, sortShops, stockStep, showcase} from './data.js';
+import {STOCK, PLURAL, LANGS, GROUPS, groupOf, shops, slug, today, dayOf, isOut, weekChange, goodPrice, typical, listingNotes, priceLimits, shopsWithin, newFilters, maxPrice, filtered, DEFAULT_STOCK, sorts, browseLink, releaseMonths, SHOP_SORTS, sortShops, stockStep, showcase} from './data.js';
 import {packsInside, perPack, toOpen} from './packs.js';
 import {h, put, icon, svg, shape, slider, money, price, plural, day, productLink, status, disc, face, picture, shopLink, flag, cross, mark, send, letter} from './ui.js';
 import {setColour} from './art.js';
@@ -240,12 +240,13 @@ export const compareWords = g => [g.total > 1 ? `Compare ${g.total} shops` : 'Se
 // One button for everything and one for each kind, with a real product over its name. `make` makes them: buttons in the browser, and links in the page
 // Cloudflare sends. The photos come from faces() in data.js.
 export const kinds = (photos, make) => h('div', {class: 'types', role: 'group', 'aria-label': 'Kind of product'}, ['', ...Object.keys(GROUPS)].map(k => make(k, face(photos?.[k]), h('span', null, k ? GROUPS[k].label : 'Everything'))));
-export const field = (label, control, wide) => h('label', {class: wide && 'wide'}, h('span', null, label), control);
+export const everyLanguage = () => [h('span', null, 'All', h('span', {class: 'rest'}, ' languages'))]; // phones only show the first word
+export const field = (label, control, cls) => h('label', {class: cls}, h('span', null, label), control);
 // The filters need a script. The page Cloudflare sends only keeps their place, so nothing moves when they arrive. `f` is what the page is about.
 export function filterSpace(f) {
-  const cell = (label, value, cls = 'pick') => field(label, h('span', {class: 'in ' + cls}, value), cls === 'wide'), chip = (label, on) => h('span', {class: 'chip', 'aria-pressed': String(on)}, label), about = [f.type, f.set, f.store].filter(Boolean);
-  return h('div', {class: 'space', 'aria-hidden': 'true'}, h('div', {class: 'strip'}, cell('Search', 'Product, set or type', 'wide'), cell('Product type', f.type || 'All product types'), cell('Set', f.set || 'All sets'), cell('Shop', f.store || 'All shops'), cell('Sort', sorts()[0][1]), cell('Highest price', 'Max $', '')),
-    h('div', {class: 'pills'}, h('div', null, ['All languages', ...LANGS].map((l, n) => chip(l, !n))), h('div', null, Object.entries(STOCK).map(([s, label]) => chip(label, f.stock.includes(s)))), h('span', {class: 'link'}, 'Clear all filters'),
+  const cell = (label, value, cls) => field(label, h('span', {class: cls ? 'in' : 'in pick'}, value), cls), chip = (label, on) => h('span', {class: 'chip', 'aria-pressed': String(on)}, label), about = [f.type, f.set, f.store].filter(Boolean);
+  return h('div', {class: 'space', 'aria-hidden': 'true'}, h('div', {class: 'strip'}, cell('Search', 'Product, set or type', 'wide'), cell('Highest price', 'Max $', 'max'), cell('Product type', f.type || 'All product types'), cell('Set', f.set || 'All sets'), cell('Shop', f.store || 'All shops'), cell('Sort', sorts()[0][1])),
+    h('div', {class: 'pills'}, h('div', null, [everyLanguage(), ...LANGS].map((l, n) => chip(l, !n))), h('div', null, Object.entries(STOCK).map(([s, label]) => chip(label, f.stock.includes(s)))), filtered(f) && h('span', {class: 'link'}, 'Clear all filters'),
       about.length > 0 && h('div', null, about.map(label => h('span', {class: 'chip act'}, label, cross())))));
 }
 

@@ -220,7 +220,7 @@ def wording(title, set_, kind):
         t = re.sub(r"\b\d\d (?:booster )?packs\b", " ", t)  # how many packs are in one
     if kind in ("Booster Box", "Booster Pack"):
         if re.search(r"\bgem (?:pack )?vol\b", t):  # some shops add the Pokemon on the front, or that it's a slim box. They all are
-            t = re.sub(r"\b(?:eevee|gengar|horizons?|psyduck|slim|20\d\d)\b", " ", t)
+            t = re.sub(r"\b(?:eevee|gengar|horizons?|psyduck|applin|slim|20\d\d)\b", " ", t)
         if not re.search(r"\bbase\b|\bxy (?:booster|\d)", t):  # "XY Steam Siege" is "Steam Siege"
             t = re.sub(r"\bxy\b", " ", t)
     drop = FILLER | EXTRA | WITHOUT.get(kind, set())

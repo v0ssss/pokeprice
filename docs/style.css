@@ -129,6 +129,7 @@ summary::-webkit-details-marker{display:none}
 .srch svg{position:absolute;left:14px;top:50%;margin-top:-10px;color:#5a608f;pointer-events:none}
 .srch .in{padding-left:44px}
 .hd .srch{max-width:360px}
+.hd .found{left:auto;width:max(100%,360px)}
 .ft{background:var(--footer);color:#fff;font-size:15px;--text-muted:#b4bae0;--block:#1c2047;--hover:#2a3075;--text:#fff;--selected:#b1bbfd;--selected-text:#101122}
 .ft>div{padding-block:clamp(36px,5vw,64px)}
 .theme{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-bottom:24px}
@@ -194,6 +195,19 @@ summary::-webkit-details-marker{display:none}
 @container (min-width:1025px) and (max-width:1229.9px){.bays{grid-template-columns:repeat(5,minmax(0,1fr))}.n5{display:flex}}
 @container (min-width:1230px){.bays{grid-template-columns:repeat(6,minmax(0,1fr))}.n6{display:flex}}
 
+/* what's under a search box while someone types */
+.found{position:absolute;z-index:6;inset:100% 0 auto;margin-top:4px;background:#fff;color:var(--ink);box-shadow:0 0 0 3px var(--ink);font-size:16px;--text-muted:#4a5080;--rule:#d9dcf5}
+.found a{display:flex;align-items:center;min-height:56px;text-decoration:none}
+.found li a{gap:12px;padding:5px 14px 5px 5px;border-bottom:2px solid var(--rule)}
+.found li a>span:not(.price){flex:1;min-width:0}
+.found strong{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:15px;font-weight:700;line-height:1.25}
+.found span.mut{display:block}
+.found .th.s{width:52px}
+.found .price{flex:none;font-size:28px}
+.found .found-all{min-height:50px;padding:0 14px;font-weight:700;text-decoration:underline}
+.found a:hover{background:var(--pale)}
+.found a:focus-visible{outline-offset:-3px;box-shadow:inset 0 0 0 6px var(--ink)!important}
+
 /* browse */
 .browse>:is(.warn,div:has(>.about)){margin-top:20px}
 .types{--type:#2c3270;display:grid;grid-template-columns:repeat(7,1fr);margin:22px 0 4px}
@@ -205,7 +219,9 @@ summary::-webkit-details-marker{display:none}
 .types :is([aria-pressed=true],.on)>:last-child{margin:0 5px 5px;min-height:41px;background:#fff;color:var(--ink)}
 .types :focus-visible{position:relative;z-index:1}
 /* each field fills its white block, with its name written over the top of it */
-.strip{display:grid;grid-template-columns:1.9fr repeat(4,1.1fr) .9fr;gap:4px}
+.strip{display:grid;grid-template-columns:1.9fr .9fr repeat(4,1.1fr);gap:4px}
+.max-says{grid-area:2/2/3/-1;padding:4px 0;color:var(--check);font-size:15px;font-weight:650}
+.max-says:empty{position:absolute} /* it has to stay on the page to be read out */
 .strip label{position:relative;display:block;background:var(--field);color:var(--ink);line-height:1}
 .strip label>span:first-child{position:absolute;z-index:1;left:14px;top:9px;font-size:13px;font-weight:650;pointer-events:none}
 .strip .in{display:block;min-height:62px;padding-top:23px;padding-bottom:3px;line-height:36px;white-space:nowrap;overflow:hidden}
@@ -221,6 +237,8 @@ summary::-webkit-details-marker{display:none}
 .instead:empty{position:absolute} /* it has to stay on the page to be read out, but must not leave a gap */
 #results~.b,.shelf+p{margin-top:22px}
 .shelf+p{display:flex;align-items:center;min-height:48px} /* as tall as the button that takes its place */
+.none+div:not(:empty){margin-top:36px}
+.none+div h2{margin-bottom:18px}
 .none{display:flex;flex-direction:column;align-items:flex-start;gap:10px 0;padding:44px 28px;background:var(--pale);color:var(--ink)}
 .none p{max-width:54ch;margin-bottom:8px}
 .note{background:var(--hover);padding:6px 16px;column-gap:20px}
@@ -229,31 +247,41 @@ summary::-webkit-details-marker{display:none}
 .note.say{padding:14px 16px}
 @media (scripting:none){.space,.dark{display:none}}
 @media (max-width:1000px){
-  .strip{grid-template-columns:repeat(3,1fr)}
-  .strip .wide{grid-column:1/-1}
-  .strip>:last-child{grid-column:span 2}
+  .strip{grid-template-columns:repeat(4,1fr)}
+  .strip .wide{grid-column:span 3}
+  .max-says{grid-column:1/-1;text-align:right}
 }
+/* the kinds stay in one row, and it moves sideways when they don't all fit. Part of the next one shows that there's more */
 @media (max-width:820px){
-  .types{grid-template-columns:repeat(4,1fr)}
-  .types>*{font-size:14px}
-  .face{padding-top:8px}
-  .face .disc{width:min(82%,92px)}
-  .types>:first-child{grid-column:span 2}.types>:first-child .disc{width:min(41%,92px)}
+  .types{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(82px,1fr);margin:16px calc(-1*var(--side)) 4px;padding-inline:var(--side);overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:none}
+  .types>*{font-size:13px;font-stretch:88%}
+  .types>*>:last-child{min-height:40px;padding:4px 6px}
+  .types :is([aria-pressed=true],.on)>:last-child{margin:0 4px 4px;min-height:36px}
+  .types :focus-visible{outline-offset:-3px;box-shadow:inset 0 0 0 6px var(--ink)!important}
+  .face{padding-top:7px}
+  .face .disc{width:min(78%,84px)}
 }
 @media (max-width:559px){
-  .strip{grid-template-columns:repeat(2,1fr)}
-  .strip>:last-child{grid-column:1/-1}
+  .strip{grid-template-columns:repeat(6,1fr)}
+  .strip label{grid-column:span 3}.strip .wide{grid-column:span 4}.strip .max{grid-column:span 2}
+  .strip .in{min-height:54px;padding-top:20px;line-height:31px}
+  .strip label>span:first-child{top:7px}
+  .strip :is(select,.pick){background-position:right 12px bottom 9px}
+  .pills{gap:8px 18px;margin-bottom:18px}
+  .pills>div:nth-child(-n+2){width:100%}
+  .pills .rest{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)} /* only "All" shows, so the languages fit in one row */
+  .pills .chip:not(.act){flex:1 0 auto;justify-content:center;padding:0 7px;font-stretch:86%}
   .bay-info .b{font-size:14px}
 }
 
 /* home: its top has today's deal */
-.cover{--btn:var(--ink);--btn-text:#fff;--btn-hover:#2a3075;position:relative;isolation:isolate;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);align-items:center;gap:20px 40px;min-height:clamp(430px,44vw,570px);padding-block:0;background:var(--lilac);color:var(--ink)}
+.cover{--btn:var(--ink);--btn-text:#fff;--btn-hover:#2a3075;position:relative;z-index:2;isolation:isolate;overflow-x:clip;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.12fr);align-items:center;gap:20px 40px;min-height:clamp(430px,44vw,570px);padding-block:0;background:var(--lilac);color:var(--ink)}
 .cover-text{padding-block:36px}
 .cover-text>p{max-width:34ch;margin:16px 0 22px;font-size:19px;line-height:1.45;font-weight:500}
 .cover .warn{width:fit-content;margin:0 0 16px;padding:8px 12px;background:#fff;color:#a8430d;font-weight:650}
-.find{display:flex;gap:8px}
+.find{position:relative;display:flex;gap:8px}
 .cover .find{gap:0;min-height:60px}
-.cover .find>*{min-height:60px;font-size:18px}
+.cover .find>:is(.in,.b){min-height:60px;font-size:18px}
 .cover .find .b{flex:none}
 .short{display:flex;flex-wrap:wrap;gap:0 20px;margin-top:8px}
 .short a{display:inline-flex;align-items:center;min-height:44px;font-weight:650}
@@ -917,7 +945,7 @@ dialog::backdrop{background:#0b0c19cc}
 @media (max-width:430px){.nav a{font-stretch:86%}}
 @media (max-width:389px){.nav a{font-stretch:79%}.nav b{margin-left:4px;padding:0 4px}}
 @media (max-width:374px){.nav a{font-size:15px;font-stretch:70%}}
-@media (max-width:380px){.strip :is(select,.pick){font-stretch:80%}}
+@media (max-width:380px){.strip :is(select,.pick),.strip .max>span:first-child{font-stretch:80%;white-space:nowrap}.pills .chip:not(.act){padding:0 5px;font-size:14px;font-stretch:80%}}
 @media (max-width:370px){.alert-band.hold{min-height:497px}.cover-deal{min-height:372px}}
 @media (max-width:560px){
   #compare{width:100%;height:100vh;height:100dvh;max-height:none;margin:0}
