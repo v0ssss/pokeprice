@@ -7,11 +7,12 @@
 - `corrections.json`: the owner's corrections, applied by `classify()`. The README explains it.
 - `check.py`: reads shops that are due, compares with the last result, writes `data.json`, `days.json.gz` and `history.json`.
 - `.github/workflows/check.yml`: each run starts the next about 15 minutes later. It calls `prices.yml`, where one job reads the shops with no right to change this repository, and another saves the prices. Each shop is read about every 30 minutes, very large ones about every 90. It runs on `main`.
+- `measure.py` and `photos.yml`: after the prices are saved, they look at new photos to see where the product is in each. See "Measuring photos" below.
 - `split.mjs`: turns those files into the small ones the site reads. See "Addresses and small files" below.
 - `price-report.mjs`: makes the weekly price report, for `split.mjs`. See "The weekly price report" below.
 - `releases.json`: when things come out, from Pokémon's own announcements. See "The release calendar" below.
 - `docs/`: the whole site. It reads the small files from the `data` branch through `raw.githubusercontent.com`.
-- `docs/data.json`, `docs/history.json`, `docs/days.json.gz`, `docs/names.json` and `docs/price-reports.json` exist only while a check runs. Don't commit them: everything in `docs/` is published.
+- `docs/data.json`, `docs/history.json`, `docs/days.json.gz`, `docs/names.json`, `docs/price-reports.json` and `docs/photos.json` exist only while a check runs. Don't commit them: everything in `docs/` is published.
 
 Pushing changes to `check.py`, `catalog.py`, `split.mjs`, `price-report.mjs`, `corrections.json` or `stores.json` on `main` starts a check.
 
@@ -172,6 +173,17 @@ To switch it off, turn it off in Supabase first.
 - **Files need `/` in front** on Cloudflare, so `build.mjs` adds it. `docs/index.html` can't have it, because the old GitHub Pages address is a folder down and has to load `theme.js` to send people on.
 - **Limits:** Cloudflare's free plan runs the worker 100,000 times a day, with 10 ms of computing for each. Files don't count. Checked on 30 December 2026.
 - **Preview:** `cloudflare/preview.mjs` does the same on one computer and makes its own small files from the live prices. `preview.py` starts it.
+
+### Measuring photos
+
+Shops leave very different amounts of blank space around a product, so the site needs to know where it is in each photo to show them all at about the same size.
+
+- **Once each:** after the prices are saved, `photos.yml` runs `measure.py`. It looks at up to 100 photos it hasn't seen, one at a time with a second between them, the products most shops have first. It never asks for a photo again unless a shop changes it, which gives it a new address. One that doesn't load gets three tries.
+- **What's kept** is four numbers for each photo, in thousandths of the square it just fits in: `{"the photo's address": [left, top, width, height]}`. One that can't be measured is `0`. The photo itself is never saved.
+- **The shops' rules:** almost every photo is on Shopify's picture servers, and not the shop's own website. It follows `robots.txt` on both, asks for the small size the site shows, and leaves a host alone as soon as it says no.
+- **The record** is `photos.json` on a branch of its own, `photos`, because the `data` branch is replaced at every check. The next check copies it to `data`, where the preview finds it. Losing it means looking at every photo again.
+- **Kept apart:** the job that opens photos can't change this repository, and the one that saves the numbers checks that they're only numbers. Nothing about prices waits for either.
+- A product counts as anything that isn't nearly white, leaving out a few stray dots. A photo with a dark background isn't measured, because it fills its circle.
 
 ### The redesign
 

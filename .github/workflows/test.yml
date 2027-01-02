@@ -14,8 +14,9 @@ jobs:
         with: {python-version: "3.12"}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
         with: {node-version: "24"}
-      - run: pip install -r requirements.txt
+      - run: pip install -r requirements.txt -r requirements-photos.txt
       - run: python test_check.py
+      - run: python test_measure.py
       - run: node --test alerts/test.mjs cloudflare/test.mjs cloudflare/open.test.mjs
   # Says which settings are in place and look right, never what they are, because these logs are public.
   settings:

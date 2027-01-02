@@ -28,7 +28,10 @@ jobs:
             git show FETCH_HEAD:price-reports.json > docs/price-reports.json || rm docs/price-reports.json  # the record of weekly price reports
             git show FETCH_HEAD:card-prices.json > docs/card-prices.json || rm docs/card-prices.json  # what single cards sell for. Without it, it starts again from docs/cards/prices.json
             git show FETCH_HEAD:card-shops.json > docs/card-shops.json || rm docs/card-shops.json  # what each shop charges for single cards. Without it, it starts again
+            git show FETCH_HEAD:photos.json > docs/photos.json || rm docs/photos.json  # where the product is in each photo, as it was last time
             cp docs/data.json before.json
+            # and the newest, from photos.yml. There are none at first, and trouble with them never holds up the prices
+            if git fetch --depth 1 origin photos && git show FETCH_HEAD:photos.json > newest.json && python -c "import json; json.load(open('newest.json'))"; then mv newest.json docs/photos.json; fi
           fi
       - run: python check.py
         env:
@@ -42,6 +45,7 @@ jobs:
         run: |
           node split.mjs docs small before.json
           cp docs/data.json docs/history.json docs/days.json.gz docs/card-shops.json small
+          if [ -f docs/photos.json ]; then cp docs/photos.json small; fi
       - name: Read what single cards sell for
         # Once a day, for the page that opens pretend packs. Trouble here never holds up the shops' prices
         continue-on-error: true
