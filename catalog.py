@@ -72,7 +72,7 @@ LEFTOVER = [re.compile(p, f) for p, f in (
     # a promo card with its own number, or named after the box it came in: "ETB Promo", "UPC Night Promo Set"
     (r"\bpromo\b.*\b(?:svp|mep|swsh(?=[ -]?\d{3})|sm(?=[ -]?\d{3})|xy|bw)[ -]?\d{2,3}\b|\b\d{3} mep\b", re.I),
     (r"(?:\b(?:etb|upc|elite trainer box|ultra[ -]premium collection)\b\)?)(?: day| night| &| and)* promos?\b(?! packs?\b)", re.I),
-    # how worn something is, always in capitals. Mayhem Collectables sells the same thing as FS, MI or DMG: MI is the cheaper one with something wrong with it
+    # how worn something is, always in capitals. Mayhem Collectables lists the same thing with the condition FS, MI or DMG, and MI costs less than FS
     (r"\b(?:NM|LP|MP|HP|DMG)\b|\(MI\)", 0),
 )]
 ACCESSORY = re.compile(r"binder(?! collection)|portfolio|\bsleeves?\b|play ?mats?\b|deck box|deck protector|\bplush|squishmallow|funko|pop! |vinyl|\bmug\b|acrylic|protectors?\b|semi rigid|top ?loader|\bglass\b|candle"
@@ -94,10 +94,10 @@ TYPES = [  # order matters
     ("Blister", r"blister|check ?lane|\b3 (?:booster )?packs? (?:&|and|with) .*\bpromo\b"),
     ("Sleeved Pack", r"sleeved booster"),
     ("Deck", r"\bdecks?\b(?! box)|trainers? toolkit"),
-    ("Collection Box", r"collection|\bchest\b|\bex box\b|\bv(?:max|star)? box\b|gift box|surprise box|special (?:box|set)|hanger box|deluxe|briefcase|case file|calendar|\bstacking\b"),
+    ("Collection Box", r"collection|\bchest\b|\bex box(?:es)?\b|\bv(?:max|star)? box\b|gift box|surprise box|special (?:box|set)|hanger box|deluxe|briefcase|case file|calendar|\bstacking\b"),
     ("Booster Box", r"slim (?:pack )?box"),
     ("Booster Pack", r"booster|\bpacks?\b"),
-    ("Collection Box", r"\bbox\b"),
+    ("Collection Box", r"\bbox(?:es)?\b"),
 ]
 TYPES = [(n, re.compile(p)) for n, p in TYPES]
 # one of these per set, so set + type + language is enough to match shops

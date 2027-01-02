@@ -98,7 +98,8 @@ class Matching(unittest.TestCase):
         self.types("Ultra / Super Premium", "Scarlet & Violet Promos Charizard ex Ultra-Premium Collection", "30th Celebration UPC")
         self.types("Booster Pack", "Pokemon TCG YU NAGABA Promo Pack Eevee's card Japanese")
         self.types("Booster Box", "Mega Symphonia Booster Box (no shrink) - Japanese")
-        self.types("Collection Box", "Pokemon Trading Card Game Iono Premium Tournament Collection")  # "trading" has "ding" in it
+        self.types("Collection Box", "Pokemon Trading Card Game Iono Premium Tournament Collection",  # "trading" has "ding" in it
+                   "Pokemon TCG Ascended Heroes Mega ex Boxes (Meganium/Emboar/Feraligatr) (Mint (M) / Box / Anime)")
 
     def test_leaves_out_other_games(self):
         self.types(None, "Pokemon Marvel Super Heroes Commander Deck Avengers Assemble", "Pokemon Secrets of Strixhaven Lorehold Prerelease Pack", "Pokemon Teenage Mutant Ninja Turtles Play Booster Display", "Harry Potter & the Sorcerer's Stone Collectible Cards Booster Box", "TOMY Haikyu VOBACA BREAK Vol 2 English TCG - SINGLE Booster Pack")
