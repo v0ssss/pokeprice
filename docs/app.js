@@ -1,8 +1,9 @@
-import {STOCK, LANGS, TYPES, GROUPS, groupOf, faces, alike, group, fromIndex, fromFile, shops, search, results, newFilters, noFilters, readFilters, writeFilters, sorts, maxPrice,
+import {STOCK, LANGS, TYPES, GROUPS, groupOf, faces, alike, curly, group, fromIndex, fromFile, shops, search, results, newFilters, noFilters, readFilters, writeFilters, sorts, maxPrice, filtered, didYouMean, picks,
   pageFilters, browseLink, firstLook, inStock, shopList, sortShops, findShops, SHOP_SORTS, releaseList, releaseOf, isOut, coverDeal, newestSets, setFacts} from './data.js';
 import {h, put, cross, mark, letter, tick, lens, money, plural, ago, productLink, disc, picture, shopLink} from './ui.js';
 import {homePage} from './home.js';
-import {productView, productHead, listHead, filterWords, inWords, bay as lit, shelf, darkShelf, kinds, field, compareWords, parts, shopRows, preNote, secondHand, saveRow, named, shopsView, shopWall, shopPanel, SHOPS,
+import {suggest} from './suggest.js';
+import {productView, productHead, listHead, filterWords, inWords, bay as lit, shelf, darkShelf, kinds, field, everyLanguage, compareWords, parts, shopRows, preNote, secondHand, saveRow, named, shopsView, shopWall, shopPanel, SHOPS,
   setView, releasesView, comingPanel, RELEASES} from './views.js';
 import {weeklyView, weeklyHead} from './price-report.js';
 import {reportButton} from './wrong-match.js';
@@ -13,6 +14,7 @@ import * as pages from './account-pages.js';
 import * as alerts from './alert-pages.js';
 import * as phone from './phone.js';
 import * as legal from './legal.js';
+import {aboutView, ABOUT} from './about.js';
 window.ppStarted = true; // see the end of theme.js
 const count = import('./count.js').catch(() => null); // an ad blocker can stop this one, and the site works without it
 
@@ -213,13 +215,25 @@ async function mend() {
 // ---------- a product on a shelf ----------
 const bay = (g, best, more) => lit(g, best, {...more, corner: account.on && watchButton(asItem(g), g), button: h('button', {class: 'b q', type: 'button', 'aria-haspopup': 'dialog', onclick: () => compare(g)}, compareWords(g))});
 
+// ---------- what's under a search box while someone types ----------
+// The first five products, in the same order as the list they'd get, and how many there are in all. Someone who's on a page that only has one product
+// waits for the rest of them first.
+async function look(q) {
+  if (!data) {
+    await load();
+    if (!data) { failed = false; return null; } // the page they're on doesn't need them
+  }
+  const usual = {...newFilters(), q}, {found} = results(groups, usual, data.sets), all = found.length ? found : search(groups, {...usual, stock: []}, data.sets), meant = !all.length && didYouMean(groups, q);
+  return {found: all.slice(0, 5), all: all.length, href: browseLink(found.length ? usual : {...usual, stock: []}, data), meant: meant && {q: meant, href: browseLink({...newFilters(), q: meant}, data)}};
+}
+
 // ---------- home ----------
 // Its top shows and can be used before the prices are here. From then on the same page is filled in again when there are new ones.
 let front;
 function home() {
   if (front?.box.parentNode !== main) {
     const q = h('input', {class: 'in', type: 'search', 'aria-label': 'Search products', placeholder: 'Try “elite trainer box”', autocomplete: 'off', enterkeyhint: 'search'});
-    front = homePage(h('form', {class: 'find', role: 'search', onsubmit: e => { e.preventDefault(); go(browseLink({...newFilters(), q: q.value})); }}, q, h('button', {class: 'b ink', type: 'submit'}, 'Search')));
+    front = homePage(suggest(h('form', {class: 'find', role: 'search', onsubmit: e => { e.preventDefault(); go(browseLink({...newFilters(), q: q.value})); }}, q, h('button', {class: 'b ink', type: 'submit'}, 'Search')), q, look));
     put(main, front.box);
   }
   document.title = 'PokePrice: compare Pokémon TCG prices in Australia';
@@ -251,22 +265,25 @@ function browse() {
     s.sync = () => s.value = f[k];
     return field(label, s);
   };
-  const same = list => list.map(v => [v, v]), used = new Set([...groups.values()].map(g => g.set));
-  const max = h('input', {class: 'in num', inputmode: 'decimal', placeholder: 'Max $', autocomplete: 'off', enterkeyhint: 'done', oninput: () => later(() => f.max = max.value)});
+  const same = list => list.map(v => [v, curly(v)]), used = new Set([...groups.values()].map(g => g.set));
+  const max = h('input', {class: 'in num', inputmode: 'decimal', placeholder: 'Max $', autocomplete: 'off', enterkeyhint: 'done', 'aria-describedby': 'max-says', oninput: () => later(() => f.max = max.value)});
+  const maxSays = h('p', {id: 'max-says', class: 'max-says', role: 'status'});
   // phones have the list below all of this, so searching from the keyboard goes down to it
   const strip = h('form', {class: 'strip', role: 'search', onsubmit: e => { e.preventDefault(); document.activeElement.blur(); if (count.getBoundingClientRect().top > innerHeight * .6) count.scrollIntoView(); }},
-    field('Search', q, true), pick('Product type', 'type', [['', 'All product types'], ...same(Object.keys(TYPES))]), pick('Set', 'set', [['', 'All sets'], ...same((data.sets || []).filter(s => used.has(s)))]),
-    pick('Shop', 'store', [['', 'All shops'], ...same(Object.keys(data.stores).sort((a, b) => a.localeCompare(b)))]), pick('Sort', 'sort', sorts()), field('Highest price', max));
+    field('Search', q, 'wide'), field('Highest price', max, 'max'), maxSays, pick('Product type', 'type', [['', 'All product types'], ...same(Object.keys(TYPES))]), pick('Set', 'set', [['', 'All sets'], ...same((data.sets || []).filter(s => used.has(s)))]),
+    pick('Shop', 'store', [['', 'All shops'], ...same(Object.keys(data.stores).sort((a, b) => a.localeCompare(b)))]), pick('Sort', 'sort', sorts()));
   const chip = (label, is, fn) => {
     const b = h('button', {class: 'chip', type: 'button', onclick: () => change(fn)}, label);
     b.sync = () => b.setAttribute('aria-pressed', is());
     return b;
   };
-  const langs = [chip('All languages', () => !f.lang.length, () => f.lang = []), ...LANGS.map(l => chip(l, () => f.lang.includes(l), () => flip('lang', l)))];
+  const langs = [chip(everyLanguage(), () => !f.lang.length, () => f.lang = []), ...LANGS.map(l => chip(l, () => f.lang.includes(l), () => flip('lang', l)))];
   const stock = Object.keys(STOCK).map(s => chip(STOCK[s], () => f.stock.includes(s), () => flip('stock', s)));
-  const clear = () => change(() => Object.assign(f, noFilters())), taken = h('div', {role: 'group', 'aria-label': 'Chosen filters'});
-  const pills = h('div', {class: 'pills'}, h('div', {role: 'group', 'aria-label': 'Language'}, langs), h('div', {role: 'group', 'aria-label': 'Availability'}, stock), h('button', {class: 'link', type: 'button', onclick: clear}, 'Clear all filters'), taken);
-  const total = h('strong', {role: 'status'}), count = h('p', {class: 'count'}, total, ' ', h('span', {class: 'mut'}, checked())), list = h('div', {id: 'results'}), empty = h('div', {class: 'none'}), instead = h('div', {class: 'instead', role: 'status'}), shopInfo = h('div'), dates = h('div');
+  // back to how Browse starts, which is what's in stock or may be. The words they searched for and the order of the list stay
+  const start = () => ({...noFilters(), stock: newFilters().stock}), taken = h('div', {role: 'group', 'aria-label': 'Chosen filters'});
+  const clear = h('button', {class: 'link', type: 'button', onclick: () => { change(() => Object.assign(f, start())); langs[0].focus({preventScroll: true}); }}, 'Clear all filters');
+  const pills = h('div', {class: 'pills'}, h('div', {role: 'group', 'aria-label': 'Language'}, langs), h('div', {role: 'group', 'aria-label': 'Availability'}, stock), clear, taken);
+  const total = h('strong', {role: 'status'}), count = h('p', {class: 'count'}, total, ' ', h('span', {class: 'mut'}, checked())), list = h('div', {id: 'results'}), empty = h('div', {class: 'none'}), popular = h('div'), instead = h('div', {class: 'instead', role: 'status'}), shopInfo = h('div'), dates = h('div');
   const more = h('button', {class: 'b', type: 'button', onclick: () => { const n = shown; shown += PAGE; update(); list.querySelectorAll('.bay-info>a')[n]?.focus({preventScroll: true}); }}, 'Show more');
   const links = h('div', {class: 'col'});
 
@@ -274,12 +291,18 @@ function browse() {
     ...f.stock.map(s => ({k: 'stock', label: STOCK[s], off: () => flip('stock', s)})),
     ...f.lang.map(l => ({k: 'lang', label: l, off: () => flip('lang', l)})),
     ...(f.group ? [{k: 'group', label: GROUPS[f.group].name, off: () => f.group = ''}] : []),
-    ...['type', 'set', 'store'].filter(k => f[k]).map(k => ({k, label: f[k], off: () => f[k] = ''})),
+    ...['type', 'set', 'store'].filter(k => f[k]).map(k => ({k, label: curly(f[k]), off: () => f[k] = ''})),
     ...(maxPrice(f) ? [{k: 'max', label: `Up to ${money(maxPrice(f))}`, off: () => f.max = ''}] : [])];
   let on = [];
 
   function nothing() {
     const asked = f.q.trim(), without = search(groups, {...f, ...noFilters()}, data.sets).length;
+    if (!without && asked) {
+      const meant = didYouMean(groups, asked);
+      put(popular, h('h2', null, 'Popular products'), shelf(picks(groups, data.sets, 6).map(g => bay(g, g.items[0]))));
+      return put(empty, h('h2', null, 'No products match'), h('p', null, `No shop we check lists “${asked}”. ${meant ? `Did you mean ${meant}?` : 'Check the spelling or try fewer words.'}`),
+        meant && h('button', {class: 'b ink', type: 'button', onclick: () => { change(() => f.q = meant); title.focus({preventScroll: true}); }}, `Search for ${meant}`));
+    }
     // the right products, but not the right availability: say which, because taking off one stock filter alone wouldn't help
     const other = f.stock.length ? search(groups, {...f, stock: []}, data.sets) : [], n = other.length;
     if (n) return put(empty, h('h2', null, 'No products match'), h('p', null, `${plural(n, 'product')} would match, but ${other.every(x => x.best.status === 'sold') ? n === 1 ? 'it’s sold out' : 'they’re all sold out' : 'not with the availability you chose'}.`),
@@ -287,11 +310,10 @@ function browse() {
     // which filters, taken off one at a time, would bring something back?
     const blocking = on.filter(a => results(groups, {...f, [a.k]: noFilters()[a.k]}, data.sets).found.length);
     const names = list => new Intl.ListFormat('en-AU').format([...new Set(list.map(a => a.label))]);
-    put(empty, h('h2', null, 'No products match'), h('p', null,
-      !without && asked ? `No shop we check lists “${asked}”. Check the spelling or try fewer words.`
-        : blocking.length ? `In the way: ${names(blocking)}. Remove ${blocking.length > 1 ? 'one of them' : 'it'} to see more.`
-          : `These filters don’t have a product in common: ${names(on)}.`),
-      on.length > 0 && without > 0 && h('button', {class: 'b ink', type: 'button', onclick: () => { clear(); q.focus(); }}, 'Clear all filters'));
+    // when even the usual availability would leave nothing, it goes too
+    const usual = results(groups, {...f, ...start()}, data.sets).found.length;
+    put(empty, h('h2', null, 'No products match'), h('p', null, blocking.length ? `In the way: ${names(blocking)}. Remove ${blocking.length > 1 ? 'one of them' : 'it'} to see more.` : `These filters don’t have a product in common: ${names(on)}.`),
+      on.length > 0 && without > 0 && h('button', {class: 'b ink', type: 'button', onclick: () => { change(() => Object.assign(f, usual ? start() : noFilters())); q.focus(); }}, 'Clear all filters'));
   }
 
   function update() {
@@ -303,6 +325,10 @@ function browse() {
     document.title = about ? about.title : (f.q.trim() ? `${f.q.trim()}, ` : '') + 'Browse, PokePrice';
     if (q.value.trim() !== f.q.trim()) q.value = f.q;
     if (max.value.trim() !== f.max.trim()) max.value = f.max;
+    const wrong = /[^$\s]/.test(f.max) && !maxPrice(f);
+    max.setAttribute('aria-invalid', wrong);
+    put(maxSays, wrong && 'Use a number above 0, such as 150.');
+    clear.hidden = !filtered(f);
     [...kind.children, ...strip.querySelectorAll('select'), ...langs, ...stock].forEach(e => e.sync());
     total.textContent = plural(found.length, 'product');
     const words = filterWords(f);
@@ -326,6 +352,7 @@ function browse() {
     if (instead.dataset.for !== `${pre} ${found.length}`) { instead.dataset.for = `${pre} ${found.length}`; put(instead, preNote(pre, found.length)); } // it's read out each time it changes
     more.hidden = found.length <= shown;
     empty.hidden = found.length > 0;
+    put(popular);
     if (!found.length) nothing();
     // sorting and the usual availability aren't part of what's being watched
     const saved = writeFilters({...f, sort: 'shops'}), asked = saved && saved.length <= 500 && {kind: 'search', term: saved, label: words.join(', ').slice(0, 200)};
@@ -336,8 +363,10 @@ function browse() {
   }
   updateBrowse = update;
 
-  put(main, h('div', {class: 'browse'}, title, oldNotice(), shopInfo, dates, kind, strip, pills, h('h2', {class: 'hide'}, 'Products'), count, instead, list, empty, more), links);
+  put(main, h('div', {class: 'browse'}, title, oldNotice(), shopInfo, dates, kind, strip, pills, h('h2', {class: 'hide'}, 'Products'), count, instead, list, empty, popular, more), links);
   update();
+  const lit = kind.querySelector('[aria-pressed=true]'); // the buttons are wider than a phone
+  if (lit) kind.scrollLeft = lit.offsetLeft - (kind.clientWidth - lit.clientWidth) / 2;
 }
 
 // ---------- a set ----------
@@ -419,7 +448,7 @@ async function getPacks() {
   packs = m;
 }
 
-// ---------- pages and addresses: /, /browse?q=etb, /product/NAME, /set/NAME, /type/NAME, /shop/ID, /shops, /releases, /open?p=NAME, /price-report and the account pages ----------
+// ---------- pages and addresses: /, /browse?q=etb, /product/NAME, /set/NAME, /type/NAME, /shop/ID, /shops, /releases, /open?p=NAME, /price-report, /about and the account pages ----------
 // Cloudflare sends the first page with its words already in it (cloudflare/pages.mjs). From then on, pages are drawn here.
 const PRICES = {home, product, set: setPage, shops: shopsPage, releases: releasesPage, open: r => packs.open(r.params), 'price-report': weeklyPage, browse({kind, name, params}) {
   landed = null;
@@ -430,7 +459,7 @@ const PRICES = {home, product, set: setPage, shops: shopsPage, releases: release
 }};
 const LISTS = {dashboard: pages.dashboard, watchlist: pages.watchlist, alerts: alerts.alerts}; // these need the prices, and a login
 const FORMS = {login: () => pages.login(), register: pages.register, reset: pages.reset, 'new-password': r => pages.newPassword(r.params), confirm: r => pages.confirm(r.params), unsubscribe: r => alerts.unsubscribe(r.params)};
-const READ = {privacy: legal.privacy, terms: legal.terms, 'my-visits': legal.myVisits, missing: () => missing()};
+const READ = {about() { document.title = ABOUT.title; put(main, aboutView({by: config.RUN_BY, contact: config.CONTACT})); }, privacy: legal.privacy, terms: legal.terms, 'my-visits': legal.myVisits, missing: () => missing()};
 const ALL = {...PRICES, ...READ, ...(account.on ? {...LISTS, ...FORMS, settings: r => pages.settings(r.params)} : {})};
 const HIDDEN = ['new-password', 'confirm', 'unsubscribe']; // their codes stay after the #, because browsers never send that part to a server
 let from = '', fromBack; // the product or search someone was on before they went to log in, and the way back it had
@@ -621,6 +650,7 @@ function relist() { const y = scrollY; LISTS[view]?.(); scrollTo(0, y); }
 addEventListener('visibilitychange', () => { if (!document.hidden && account.user && !busy()) account.refresh(); }); // changes made on another device
 
 // ---------- header ----------
+suggest($('head-search'), $('head-search').querySelector('input'), look);
 $('head-search').addEventListener('submit', e => {
   e.preventDefault();
   go(browseLink({...newFilters(), q: e.target.querySelector('input').value}));

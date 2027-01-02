@@ -1,11 +1,11 @@
 // Answers every address on the site that isn't a file: the pages (see pages.mjs), the pictures shown with shared links (see picture.mjs), the
 // sitemap, the visitor counts, reports of wrong matches, and the Unsubscribe button email apps show.
-import {API, KEY} from '../.site/config.js'; // made by build.mjs just before this
+import * as config from '../.site/config.js'; // made by build.mjs just before this
 import {answer, pictured, unavailable} from './pages.mjs';
 import {draw} from './picture.mjs';
 import {HEADERS, PAGE} from './headers.mjs';
 
-const SITE = 'https://pokeprice.org', PRICES = 'https://raw.githubusercontent.com/v0ssss/pokeprice/data/';
+const {API, KEY} = config, SITE = 'https://pokeprice.org', PRICES = 'https://raw.githubusercontent.com/v0ssss/pokeprice/data/';
 const CODE = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const FRESH = 2 * 60e3, KEEP = 86400; // use a small file for 2 minutes, and keep it a day in case GitHub doesn't answer
 const send = (status, body, more) => new Response(body, {status, headers: {...HEADERS, ...more}});
@@ -105,7 +105,7 @@ export default {
 
     const shell = await (await env.ASSETS.fetch(new URL('/', url))).text();
     let result;
-    try { result = await answer(path, url.search, {shell, read: name => read(name, tools)}); } catch (e) { console.error(e.message); result = unavailable(shell, path); }
+    try { result = await answer(path, url.search, {shell, read: name => read(name, tools), about: config}); } catch (e) { console.error(e.message); result = unavailable(shell, path); }
     // an old address. Browsers may only remember this for a while, because better matching could change it again
     return result.to ? send(301, null, {Location: url.origin + result.to, 'Cache-Control': 'public, max-age=600'}) : page(result);
   },

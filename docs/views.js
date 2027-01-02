@@ -1,13 +1,13 @@
 // Parts of a page that are the same in the browser and in the page Cloudflare sends first. cloudflare/html.mjs runs them there,
 // so nothing in here may look at the browser: no window, no location, no waiting. Shop titles only ever go in as text.
-import {STOCK, PLURAL, LANGS, GROUPS, groupOf, shops, slug, today, dayOf, isOut, weekChange, goodPrice, typical, listingNotes, priceLimits, shopsWithin, newFilters, maxPrice, DEFAULT_STOCK, sorts, browseLink, releaseMonths, SHOP_SORTS, sortShops, stockStep, showcase} from './data.js';
+import {STOCK, curly, PLURAL, LANGS, GROUPS, groupOf, shops, slug, today, dayOf, isOut, weekChange, goodPrice, typical, listingNotes, priceLimits, shopsWithin, newFilters, maxPrice, filtered, DEFAULT_STOCK, sorts, browseLink, releaseMonths, SHOP_SORTS, sortShops, stockStep, showcase} from './data.js';
 import {packsInside, perPack, toOpen} from './packs.js';
 import {h, put, icon, svg, shape, slider, money, price, plural, day, productLink, status, disc, face, picture, shopLink, flag, cross, mark, send, letter} from './ui.js';
 import {setColour} from './art.js';
 import {historyPanel} from './chart.js';
 
 // ---------- what a page is called, in the tab, in search results and in shared links ----------
-export const named = g => g.name + (g.lang && g.lang !== LANGS[0] && !g.name.includes(g.lang) ? ` (${g.lang})` : '');
+export const named = g => curly(g.name) + (g.lang && g.lang !== LANGS[0] && !g.name.includes(g.lang) ? ` (${g.lang})` : '');
 export function productHead(g) {
   const best = g.items[0], now = best.status === 'in' ? `${money(best.price)} at ${best.store} is the ${g.total > 1 ? 'cheapest in stock' : 'price in stock'}.` : best.status === 'preorder' ? `On pre-order at ${best.store} for ${money(best.price)}.`
     : best.status === 'listed' ? `Listed at ${best.store} for ${money(best.price)}.` : 'Sold out at every shop we check.';
@@ -33,7 +33,7 @@ export function pictureLink(g, words) {
 }
 // `kind` is set, type or shop, and `name` is what the page is about
 export function listHead(kind, name) {
-  if (kind === 'type') name = PLURAL[name] || name;
+  name = kind === 'type' ? PLURAL[name] || name : kind === 'set' ? curly(name) : name;
   return {name, title: kind === 'shop' ? `Pokémon TCG prices at ${name} | PokePrice` : `${name}: Pokémon TCG prices in Australia | PokePrice`,
     description: kind === 'shop' ? `Sealed Pokémon TCG products at ${name}, with prices and stock beside other Australian shops.`
       : kind === 'set' ? `Compare prices and stock for sealed ${name} Pokémon TCG products across Australian shops.` : `${name}: compare Pokémon TCG prices and stock across Australian shops.`};
@@ -42,7 +42,7 @@ export function listHead(kind, name) {
 // What's been chosen, in words: the search, each filter, and the availability if it isn't the usual. A saved search is called this, and so is the way back to one.
 export function filterWords(f) {
   const usual = [...f.stock].sort().join() === [...DEFAULT_STOCK].sort().join(), q = f.q.trim(), top = maxPrice(f);
-  return [q && `“${q}”`, ...f.lang, f.group && GROUPS[f.group].name, f.type, f.set, f.store, top > 0 && `Up to ${money(top)}`,
+  return [q && `“${q}”`, ...f.lang, f.group && GROUPS[f.group].name, f.type, curly(f.set), f.store, top > 0 && `Up to ${money(top)}`,
     !usual && (new Intl.ListFormat('en-AU', {type: 'disjunction'}).format(f.stock.map(s => STOCK[s])) || 'Any availability')].filter(Boolean);
 }
 // a type's name inside a sentence: "booster boxes", but "Elite Trainer Boxes" and "Build & Battle boxes"
@@ -240,12 +240,13 @@ export const compareWords = g => [g.total > 1 ? `Compare ${g.total} shops` : 'Se
 // One button for everything and one for each kind, with a real product over its name. `make` makes them: buttons in the browser, and links in the page
 // Cloudflare sends. The photos come from faces() in data.js.
 export const kinds = (photos, make) => h('div', {class: 'types', role: 'group', 'aria-label': 'Kind of product'}, ['', ...Object.keys(GROUPS)].map(k => make(k, face(photos?.[k]), h('span', null, k ? GROUPS[k].label : 'Everything'))));
-export const field = (label, control, wide) => h('label', {class: wide && 'wide'}, h('span', null, label), control);
+export const everyLanguage = () => [h('span', null, 'All', h('span', {class: 'rest'}, ' languages'))]; // phones only show the first word
+export const field = (label, control, cls) => h('label', {class: cls}, h('span', null, label), control);
 // The filters need a script. The page Cloudflare sends only keeps their place, so nothing moves when they arrive. `f` is what the page is about.
 export function filterSpace(f) {
-  const cell = (label, value, cls = 'pick') => field(label, h('span', {class: 'in ' + cls}, value), cls === 'wide'), chip = (label, on) => h('span', {class: 'chip', 'aria-pressed': String(on)}, label), about = [f.type, f.set, f.store].filter(Boolean);
-  return h('div', {class: 'space', 'aria-hidden': 'true'}, h('div', {class: 'strip'}, cell('Search', 'Product, set or type', 'wide'), cell('Product type', f.type || 'All product types'), cell('Set', f.set || 'All sets'), cell('Shop', f.store || 'All shops'), cell('Sort', sorts()[0][1]), cell('Highest price', 'Max $', '')),
-    h('div', {class: 'pills'}, h('div', null, ['All languages', ...LANGS].map((l, n) => chip(l, !n))), h('div', null, Object.entries(STOCK).map(([s, label]) => chip(label, f.stock.includes(s)))), h('span', {class: 'link'}, 'Clear all filters'),
+  const cell = (label, value, cls) => field(label, h('span', {class: cls ? 'in' : 'in pick'}, value), cls), chip = (label, on) => h('span', {class: 'chip', 'aria-pressed': String(on)}, label), about = [f.type, curly(f.set), f.store].filter(Boolean);
+  return h('div', {class: 'space', 'aria-hidden': 'true'}, h('div', {class: 'strip'}, cell('Search', 'Product, set or type', 'wide'), cell('Highest price', 'Max $', 'max'), cell('Product type', f.type || 'All product types'), cell('Set', curly(f.set) || 'All sets'), cell('Shop', f.store || 'All shops'), cell('Sort', sorts()[0][1])),
+    h('div', {class: 'pills'}, h('div', null, [everyLanguage(), ...LANGS].map((l, n) => chip(l, !n))), h('div', null, Object.entries(STOCK).map(([s, label]) => chip(label, f.stock.includes(s)))), filtered(f) && h('span', {class: 'link'}, 'Clear all filters'),
       about.length > 0 && h('div', null, about.map(label => h('span', {class: 'chip act'}, label, cross())))));
 }
 
@@ -290,7 +291,7 @@ export function productView(g, {hist = [], at = Date.now() / 1000, checked, noti
     h('section', {class: 'product-hero'},
       h('div', {class: `media type-${groupOf(g.type)}`}, disc(g, 'l')),
       h('div', {class: 'copy'},
-        h('p', {class: 'mut kind'}, type ? h('a', {href: type}, g.type) : g.type, set && ' from ', set && h('a', {href: set}, g.set), g.lang && `, ${g.lang}`),
+        h('p', {class: 'mut kind'}, type ? h('a', {href: type}, g.type) : g.type, set && ' from ', set && h('a', {href: set}, curly(g.set)), g.lang && `, ${g.lang}`),
         h('h1', {class: g.name.length > 60 && 'long', tabindex: -1}, g.name),
         release && !isOut(release) && h('p', null, 'Comes out on ', dateOf(release), `. ${countdown(release)}.`),
         h('p', {class: 'now' + (best.price >= 1000 ? ' long' : '') + (sold ? ' was' : '')}, price(best.price)),

@@ -36,8 +36,34 @@ const single = w => w.length < 4 || w.endsWith('ss') ? w : w.replace(/(x|ch|sh)e
 export const words = s => (norm(s).match(/[a-z0-9]+/g) || []).map(single);
 export const plainWords = s => norm(s).replace(/[^a-z0-9]+/g, ' ');
 
+// ---------- what a product is called ----------
+// catalog.py names the usual kinds of product. The rest go by a shop's own title, without the words shops add to sell it, and with ordinary capitals.
+const SELLING = /\((?:[^()]*(?:www\.|\$\d|\b(?:cyber monday|black friday|clearance|in-?store)\b)[^()]*|mint \(m\)[^()]*|(?:new|fs|mi|unopened)|release date[^()]*)\)|\*/gi;
+const SEALED = /\bpokémon card product\b|(?:\bpokémon[\s:|–—-]*)?\b(?:tcg|(?:trading )?card game)\b(?! classic\b)|\b(?:factory |brand new )?sealed\b|\bbrand new\b|\bpre[- ]?orders?\b|\blocal pick[- ]?up only\b/gi;
+const LEAD = /^pokémon\b(?!['’]s| (?:cent(?:er|re)|go|day|league|worlds?|trainer|select|concierge)\b)[\s:|–—-]*(?=\S+ \S)/i; // "Pokémon" at the start of a name, unless it's part of it
+const SERIES = '(?:(?:scarlet & violet|mega evolution|sword & shield|sun & moon|xy)(?: [\\d.]+)?[\\s:|–—-]+)+';
+const AS_IS = /^(?:VMAX|VSTAR|GMAX|BREAK|UNION|WOTC|SWSH|NYCC|SDCC|NISB)$/, SHORT = /^(?:BOX|TIN|SET|NEW|ONE|TWO|RED|ART|DAY|KIT|LID|MEW|POP|PRE|FIG|UP|YU)$/, JOIN = /^(?:OF|AND|THE|WITH|FOR|IN|OR)$/;
+const CHINESE = /^(?:[([]?s(?:implified)?[- ]?chinese[)\]]?[\s:|–—-]*|s-(?=\d)|s (?=chasing ))(?=\S+ \S)/i; // the language has a place of its own
+const SMALL = /^(?:and|of|the|with|for|in|or|to|on|at|by|from|an?|ex|x|vs|per|each|its|both|no|cm|mm|ml|ct|pcs|nanoblock)$/;
+const capital = w => w[0].toUpperCase() + w.slice(1).toLowerCase();
+export const curly = s => s.replace(/(?<=\p{L})'/gu, '’'); // sets and releases keep a straight one in the data, because it's part of their name there
+export function tidy(title, set) {
+  const t = title.replace(/\s+/g, ' ').replace(/\bpok[eé]mon\b/gi, 'Pokémon').replace(SELLING, ' ').replace(SEALED, ' ').replace(/[([]\s*[)\]]/g, ' ').replace(/\s+/g, ' ')
+    .replace(/(?<=\b(?:box|tin|blister|deck|collection|pack|bundle))(?:[–-](?=\p{Lu})|—)/giu, m => ` ${m} `).replace(/(?: ?[:|–—-] (?=[:|–—-]))+/g, '').replace(/ {2,}/g, ' ').replace(/([([]) | (?=[)\]:,])/g, '$1').replace(/^[\s:|–—,-]+|[\s:|–—,-]+$/g, '').replace(LEAD, '').replace(CHINESE, '').replace(LEAD, '').replace(/\b(?:csv|cbb)\d+(?:\.\d)?c?\b/gi, m => m.toUpperCase()).replace(/(?: [|–—-])? Pokémon$/, '').replace(/(?<=\S \S.*)(?: [|–—-])? [([]?(?:assorted|random)(?: (?:art(?:work)?|designs?|styles?))?[)\]]?$/i, '').replace(/(?<=\d)(?:St|Nd|Rd|Th)\b/gi, m => m.toLowerCase());
+  const short = set ? t.replace(new RegExp(`^${SERIES}(?=${set.replace(/^Pokémon /, '').replace(/[^\p{L}\d ]/gu, '.')})`, 'iu'), '') : t; // a set says enough without its series
+  return curly((short || title).replace(/(?<![\p{L}\d.’'-])\p{L}+/gu, (w, at) => /^[A-Z]{4,}$/.test(w) && !AS_IS.test(w) || SHORT.test(w) ? capital(w) : JOIN.test(w) ? w.toLowerCase() : /^(?:Vmax|Vstar|Gx|Xy|Etb|Upc)$/.test(w) ? w.toUpperCase()
+    : /^(?:Ex|eX)$/.test(w) && at ? 'ex' : /^[a-z]{2,}$/.test(w) && !SMALL.test(w) ? capital(w) : w)).replace(/^\p{Ll}(?!x )/u, c => c.toUpperCase());
+}
+// Shops write the same name in many ways. This is the one most of them use, then the way most of those write its apostrophes, and the shortest of those.
+function called(items, set) {
+  const names = items.map(i => tidy(i.title, set)), votes = way => { const all = names.map(way), n = new Map(); for (const v of all) n.set(v, (n.get(v) || 0) + 1); return all.map(v => n.get(v)); };
+  const same = votes(plainWords), exact = votes(name => name.toLowerCase().replace(/[^\p{L}\d’]+/gu, ' ').trim());
+  return names.map((name, n) => ({name, n})).sort((a, b) => same[b.n] - same[a.n] || exact[b.n] - exact[a.n] || a.name.length - b.name.length)[0].name;
+}
+// what most of the listings say, when a few shops leave it out
+const usual = list => { const n = {}; for (const v of list) if (v) n[v] = (n[v] || 0) + 1; return Object.keys(n).sort((a, b) => n[b] - n[a])[0]; };
+
 // ---------- one entry per product, with every shop's listing inside ----------
-const tidy = t => t.replace(/^\s*(?:pok[eé]mon)?[\s:–—-]*(?:tcg|trading card game)?[\s:–—-]*/i, '').replace(/(?:\s*[([](?:new|fs|mi|sealed|unopened)[)\]])+$/i, '').trim() || t;
 export const shops = items => new Set(items.map(i => i.store)).size;
 // A product's photo is a shop's own. These shops have a dark or a busy background, or put their logo in each one, so another shop's photo comes first.
 // `dark` is for when there's no other: the photo then fills its place, because it can't sit on a colour.
@@ -69,9 +95,8 @@ export function group(data) {
   for (const g of groups.values()) {
     g.items.sort((a, b) => RANK[a.status] - RANK[b.status] || a.price - b.price);
     const f = g.items[0];
-    Object.assign(g, {type: f.type, set: f.set, lang: f.lang, kind: f.kind, total: shops(g.items), texts: [...new Set(g.items.map(i => i.text))],
-      ...photoOf(g.items),
-      name: f.name || tidy(g.items.map(i => i.title).sort((a, b) => a.length - b.length)[0])});
+    const set = usual(g.items.map(i => i.set)) || f.set, name = f.name ? curly(f.name) : called(g.items, set);
+    Object.assign(g, {type: f.type, set, lang: f.lang, kind: f.kind, total: shops(g.items), texts: [...new Set(g.items.map(i => i.text))], own: ' ' + plainWords([name, set, f.type, f.lang].filter(Boolean).join(' ')), ...photoOf(g.items), name});
   }
   return groups;
 }
@@ -95,7 +120,7 @@ export function fromIndex(d) {
     g.key = key || [g.lang, g.type, g.set].join('|');
     g.slug = address || usualSlug(g);
     for (let n = 0; n < flat.length; n += 4) g.items.push({store: shop[flat[n]], shop: d.stores[shop[flat[n]]].id, status: Object.keys(STOCK)[flat[n + 1]], price: flat[n + 2] ?? Infinity, changed: flat[n + 3], late: d.stores[shop[flat[n]]].ok === false});
-    groups.set(g.key, Object.assign(g, {kind: g.type === ACCESSORIES ? 'accessory' : 'sealed', total: shops(g.items), texts: extra.map(t => base + t)}));
+    groups.set(g.key, Object.assign(g, {kind: g.type === ACCESSORIES ? 'accessory' : 'sealed', total: shops(g.items), own: base, texts: extra.map(t => base + t)}));
   }
   return groups;
 }
@@ -200,7 +225,10 @@ export function releaseMonths(list, most = 3) {
 export const DEFAULT_STOCK = ['in', 'listed'];
 export const noFilters = () => ({stock: [], lang: [], group: '', type: '', set: '', store: '', max: ''});
 export const newFilters = () => ({q: '', sort: 'shops', ...noFilters(), stock: [...DEFAULT_STOCK]});
-export const maxPrice = f => { const n = parseFloat(String(f.max).replace(/[$,\s]/g, '')); return n > 0 ? n : 0; };
+// the highest price someone typed, or 0 if it isn't a number above zero
+export const maxPrice = f => { const typed = String(f.max).replace(/[$,\s]/g, ''), n = /^\d*\.?\d*$/.test(typed) ? parseFloat(typed) : 0; return n > 0 && n < 1e7 ? n : 0; };
+// has anything been chosen besides the words to search for and the order of the list?
+export const filtered = f => writeFilters({...f, q: '', sort: 'shops'}) !== '';
 
 // the ways to sort a list. The price per pack is only there when we know what's in some products
 export const sorts = () => [['shops', 'Most shops first'], ['new', 'Just restocked'], ['low', 'Cheapest first'], ...(COUNTS.size ? [['pack', 'Cheapest per pack']] : []), ['high', 'Dearest first']];
@@ -208,6 +236,7 @@ export const sorts = () => [['shops', 'Most shops first'], ['new', 'Just restock
 export function readFilters(params) {
   const f = newFilters(), list = (name, ok) => (params.get(name) || '').split(',').filter(v => ok.includes(v));
   for (const k of ['q', 'type', 'set', 'store', 'max']) f[k] = params.get(k) || '';
+  if (!maxPrice(f)) f.max = '';
   if (!f.type && Object.hasOwn(GROUPS, params.get('group') || '')) f.group = params.get('group'); // a type says more than its kind
   if (params.has('stock')) f.stock = list('stock', Object.keys(STOCK));
   f.lang = list('lang', LANGS);
@@ -216,26 +245,31 @@ export function readFilters(params) {
 }
 export function writeFilters(f) {
   const p = new URLSearchParams();
-  for (const k of ['q', 'group', 'type', 'set', 'store', 'max']) if (f[k].trim()) p.set(k, f[k].trim());
+  for (const k of ['q', 'group', 'type', 'set', 'store']) if (f[k].trim()) p.set(k, f[k].trim());
+  if (maxPrice(f)) p.set('max', maxPrice(f));
   if (f.lang.length) p.set('lang', f.lang.join(','));
   if ([...f.stock].sort().join() !== [...DEFAULT_STOCK].sort().join()) p.set('stock', f.stock.join(',') || 'any');
   if (f.sort !== 'shops') p.set('sort', f.sort);
   return p.toString();
 }
 
+// "pokemon" and "tcg" are left out of names, so a search can have them without missing a name
+const SAYS_LITTLE = ['pokemon', 'tcg'];
 export function search(groups, f, sets = []) {
-  const q = words(f.q), max = maxPrice(f), found = [];
+  const q = words(f.q), max = maxPrice(f), found = [], telling = q.filter(w => !SAYS_LITTLE.includes(w));
+  // 0 when a product's own name, set and type have every word, or 1 without those two. 2 when only a shop's wording has them all
+  const far = g => q.every(w => g.own.includes(' ' + w)) ? 0 : telling.length && telling.every(w => g.own.includes(' ' + w)) ? 1 : 2;
   const newest = s => { const n = sets.indexOf(s); return n < 0 ? 999 : n; };
   for (const g of groups.values()) {
     if (f.type ? g.type !== f.type : g.kind !== 'sealed' || f.group && groupOf(g.type) !== f.group) continue;
     if (f.set && g.set !== f.set || f.lang.length && !f.lang.includes(g.lang)) continue;
     const fits = g.items.filter(i => (!f.stock.length || f.stock.includes(i.status)) && (!f.store || i.store === f.store) && (!max || i.price <= max));
     if (!fits.length || q.length && !g.texts.some(t => q.every(w => t.includes(' ' + w)))) continue;
-    found.push({g, best: fits[0], n: shops(fits), changed: Math.max(...fits.map(i => i.status === 'sold' ? 0 : i.changed))});
+    found.push({g, best: fits[0], n: shops(fits), far: q.length ? far(g) : 0, changed: Math.max(...fits.map(i => i.status === 'sold' ? 0 : i.changed))});
   }
   const most = (a, b) => b.g.total - a.g.total || b.n - a.n || newest(a.g.set) - newest(b.g.set) || a.best.price - b.best.price;
   const dear = x => x.best.price < Infinity ? x.best.price : 0, each = x => perPack(x.best.price, packsInside(x.g)) ?? Infinity;
-  return found.sort({shops: most, new: (a, b) => b.changed - a.changed || most(a, b), pack: (a, b) => each(a) - each(b) || most(a, b),
+  return found.sort({shops: (a, b) => a.far - b.far || most(a, b), new: (a, b) => b.changed - a.changed || most(a, b), pack: (a, b) => each(a) - each(b) || most(a, b),
     low: (a, b) => a.best.price - b.best.price || most(a, b), high: (a, b) => dear(b) - dear(a) || most(a, b)}[f.sort]);
 }
 
@@ -245,6 +279,55 @@ export function results(groups, f, sets) {
   if (!f.stock.includes('in') || f.stock.includes('preorder') || found.some(x => x.best.status === 'in')) return just;
   const more = search(groups, {...f, stock: [...f.stock, 'preorder']}, sets), pre = more.filter(x => x.best.status === 'preorder').length;
   return pre ? {found: more, pre} : just;
+}
+
+// ---------- a search that finds nothing ----------
+// How many letters to add, drop, change or swap to get from one word to the other, or Infinity if it's more than `most`
+function apart(a, b, most) {
+  if (Math.abs(a.length - b.length) > most) return Infinity;
+  let above = [], row = Array.from({length: b.length + 1}, (_, n) => n);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) {
+      next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] !== b[j - 1]));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) next[j] = Math.min(next[j], above[j - 2] + 1);
+    }
+    [above, row] = [row, next];
+  }
+  return row[b.length] <= most ? row[b.length] : Infinity;
+}
+// Every word in the products' own names, sets and types, with how many products have it and how it's usually written
+function vocabulary(groups) {
+  const all = new Map();
+  for (const g of groups.values()) if (g.kind === 'sealed') for (const w of new Set([g.name, g.set, g.type].filter(Boolean).join(' ').match(/[\p{L}\d’']+/gu))) {
+    const [is, ...more] = words(w);
+    if (!is || more.length) continue;
+    const e = all.get(is) || all.set(is, {n: 0, ways: {}}).get(is);
+    e.n++;
+    e.ways[w] = (e.ways[w] || 0) + 1;
+  }
+  return all;
+}
+// What someone may have meant by a search that finds nothing: each word that no product has becomes the nearest one that some do. Gives '' when there
+// isn't one, or when that wouldn't find anything either.
+export function didYouMean(groups, typed) {
+  const all = vocabulary(groups), texts = [...groups.values()].filter(g => g.kind === 'sealed').flatMap(g => g.texts), known = w => texts.some(t => t.includes(' ' + w));
+  const written = w => { const {ways} = all.get(w); return Object.keys(ways).sort((a, b) => ways[b] - ways[a])[0]; };
+  const nearest = w => {
+    const close = [...all].filter(([, e]) => e.n > 1).map(([to, e]) => ({to, n: e.n, by: w.length < 4 ? Infinity : apart(w, to, w.length < 6 ? 1 : 2), same: to[0] === w[0]})).filter(c => c.by < Infinity).sort((a, b) => a.by - b.by || b.same - a.same || b.n - a.n)[0];
+    if (close?.by === 1) return written(close.to);
+    for (let n = 3; n <= w.length - 3; n++) if (all.get(w.slice(0, n))?.n > 1 && all.get(w.slice(n))?.n > 1) return `${written(w.slice(0, n))} ${written(w.slice(n))}`; // two words typed as one
+    return close && written(close.to);
+  };
+  let changed = false;
+  const meant = typed.trim().split(/\s+/).map(part => {
+    if (words(part).every(known)) return part;
+    changed = true;
+    return nearest(words(part).join(''));
+  });
+  if (!changed || meant.includes(undefined)) return '';
+  const q = meant.join(' ');
+  return search(groups, {...newFilters(), ...noFilters(), q}).length ? q : '';
 }
 
 // ---------- price history: [date, cheapest in-stock price], added only when the price changes ----------
@@ -299,7 +382,7 @@ export function priceLimits(g) {
   return {...range, start, bars: [...bars].map(([at, who]) => ({at, shops: who.size})), low: drawn[0].price, high: drawn.at(-1).price, far: all.length - drawn.length};
 }
 // What a shop's own title says about how it sells this. Only ever what the title says.
-const NOTES = [[/pre[- ]?owned|second[- ]?hand/i, 'Pre-owned'], [/pick[- ]?up only/i, 'Pick up only'], [/protector|acrylic|semi[- ]?rigid/i, 'Comes in a protector case']];
+const NOTES = [[/pre[- ]?owned|second[- ]?hand/i, 'Pre-owned'], [/pick[- ]?up only/i, 'Pick up only'], [/no shrink|without shrink/i, 'No shrink wrap'], [/protector|acrylic|semi[- ]?rigid/i, 'Comes in a protector case']];
 export const listingNotes = title => NOTES.filter(([words]) => words.test(title)).map(([, note]) => note);
 
 // ---------- more like this ----------
@@ -323,10 +406,10 @@ export function alike(groups) {
 // a product to put forward has one of those photos
 const clean = g => g.kind === 'sealed' && plain(g), many = (g, status) => shops(g.items.filter(i => i.status === status));
 // Today's deal, for the top of Home: the lowest price that's furthest under the typical one, in percent, as `under`. The product has to be in stock at
-// ten shops or more. Over 40% under is more likely a wrong match, so it doesn't count, and neither does a listing with a note, such as pre-owned, or one
-// we couldn't check last time. On a day with no deal it's the product at the most shops, and `under` is 0.
+// ten shops or more. Over 40% under is more likely a wrong match, so it doesn't count, and neither does a listing with a note, such as pre-owned, one
+// that says it's a pre-order, because a shop can forget to take that off or to close its orders, or one we couldn't check last time. On a day with no deal it's the product at the most shops, and `under` is 0.
 export function coverDeal(groups) {
-  const fine = [...groups.values()].filter(g => { const [best] = g.items; return clean(g) && best.status === 'in' && !best.late && !listingNotes(best.title || '').length; });
+  const fine = [...groups.values()].filter(g => { const [best] = g.items; return clean(g) && best.status === 'in' && !best.late && !listingNotes(best.title || '').length && !/pre[- ]?order/i.test(`${best.title} ${best.url}`); });
   const off = g => { const usual = typical(g), less = usual?.shops >= 10 ? 1 - g.items[0].price / usual.price : 0; return less >= .05 && less <= .4 ? less : 0; };
   const [first] = fine.map(g => ({g, less: off(g)})).sort((a, b) => b.less - a.less || b.g.total - a.g.total);
   return first ? {g: first.g, under: Math.round(first.less * 100)} : null;

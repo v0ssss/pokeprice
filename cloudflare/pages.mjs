@@ -6,6 +6,7 @@ import {h, money, plural, productLink} from '../docs/ui.js';
 import {fromFile, typeOf, slug, newFilters, groupOf, GROUPS, PLURAL} from '../docs/data.js';
 import {productView, productHead, listHead, pictureWords, pictureLink, pictureAlt, bay, shelf, darkShelf, kinds, filterSpace, compareWords, preNote, shopsView, shopPanel, SHOPS, setView, releasesView, RELEASES} from '../docs/views.js';
 import {weeklyView, weeklyHead} from '../docs/price-report.js';
+import {aboutView, ABOUT} from '../docs/about.js';
 import {OPEN, SETS, pegs} from '../docs/pack-parts.js';
 
 const SITE = 'https://pokeprice.org', MANY = 5; // the same as in split.mjs: search engines are asked to list a product once this many shops sell it
@@ -49,8 +50,8 @@ const kept = text => `<script type="application/json" id="first">${text.replace(
 const top = (title, f, faces, ...more) => [h('h1', {tabindex: -1}, title), ...more, kinds(faces, (k, ...inside) => h('a', {class: [k && 'type-' + k, k === (f.type ? groupOf(f.type) : '') && 'on'].filter(Boolean).join(' '), href: k ? '/type/' + slug(PLURAL[GROUPS[k].types[0]]) : '/browse'}, inside)), filterSpace(f), h('h2', {class: 'hide'}, 'Products')];
 const missing = (heading, text) => [h('div', {class: 'col'}, h('h1', {class: 'mid', tabindex: -1}, heading), h('p', {class: 'mut'}, text), h('div', null, h('a', {class: 'b', href: '/browse'}, 'Browse all products')))];
 
-// Gives {status, page} or {to: another address}.
-export async function answer(path, search, {shell, read}) {
+// Gives {status, page} or {to: another address}. `about` says who runs the site, and where to write.
+export async function answer(path, search, {shell, read, about: {RUN_BY: by, CONTACT: contact} = {}}) {
   const [first, name, ...more] = path.slice(1).split('/'), tidy = /^[a-z0-9-]{1,120}$/.test(name || '');
   const nothing = (heading = 'We can’t find that page', text = 'The link may be incomplete.') => ({status: 404, page: build(shell, {title: 'Page not found | PokePrice', path: '/browse'}, missing(heading, text))});
   if (more.length) return nothing();
@@ -104,6 +105,8 @@ export async function answer(path, search, {shell, read}) {
     return {status: 200, page: build(shell, {title: 'Browse Pokémon TCG prices in Australia | PokePrice', path: '/browse', index: !search}, h('div', {class: 'browse'}, top('All products', newFilters(), faces),
       h('noscript', null, h('div', {class: 'col g24'}, at && h('p', {class: 'mut'}, checked(at)('Prices ')), links('Product types', types), links('Sets', sets))), h('div', {class: 'dark'}, darkShelf())))};
   }
+
+  if (first === 'about' && !name) return {status: 200, page: build(shell, {...ABOUT, path: '/about', index: true}, aboutView({by, contact, still: true}))};
 
   if (!name && Object.hasOwn({...APP, ...PRIVATE}, first)) {
     return {status: 200, page: build(shell, {title: `${APP[first] || PRIVATE[first]}, PokePrice`, path: '/' + first, index: first in APP}, [WAITS.includes(first) ? loading() : h('p', {class: 'mut', role: 'status'}, 'Loading…'), h('noscript', null, h('p', null, 'This page needs JavaScript.'))])};
