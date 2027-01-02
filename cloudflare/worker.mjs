@@ -9,7 +9,10 @@ const {API, KEY} = config, SITE = 'https://pokeprice.org', PRICES = 'https://raw
 const CODE = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const FRESH = 2 * 60e3, KEEP = 86400; // use a small file for 2 minutes, and keep it a day in case GitHub doesn't answer
 const send = (status, body, more) => new Response(body, {status, headers: {...HEADERS, ...more}});
-const page = ({status, page}) => send(status, page, {'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': PAGE});
+// Cloudflare packs most things by itself, but not a page marked no-transform (see headers.mjs). Saying it's gzip makes it pack the page on its way out, to about a
+// fifth of the size. Cloudflare can change the usual header that says what a browser can open, and keeps the browser's own words in `cf`.
+const opensGzip = request => /\bgzip\b(?!\s*;\s*q=0(\.0*)?\s*(,|$))/.test(request.cf?.clientAcceptEncoding ?? request.headers.get('Accept-Encoding') ?? '');
+const page = ({status, page}, request) => send(status, page, {'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': PAGE, Vary: 'Accept-Encoding', ...(opensGzip(request) ? {'Content-Encoding': 'gzip'} : {})});
 
 // One of the small files, or null if there's no such file. GitHub's own mark for this version of it comes along as its ETag.
 async function file(name, {env, origin, later}) {
@@ -119,6 +122,6 @@ export default {
     let result;
     try { result = await answer(path, url.search, {shell, read: name => read(name, tools), about: config}); } catch (e) { console.error(e.message); result = unavailable(shell, path); }
     // an old address. Browsers may only remember this for a while, because better matching could change it again
-    return result.to ? send(301, null, {Location: url.origin + result.to, 'Cache-Control': 'public, max-age=600'}) : page(result);
+    return result.to ? send(301, null, {Location: url.origin + result.to, 'Cache-Control': 'public, max-age=600'}) : page(result, request);
   },
 };

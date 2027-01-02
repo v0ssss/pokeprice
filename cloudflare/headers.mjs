@@ -9,4 +9,5 @@ export const HEADERS = {
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
 };
 // On a page, no-transform stops Cloudflare adding its own visitor counting script. The site counts for itself, in docs/count.js, and the privacy policy says how.
+// It also stops Cloudflare packing the page, so worker.mjs sees to that.
 export const PAGE = 'public, max-age=0, must-revalidate, no-transform';

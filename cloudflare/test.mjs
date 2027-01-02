@@ -544,6 +544,15 @@ test('when GitHub doesn’t answer: the last copy, or a page that loads by itsel
     equal((await open('/sitemap.xml')).status, 503);
   } finally { down = false; }
 });
+test('a page is sent packed to every browser that can open it, and plain to the rest', async () => {
+  const how = async (accept, path = '/browse') => { const {headers} = await open(path, {headers: accept === undefined ? {} : {'Accept-Encoding': accept}}); return [headers.get('content-encoding'), headers.get('vary')]; };
+  for (const accept of ['gzip, deflate, br, zstd', 'gzip', 'br;q=1.0, gzip;q=0.8']) for (const path of ['/browse', '/product/delta-reign-booster-box-english', '/zzz']) deepEqual(await how(accept, path), ['gzip', 'Accept-Encoding'], accept + path);
+  for (const accept of [undefined, 'identity', 'br', 'gzip;q=0', 'gzip; q=0.0, br']) deepEqual(await how(accept), [null, 'Accept-Encoding'], accept);
+  deepEqual((await how('gzip', '/product/old-name'))[0], null, 'there’s nothing in a move to another address to pack');
+  // what Cloudflare says the browser sent comes before the header it may have changed
+  const asks = (cf, accept) => worker.fetch(Object.assign(new Request('https://pokeprice.org/zzz', {headers: {'Accept-Encoding': accept}}), {cf}), {ASSETS: {fetch: async () => new Response(shell)}}, {waitUntil() {}}).then(r => r.headers.get('content-encoding'));
+  deepEqual([await asks({clientAcceptEncoding: 'identity'}, 'gzip, br'), await asks({clientAcceptEncoding: 'gzip'}, 'br'), await asks({}, 'gzip')], [null, 'gzip', 'gzip']);
+});
 test('every answer carries the security headers, and pages stay as they were made', async () => {
   for (const path of ['/product/delta-reign-booster-box-english', '/zzz', '/product/old-name', '/sitemap.xml']) { const {headers} = await open(path); equal(headers.get('content-security-policy'), "frame-ancestors 'none'", path); equal(headers.get('x-content-type-options'), 'nosniff', path); }
   const p = await open('/browse');
