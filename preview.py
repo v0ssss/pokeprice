@@ -136,7 +136,7 @@ class Preview(SimpleHTTPRequestHandler):
         if self.path.startswith("/_mail"):
             return self.mail()
         if self.path.split("?")[0] == "/config.js":
-            return self.answer(f"export const API = location.origin + '/_api';\nexport const KEY = {json.dumps(self.db['PUBLISHABLE_KEY'])};\nexport const ALERTS = 'on';\nexport const COUNTS = 'on';\nexport const PUSH_KEY = {json.dumps(self.db['PUSH_KEY'])};\nexport const PRICES = location.origin + '/data/';\n".encode(), "text/javascript")
+            return self.answer(f"export const API = location.origin + '/_api';\nexport const KEY = {json.dumps(self.db['PUBLISHABLE_KEY'])};\nexport const ALERTS = 'on';\nexport const COUNTS = 'on';\nexport const PUSH_KEY = {json.dumps(self.db['PUSH_KEY'])};\nexport const PRICES = '/prices/';\nexport const FILES = {{}};\n".encode(), "text/javascript")
         self.page()
 
     def page(self, sent=None):

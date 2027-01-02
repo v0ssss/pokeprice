@@ -31,6 +31,7 @@ export function pictureLink(g, words) {
   for (const c of JSON.stringify(words)) n = Math.imul(n, 31) + c.codePointAt(0) | 0;
   return `/picture/${g.slug}.png?${(n >>> 0).toString(36)}`;
 }
+export const BROWSE = {title: 'Compare sealed Pokémon TCG prices in Australia | PokePrice', description: 'See which Australian shop is cheapest for each sealed Pokémon TCG product in stock. Search, or filter by language, product type, set, shop and price.'};
 // `kind` is set, type or shop, and `name` is what the page is about
 export function listHead(kind, name) {
   name = kind === 'type' ? PLURAL[name] || name : kind === 'set' ? curly(name) : name;
@@ -289,7 +290,7 @@ export function productView(g, {hist = [], at = Date.now() / 1000, checked, noti
   return [h('div', {class: 'wide item' + (still ? ' still' : '')},
     backBar(back || wayOut(g)),
     h('section', {class: 'product-hero'},
-      h('div', {class: `media type-${groupOf(g.type)}`}, disc(g, 'l')),
+      h('div', {class: `media type-${groupOf(g.type)}`}, disc(g, 'l', '', named(g))),
       h('div', {class: 'copy'},
         h('p', {class: 'mut kind'}, type ? h('a', {href: type}, g.type) : g.type, set && ' from ', set && h('a', {href: set}, curly(g.set)), g.lang && `, ${g.lang}`),
         h('h1', {class: g.name.length > 60 && 'long', tabindex: -1}, g.name),

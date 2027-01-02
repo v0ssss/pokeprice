@@ -1,0 +1,7 @@
+{
+  "name": "pokeprice",
+  "private": true,
+  "description": "The one tool the site is published with. See cloudflare/join.mjs.",
+  "type": "module",
+  "dependencies": {"esbuild": "0.28.2"}
+}

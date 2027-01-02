@@ -1,6 +1,7 @@
 // Tests for the small files, the addresses and the pages Cloudflare sends: node --test cloudflare/test.mjs
 import test, {mock} from 'node:test';
 import {deepEqual, equal, match, doesNotMatch, ok, throws} from 'node:assert/strict';
+import {existsSync, readFileSync, readdirSync} from 'node:fs';
 import {crc32, gunzipSync, inflateSync} from 'node:zlib';
 import {addresses, split, websites, corrected} from '../split.mjs';
 import {group, fromIndex, fromFile, towards, search, results, firstLook, newFilters, noFilters, filtered, maxPrice, didYouMean, tidy, browseLink, pageFilters, readFilters, slug, PLURAL, TYPES, GROUPS, ACCESSORIES, groupOf, faces, alike, coverDeal, picks, packBuys, newestSets, setFacts, showcase, stockStep, sortShops, findShops, justIn, trusted, weekMoves, bigMoves, drops, sorts, writeFilters, typeOf, typical, limitRange, shopsWithin, priceLimits, listingNotes, today, stretches, shopList, releaseList, releaseOf, releaseMonths, dayOf, WRONG} from '../docs/data.js';
@@ -216,20 +217,20 @@ const PUSH = 'B' + 'x'.repeat(86);
 Object.assign(process.env, {SUPABASE_URL: 'https://abcdefgh.supabase.co', SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test', PUSH_KEY: PUSH}); // made up. Nothing here goes further than a stand-in for fetch()
 await import('./build.mjs');
 const {default: worker} = await import('./worker.mjs');
-const {readFileSync} = await import('node:fs'), {pictureWords, pictureLink, productView, bay, tile, shelf, darkShelf, emptyShelf, releasesView, shopsView, shopWall, setView, whyNot, filterWords, inWords} = await import('../docs/views.js'), {h, splitPrice, price, photo, day} = await import('../docs/ui.js'), {homePage, budgetRows, buyRow} = await import('../docs/home.js'), {drawing, pattern, setColour} = await import('../docs/art.js'), {html} = await import('./html.mjs'), {draw} = await import('./picture.mjs'), {FONTS, PAIRS} = structuredClone(await import('./letters.mjs').then(m => ({...m})));
+const {pictureWords, pictureLink, productView, bay, tile, shelf, darkShelf, emptyShelf, releasesView, shopsView, shopWall, setView, whyNot, filterWords, inWords} = await import('../docs/views.js'), {h, splitPrice, price, photo, day} = await import('../docs/ui.js'), {homeFacts, homePage, budgetRows, buyRow} = await import('../docs/home.js'), {drawing, pattern, setColour} = await import('../docs/art.js'), {html} = await import('./html.mjs'), {draw} = await import('./picture.mjs'), {FONTS, PAIRS} = structuredClone(await import('./letters.mjs').then(m => ({...m})));
 const shell = readFileSync(new URL('../.site/index.html', import.meta.url), 'utf8'), real = globalThis.fetch;
 const NASTY = '<img src=x onerror=alert(1)></script><script>alert(2)</script>"\'&';
 const five = ['A', 'B', 'C', 'D', 'E'].map((s, n) => listing({store: 'Shop ' + s, price: 300 + n, title: s === 'B' ? NASTY : undefined, ...(s === 'E' ? {status: 'sold', price: null} : {})}));
 const files = run([...five, loose('Rare "Box" ' + NASTY), listing({set: 'Flowing Fists', key: 'English|Booster Box|Flowing Fists', name: 'Flowing Fists Booster Box', status: 'preorder'})], {past: {'English|Booster Box|Delta Reign': [[on(-20), 320], [on(-3), 300]]}});
 files.set('product/old-name.json', '{"to":"delta-reign-booster-box-english"}');
 let asked = [], down = false;
-async function open(path, {method = 'GET', host = 'https://pokeprice.org', caches} = {}) {
+async function open(path, {method = 'GET', host = 'https://pokeprice.org', caches, headers, tag} = {}) {
   asked = [];
-  globalThis.fetch = async url => { asked.push(String(url)); if (down) throw new Error('down'); const f = files.get(String(url).split('/data/')[1]); return new Response(f ?? 'Not found', {status: f === undefined ? 404 : 200}); };
+  globalThis.fetch = async url => { asked.push(String(url)); if (down) throw new Error('down'); const f = files.get(String(url).split('/data/')[1]); return new Response(f ?? 'Not found', {status: f === undefined ? 404 : 200, headers: tag ? {ETag: tag} : {}}); };
   globalThis.caches = caches;
   const later = [];
   try {
-    const r = await worker.fetch(new Request(host + path, {method}), {ASSETS: {fetch: async r => new URL(r.url ?? r).pathname === '/' ? new Response(shell) : new Response(null, {status: 404})}}, {waitUntil: p => later.push(p)}), bytes = Buffer.from(await r.arrayBuffer()), body = String(bytes);
+    const r = await worker.fetch(new Request(host + path, {method, headers}), {ASSETS: {fetch: async r => new URL(r.url ?? r).pathname === '/' ? new Response(shell) : new Response(null, {status: 404})}}, {waitUntil: p => later.push(p)}), bytes = Buffer.from(await r.arrayBuffer()), body = String(bytes);
     await Promise.all(later);
     return {status: r.status, to: r.headers.get('location'), headers: r.headers, bytes, body, head: body.split('</head>')[0], main: /<main[^]*<\/main>/.exec(body)?.[0] || ''};
   } finally { globalThis.fetch = real; delete globalThis.caches; }
@@ -306,10 +307,12 @@ test('a shop’s words can’t become part of the page', async () => {
     const p = await open(path), text = p.body.replace(shell.split('<!-- head -->')[0], '');
     equal(p.status, 200, path);
     doesNotMatch(p.main, /<img src=x|<script/);
-    equal((p.body.match(/<script/g) || []).length, (shell.match(/<script/g) || []).length + (path.startsWith('/product') ? 1 : 0), path);
+    const scripts = s => [...s.matchAll(/<script(?: type="([^"]*)")?/g)].map(m => m[1] || 'code').sort(), usual = scripts(shell).filter(type => type !== 'application/ld+json'); // Home's facts are its own
+    deepEqual(scripts(p.body), [...usual, 'application/json', ...Array(path.startsWith('/type') || p.head.includes('"Product"') ? path.startsWith('/type') ? 1 : 2 : 1).fill('application/ld+json')].sort(), path);
+    for (const [, facts] of p.head.matchAll(/<script type="application\/ld\+json">([^]*?)<\/script>/g)) { doesNotMatch(facts, /</); ok(JSON.parse(facts)['@type'], path); }
     for (const tag of p.main.match(/<[^>]*>/g)) doesNotMatch(tag, /\s(on\w+|style)=/); // the security policy would refuse these
     ok(/&#60;img src=x/i.test(text), path); // names have their capitals put right
-    if (path.startsWith('/product')) ok(JSON.parse(/<script type="application\/json" id="first">([^<]*)<\/script>/.exec(p.body)[1]).items.length);
+    const first = JSON.parse(/<script type="application\/json" id="first">([^<]*)<\/script>/.exec(p.body)[1]); ok((first.items || first.products).length);
   }
 });
 test('the page about PokePrice says who runs it, and only the browser says where to write', async () => {
@@ -1025,7 +1028,7 @@ test('a set says who has it, however little that is', () => {
 const HOME = [sold('Booster Box', 'Flowing Fists', same(4, 299), {status: 'preorder'}), sold('Booster Box', 'Delta Reign', [1240.5, ...same(11, 1550)]), sold('Elite Trainer Box', 'A', same(11)), sold('Booster Pack', 'B', same(10, 7.95)), sold('Booster Bundle', 'C', same(9)), sold('Blister', 'D', same(8)), sold('Tin', 'E', same(7)), sold('Booster Box', 'F', same(6), {lang: 'Japanese'}), listing({store: 'Binder Shop', type: ACCESSORIES, kind: 'accessory', key: 'binder', name: 'Binder'})].flat();
 function front(items, {past = {}, sets, search, ...tools} = {}, releases = []) { // from the search index, as the browser does it
   const made = {...world(items), releases}, data = JSON.parse(gunzipSync(split({data: {...made, sets: sets || made.sets}}).get('search.json.gz'))), groups = fromIndex(data), page = homePage(search);
-  page.fill({data, groups, past, deal: data.deal && {...data.deal, g: groups.get(data.deal.key)}}, {corner: () => null, checked: () => 'Prices checked just now', ...tools});
+  page.fill(homeFacts(data, groups, past), {corner: () => null, checked: () => 'Prices checked just now', ...tools});
   return html([page.box]);
 }
 const plain = s => s.replace(/<span class="hide">[^<]*<\/span>/g, '').replace(/<[^>]*>/g, '|').replace(/\|+/g, '|');
@@ -1155,7 +1158,7 @@ test('the budget tool on Home: only in the browser, and only when there’s some
   match(tool, /<label for="budget">Your budget<\/label><p class="sum" aria-hidden="true"><span class="price">.*?<input type="range" id="budget" min="20" max="600" step="10" value="300" autocomplete="off" aria-valuetext="\$300, up to 41 packs">/);
   ok(tool.indexOf('Popular products') < tool.indexOf('What does your money get'), 'it’s under the tiles');
   doesNotMatch(front(items), /class="band budget"/, 'not in the page as sent'); doesNotMatch(shell, /What does your money get/);
-  const page = homePage(find.search), box = page.box.children.find(c => c.attributes.class === 'band budget'), fill = items => { const data = world(items); page.fill({data, groups: group(data), past: {}}, {corner: () => null, checked: () => ''}); return box.hidden; };
+  const page = homePage(find.search), box = page.box.children.find(c => c.attributes.class === 'band budget'), fill = items => { const data = world(items); page.fill(homeFacts(data, group(data)), {corner: () => null, checked: () => ''}); return box.hidden; };
   deepEqual([fill(items), fill(sold('Tin', 'Delta Reign', same(4))), fill(items), uncounted(() => fill(items))], [false, true, false, true]);
 });
 test('the three newest sets are at the foot of every page', () => {
@@ -1628,4 +1631,121 @@ test('tapping a notification opens our own page and nothing else', async () => {
   const shut = notifier('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)');
   await shut.tap('/product/x');
   deepEqual(shut.went, ['new https://pokeprice.org/product/x']);
+});
+
+// ---------- small files, and a page that needs nothing else ----------
+const facts = p => [...p.head.matchAll(/<script type="application\/ld\+json">([^]*?)<\/script>/g)].map(m => JSON.parse(m[1])), firstOf = p => JSON.parse(/<script type="application\/json" id="first">([^<]*)<\/script>/.exec(p.body)?.[1] ?? 'null');
+// answers with these files for as long as `look` takes
+async function withFiles(made, look) { const was = new Map(files); for (const [k, v] of made) files.set(k, v); try { return await look(); } finally { files.clear(); for (const [k, v] of was) files.set(k, v); } }
+test('Home’s own file says what every product together would, and is a small part of it', () => {
+  const draw = d => { const page = homePage(); page.fill(d, {corner: () => null, checked: () => 'Prices checked just now'}); return html([page.box]); };
+  const data = {...world(HOME), sets: ['Flowing Fists', 'Delta Reign', 'A'], releases: [release('Flowing Fists', 37), release('Delta Reign', -9)]}, past = Object.fromEntries(['Elite Trainer Box|A', 'Booster Pack|B', 'Booster Bundle|C', 'Blister|D'].map(k => ['English|' + k, [[on(-9), 125]]])), made = split({data, past}), all = JSON.parse(gunzipSync(made.get('search.json.gz'))), own = json(made, 'home.json');
+  equal(draw(own), draw(homeFacts(all, fromIndex(all), past)));
+  match(draw(own), /Popular products/); match(draw(own), /was \$125/); match(draw(own), /Newest sets/); match(draw(own), /Coming out soon/);
+  ok([...own.popular, own.deal.g].every(g => g.items.length === 1), 'only the best price of each');
+  ok(!/"(title|stores|moved)":/.test(made.get('home.json')));
+  equal(json(run([]), 'home.json').popular.length, 0); match(draw(json(run([]), 'home.json')), /Who’s got it cheapest today/);
+});
+test('the packs page has its own list: only what can be opened, the same as in the full one', () => {
+  const made = run([...sold('Booster Box', 'Delta Reign', same(3)), ...sold('Booster Pack', 'Delta Reign', same(2)), ...sold('Elite Trainer Box', 'Delta Reign', same(2), {status: 'sold'}), ...sold(ACCESSORIES, 'Delta Reign', same(3), {kind: 'accessory'})]);
+  const some = fromIndex(json(made, 'open.json')), all = fromIndex(JSON.parse(gunzipSync(made.get('search.json.gz'))));
+  deepEqual([...some.keys()], ['English|Booster Box|Delta Reign', 'English|Booster Pack|Delta Reign']);
+  for (const [key, g] of some) deepEqual({...g, texts: 0}, {...all.get(key), texts: 0}, key); // the words people search for aren't needed there
+});
+test('the browser gets each price file from the site’s own address, once for each version', async () => {
+  const path = '/prices/browse.json', plain = await open(path), sent = await open(path, {tag: 'W/"abc"'});
+  deepEqual([plain.status, plain.body === files.get('browse.json'), plain.headers.get('etag'), sent.headers.get('etag')], [200, true, null, 'W/"abc"']);
+  deepEqual(['content-type', 'cache-control', 'x-content-type-options'].map(h => sent.headers.get(h)), ['application/json', 'public, max-age=60', 'nosniff']);
+  deepEqual(asked, ['https://raw.githubusercontent.com/v0ssss/pokeprice/data/browse.json']);
+  for (const mark of ['W/"abc"', '"abc"']) { const same = await open(path, {tag: 'W/"abc"', headers: {'If-None-Match': mark}}); deepEqual([same.status, same.body, same.headers.get('etag')], [304, '', 'W/"abc"'], mark); }
+  equal((await open(path, {tag: 'W/"new"', headers: {'If-None-Match': 'W/"abc"'}})).status, 200);
+  equal((await open(path, {headers: {'If-None-Match': 'undefined'}})).status, 200, 'no mark to compare');
+  const index = await open('/prices/search.json.gz'); equal(index.headers.get('content-type'), 'application/gzip'); equal(index.headers.get('content-encoding'), null, 'the browser opens it by itself');
+  deepEqual([(await open('/prices/product/nothing.json')).status, (await open(path, {method: 'POST'})).status], [404, 405]);
+  const kept = new Map(), caches = {default: {match: async k => kept.get(k)?.clone(), put: async (k, r) => { kept.set(k, r); }}};
+  await open(path, {caches, tag: '"abc"'}); equal(asked.length, 1);
+  deepEqual([(await open(path, {caches})).headers.get('etag'), asked.length], ['"abc"', 0], 'GitHub isn’t asked again for two minutes');
+  const [[key, r]] = kept; kept.set(key, new Response(await r.text(), {headers: {'X-Saved': '1'}})); down = true;
+  try { deepEqual([(await open(path, {caches})).status, (await open(path)).status], [200, 503], 'an older one will do, and with none the browser asks GitHub itself'); } finally { down = false; }
+});
+test('only files the site reads are passed on', async () => {
+  for (const name of ['names.json', 'data.json', 'price-reports.json', 'sizes.json', '../main/check.py', '..%2fmain%2fcheck.py', 'product/../names.json', 'product/A.json', 'price-report/2027-1-1.json', 'browse.json/x', 'https://example.com/x.json']) {
+    const r = await open('/prices/' + name); equal(r.status, 404, name); ok(!asked.some(url => !/\/data\/(product|set|type|shop)\//.test(url)), `${name}: ${asked}`);
+  }
+});
+test('every file the browser asks for is on that list', async () => {
+  const asks = [...['app', 'prices', 'places', 'browse', 'account-pages', 'alert-pages', 'open', 'wrong-match'].map(f => readFileSync(new URL(`../docs/${f}.js`, import.meta.url), 'utf8')).join('\n').matchAll(/(?:read|unzip|sheet)\('([^']+\.(?:json|gz))'/g)].map(m => m[1]);
+  ok(asks.length > 3, asks.join());
+  for (const name of asks) { await open('/prices/' + name); equal(asked.length, 1, name); }
+});
+test('search engines get a product’s real prices: the shops that have it, else the pre-orders, else nothing', async () => {
+  const look = async items => withFiles(run(items), async () => { const p = await open('/product/delta-reign-booster-box-english'); equal(p.status, 200); return facts(p); }), at = (prices, more) => prices.map((price, n) => listing({store: 'Shop ' + 'ABCDE'[n], price, ...more})), offer = f => f.find(x => x['@type'] === 'Product')?.offers;
+  const both = [...at([300, 310.5, 299]), listing({store: 'Shop D', price: 250, status: 'preorder'}), listing({store: 'Shop E', price: 200, status: 'sold'})], [product, trail] = await look(both);
+  deepEqual(product, {'@context': 'https://schema.org', '@type': 'Product', name: 'Delta Reign Booster Box', url: 'https://pokeprice.org/product/delta-reign-booster-box-english', image: 'https://cdn.shopify.com/a.jpg?v=1', category: 'Booster Box', brand: {'@type': 'Brand', name: 'Pokémon'},
+    offers: {'@type': 'AggregateOffer', priceCurrency: 'AUD', lowPrice: 300, highPrice: 310.5, offerCount: 2, availability: 'https://schema.org/InStock'}}, 'Shop C couldn’t be checked, so it isn’t one of them');
+  deepEqual(trail.itemListElement.map(({position, name, item}) => [position, name, item]), [[1, 'PokePrice', 'https://pokeprice.org/'], [2, 'Booster boxes', 'https://pokeprice.org/type/booster-boxes'], [3, 'Delta Reign Booster Box', undefined]]);
+  deepEqual(offer(await look(at([320, 330], {status: 'preorder'}))), {'@type': 'AggregateOffer', priceCurrency: 'AUD', lowPrice: 320, highPrice: 330, offerCount: 2, availability: 'https://schema.org/PreOrder'});
+  deepEqual((await look(at([300, 310], {status: 'sold'}))).map(f => f['@type']), ['BreadcrumbList'], 'sold out everywhere');
+  deepEqual((await look(at([null], {status: 'in'}))).map(f => f['@type']), ['BreadcrumbList'], 'no price');
+});
+test('each list says where it is, and Home says what the site is called', async () => {
+  const names = async path => facts(await open(path)).map(f => [f['@type'], f.itemListElement?.map(i => i.name)]);
+  deepEqual(await names('/type/booster-boxes'), [['BreadcrumbList', ['PokePrice', 'Browse', 'Booster boxes']]]); deepEqual(await names('/set/delta-reign'), [['BreadcrumbList', ['PokePrice', 'Browse', 'Delta Reign']]]);
+  deepEqual(await names('/shop/shop-a'), [['BreadcrumbList', ['PokePrice', 'Shops', 'Shop A']]]); deepEqual(await names('/browse'), []);
+  deepEqual(facts({head: shell}), [{'@context': 'https://schema.org', '@type': 'WebSite', name: 'PokePrice', alternateName: 'pokeprice.org', url: 'https://pokeprice.org/'}]);
+});
+test('the sitemap says when each page’s prices last changed, and only when that’s known', () => {
+  const at = text => Date.parse(text + 'T05:00Z') / 1000, data = {...world(five.map((i, n) => ({...i, since: at(n === 2 ? '2026-12-20' : '2026-12-11')}))), checked: at('2026-12-30')}, when = past => Object.fromEntries([...split({data, past}).get('sitemap.xml').matchAll(/<loc>https:\/\/pokeprice\.org([^<]*)<\/loc>(?:<lastmod>([^<]*)<\/lastmod>)?/g)].map(m => [m[1], m[2]]));
+  const plain = when({}), moved = when({'English|Booster Box|Delta Reign': [['2026-12-01', 310], ['2026-12-28', 300]]}), one = '/product/delta-reign-booster-box-english';
+  deepEqual([plain[one], plain['/type/booster-boxes'], plain['/set/delta-reign'], plain['/'], plain['/browse'], plain['/shops'], plain['/about']], [...Array(5).fill('2026-12-20'), undefined, undefined], 'stock');
+  deepEqual([moved[one], moved['/']], ['2026-12-28', '2026-12-28'], 'a price'); equal(when({'English|Booster Box|Delta Reign': [['2027-02-01', 300]]})[one], '2026-12-30', 'never after the check');
+});
+test('Browse arrives with its first products, the same ones the browser would find, and nothing else to ask for', async () => {
+  const items = Array.from({length: 60}, (_, n) => sold('Tin', 'Set ' + n, same(1 + n % 4, 20 + n))).flat(), made = run(items), all = JSON.parse(gunzipSync(made.get('search.json.gz')));
+  await withFiles(made, async () => {
+    const p = await open('/browse'), names = [...p.main.matchAll(/<div class="bay-info"><a href="[^"]*"><h3>([^<]*)/g)].map(m => m[1]), {found} = firstLook(fromIndex(all), newFilters(), all.sets);
+    deepEqual([asked.length, names.length, firstOf(p).count], [1, 48, 60]); deepEqual(names, found.slice(0, 48).map(x => x.g.name));
+    match(p.main, /<strong>60 products<\/strong>/); match(p.main, /<h1 tabindex="-1">All products<\/h1>/); doesNotMatch(p.head, /rel="preload"[^>]*search\.json/);
+    deepEqual(firstOf(p), json(made, 'browse.json'));
+    const asks = await open('/browse?q=tin'); match(asks.head, /<link rel="preload" href="\/prices\/search\.json\.gz" as="fetch" crossorigin>/); equal(firstOf(asks), null, 'a search needs every product'); doesNotMatch(asks.main, /<h3>/);
+    equal(firstOf(await open('/browse?utm_source=x')).count, 60, 'an address with something else after it is still Browse');
+  });
+  for (const path of ['/type/booster-boxes', '/set/delta-reign', '/shop/shop-a']) deepEqual(firstOf(await open(path)), json(files, path.slice(1) + '.json'), path);
+});
+test('a product’s main photo is described, and the small ones beside their names aren’t', async () => {
+  const p = await open('/product/delta-reign-booster-box-english'); match(p.main, /<img class="photo"[^>]*? alt="Delta Reign Booster Box"[^>]*fetchpriority="high"/);
+  equal(p.main.match(/alt="[^"]+"/g).length, 1); doesNotMatch((await open('/browse')).main, /alt="[^"]/);
+});
+test('every page has a title and a description of its own', async () => {
+  const seen = new Map();
+  for (const path of ['/', '/browse', '/type/booster-boxes', '/set/delta-reign', '/product/delta-reign-booster-box-english', '/shops', '/releases', '/open', '/about', '/privacy', '/terms']) {
+    const head = path === '/' ? shell : (await open(path)).head, title = /<title>([^<]*)<\/title>/.exec(head)[1], says = /<meta name="description" content="([^"]*)">/.exec(head)[1];
+    match(title, /PokePrice/, path); ok(says.length > 60 && says.length < 181, `${path}: ${says.length}`);
+    for (const words of [title, says]) { equal(seen.get(words), undefined, `${path} says the same as ${seen.get(words)}`); seen.set(words, path); }
+    equal(head.match(/<title>/g).length, 1); equal(head.match(/rel="canonical"/g).length, 1);
+  }
+  match((await open('/browse')).head, /<title>Compare sealed Pokémon TCG prices in Australia \| PokePrice<\/title>/);
+});
+
+// ---------- the code, joined ----------
+const site = path => new URL('../.site/' + path.replace(/^\//, ''), import.meta.url), joined = existsSync(site('built/'));
+test('each file a page asks for is there, and nothing comes from Google', async () => {
+  for (const path of ['/', '/browse', '/open', '/product/delta-reign-booster-box-english']) {
+    const page = path === '/' ? shell : (await open(path)).body, asks = [...page.matchAll(/(?:src|href)="(\/[^"?#]*\.(?:js|css|woff2|png|webmanifest))"/g)].map(m => m[1]);
+    ok(asks.length >= 4, path); for (const file of asks) ok(existsSync(site(file)), `${path} asks for ${file}`);
+    equal(new Set(asks).size, asks.length, path + ' asks for each once'); doesNotMatch(page, /googleapis|gstatic/);
+    for (const [, l] of page.matchAll(/<link rel="preload"([^>]*)>/g)) match(l, / as="(font|fetch)".* crossorigin/, 'or the browser asks for it twice');
+  }
+  const css = readFileSync(site(joined ? 'built/' + readdirSync(site('built/')).find(f => /^style-.*css$/.test(f)) : 'style.css'), 'utf8'); doesNotMatch(css, /googleapis|gstatic/); match(css, /size-adjust/);
+});
+test('joined files are named after what’s in them, and a browser can keep them', {skip: !joined && 'esbuild isn’t here'}, async () => {
+  const names = readdirSync(site('built/')), headers = readFileSync(site('_headers'), 'utf8'), {FILES, PRICES} = await import('../.site/config.js');
+  for (const name of names) match(name, /-[0-9A-Za-z]{8}\.(js|css|woff2)$/);
+  match(headers, /^\/built\/\*\n  Cache-Control: public, max-age=31536000, immutable$/m); equal(PRICES, '/prices/');
+  deepEqual(Object.keys(FILES).sort(), ['archivo-more.woff2', 'archivo.woff2', 'open.css', 'open.js', 'style.css', 'theme.js', 'vendor/supabase.js']);
+  for (const path of Object.values(FILES).flat()) ok(existsSync(site(path)), path);
+  const code = names.filter(n => n.endsWith('.js')).map(n => readFileSync(site('built/' + n), 'utf8'));
+  ok((shell.match(/modulepreload/g) || []).length < 5, 'a few files, not two dozen'); ok(!code.some(c => c.includes('import.meta.url')), 'the files the code asks for are asked for from the top of the site');
+  for (const c of code) doesNotMatch(c, /innerHTML|outerHTML|insertAdjacentHTML/);
+  ok(existsSync(site('app.js')), 'the separate ones stay, for a page that was open before the update');
 });

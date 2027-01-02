@@ -33,11 +33,11 @@ const ours = () => SETS.filter(s => record.sets.includes(s));
 // every product someone could open, the ones most shops have first
 let kept = {};
 function products() {
-  if (kept.from !== site.groups) {
+  if (kept.from !== site.openable) {
     const can = new Set(ours());
-    const list = [...site.groups.values()].filter(g => g.items[0].status !== 'sold' && g.items[0].price < Infinity).map(g => ({g, best: g.items[0], ...toOpen(g)})).filter(p => p.sets?.every(s => can.has(s))).sort((a, b) => b.g.total - a.g.total);
+    const list = [...site.openable.values()].filter(g => g.items[0].status !== 'sold' && g.items[0].price < Infinity).map(g => ({g, best: g.items[0], ...toOpen(g)})).filter(p => p.sets?.every(s => can.has(s))).sort((a, b) => b.g.total - a.g.total);
     for (const p of list) if (!p.g.image) { const same = list.find(x => x.g.image && x.g.type === p.g.type && x.packs === p.packs && x.sets.join() === p.sets.join()); if (same) p.g = {...p.g, image: same.g.image, dark: same.g.dark}; } // no shop has a photo of this one, so borrow its twin's
-    kept = {from: site.groups, list};
+    kept = {from: site.openable, list};
   }
   return kept.list;
 }

@@ -56,7 +56,7 @@ flowchart LR
 3. `check.py` adds the day to each product's record: the cheapest price and its shop, the typical price, and how many shops have stock.
 4. `split.mjs` gives each product an address that lasts and makes the small files the website reads: one for each product, a light index for searching, the list of shops and the release calendar. On Sunday mornings `price-report.mjs` adds the weekly price report. If better matching changes a product, its old address leads to the new one.
 5. `card-prices.mjs` works out what single cards cost, only for the page that opens pretend packs: the cheapest Australian shop's price from the same check, or what a card sells for in the United States, read once a day. All of it is saved to the `data` branch.
-6. Cloudflare sends each page with its prices already in it, and draws the picture that goes with a shared link. From then on the browser reads the small files itself.
+6. Cloudflare sends each page with its prices already in it, and draws the picture that goes with a shared link. From then on the browser reads the small files itself, from the same address.
 
 Built with Python, plain HTML, CSS and JavaScript, GitHub Actions and Cloudflare.
 
@@ -84,10 +84,17 @@ Built with Python, plain HTML, CSS and JavaScript, GitHub Actions and Cloudflare
 | `releases.json` | When sets and products come out, each with the page on Pokémon's site that says so |
 | `test_check.py` | Tests the matching and price rules, and that the checker follows each shop's rules and copes with shops that misbehave, without contacting any |
 | `measure.py`, `test_measure.py` | Looks at each product's photo once to see where the product is in it, so the site can show them all at about the same size. It keeps four numbers and never the photo |
-| `requirements.txt`, `requirements-photos.txt` | The exact versions of what the checker and `measure.py` need |
+| `pictures.py`, `test_pictures.py` | Takes pictures of eight pages before and after a change, and marks what looks different |
+| `requirements.txt`, `requirements-photos.txt`, `requirements-pictures.txt` | The exact versions of what the checker, `measure.py` and `pictures.py` need |
+| `package.json`, `package-lock.json` | The exact version of [esbuild](https://esbuild.github.io), which joins the site's code into a few small files when it's published |
 | `stores.json` | The shops to check, with an id and a permission for each |
 | `docs/index.html` | The website's page |
-| `docs/app.js` | Browse, Compare, and moving between pages |
+| `docs/app.js`, `docs/now.js` | Moving between pages, the header, and what's on the page right now |
+| `docs/prices.js` | Reads the prices |
+| `docs/browse.js` | Browse, with its search box and filters |
+| `docs/compare.js`, `docs/windows.js` | Compare, and the windows and short messages the pages share |
+| `docs/watching.js` | The Watch button |
+| `docs/places.js` | Opens Home, products, sets, shops, releases and the weekly report |
 | `docs/home.js` | The homepage |
 | `docs/suggest.js` | The products under a search box while someone types |
 | `docs/about.js` | The page about PokePrice, for the browser and Cloudflare alike |
@@ -118,10 +125,12 @@ Built with Python, plain HTML, CSS and JavaScript, GitHub Actions and Cloudflare
 | `wrangler.jsonc`, `cloudflare/` | Publishes the live site to Cloudflare, and makes the pages it sends first and the pictures for shared products |
 | `docs/robots.txt`, `docs/share.png` | Where search engines find the list of pages, and the picture shown with a link to any other page |
 | `docs/theme.js`, `docs/style.css` | Light and dark themes, and the look |
+| `docs/archivo.woff2`, `docs/archivo-more.woff2` | The font, [Archivo](https://github.com/Omnibus-Type/Archivo). Its licence is beside it |
 | `design/` | How the website should look and work, how the code fits together, and the page that makes the letters for the share pictures |
 | `.github/workflows/check.yml`, `.github/workflows/prices.yml` | Start each check, then read the shops and save the prices |
 | `.github/workflows/photos.yml` | Measures up to 100 new photos after each check |
 | `.github/workflows/test.yml` | Runs the tests on the `development` and `redesign` branches |
+| `.github/workflows/pictures.yml` | Runs `pictures.py` for each pull request to `main` |
 
 ## Run it yourself
 
@@ -133,7 +142,7 @@ cd pokeprice
 python3 preview.py --simple
 ```
 
-Then open <http://localhost:8000>. On Windows, type `python` instead of `python3`. As you use it, it prints what the visitor counts would add, and saves none of it.
+Then open <http://localhost:8000>. On Windows, type `python` instead of `python3`. As you use it, it prints what the visitor counts would add, and saves none of it. The live site joins its code into a few files. To see it that way too, run `npm ci` first.
 
 **Preview it with accounts on.** This needs Docker and Node, and uses a test database on your own computer.
 
@@ -143,11 +152,12 @@ python3 preview.py
 
 It prints the address to open. Emails aren't really sent: read them at `/_mail` on the same address. That page also has buttons that pretend prices or stock changed, or that it's Sunday morning, to see the alert emails and the weekly price report. Phone notifications do work, on that computer: turn them on under Alerts and emails, then use the same buttons.
 
-**Run the tests.** The first checks how the price checker treats shops, titles and prices, and needs `pip install -r requirements.txt`. The second checks how photos are measured, and needs `pip install pillow`. The third checks the rules for alerts, by email and by phone, and the weekly price report, the product addresses, the pages and pictures Cloudflare sends and the visitor counts. The fourth checks the database's access rules, and needs the preview's database running.
+**Run the tests.** The first checks how the price checker treats shops, titles and prices, and needs `pip install -r requirements.txt`. The second checks how photos are measured and the third how pictures of the site are compared, and both need `pip install pillow`. The fourth checks the rules for alerts, by email and by phone, and the weekly price report, the product addresses, the pages and pictures Cloudflare sends and the visitor counts. The fifth checks the database's access rules, and needs the preview's database running.
 
 ```bash
 python3 test_check.py
 python3 test_measure.py
+python3 test_pictures.py
 node --test alerts/test.mjs cloudflare/test.mjs cloudflare/open.test.mjs
 npx supabase@3.8.0 test db
 ```

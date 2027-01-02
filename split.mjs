@@ -3,8 +3,10 @@
 // The products come from the website's own code, so these files always agree with the site. They are:
 //     search.json.gz      every product, with what a list or a search needs
 //     product/NAME.json   one product, with every shop's listing and its record of every day, or {"to": "NAME"} for an old address
-//     set/, type/, shop/  the first products on those pages, for the page Cloudflare sends before anything else loads
-//     browse.json         every set and type page
+//     home.json           everything on Home
+//     set/, type/, shop/  the first products on those pages, and what their menus offer
+//     browse.json         the same for Browse, and every set and type page
+//     open.json           every product that can be opened as pretend packs, in the same form as search.json.gz
 //     shops.json          every shop we check, for the page about them
 //     releases.json       the release calendar, with who has pre-orders
 //     sitemap.xml         the pages search engines are asked to read
@@ -14,7 +16,9 @@ import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {dirname} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {gunzipSync, gzipSync} from 'node:zlib';
-import {STOCK, LANGS, TYPES, PLURAL, group, faces, alike, brief, coverDeal, newFilters, usualSlug, plainWords, browseLink, firstLook, shopList, releaseOf, releaseList, newestSets, setFacts} from './docs/data.js';
+import {STOCK, LANGS, TYPES, PLURAL, group, faces, choices, alike, brief, coverDeal, dayOf, newFilters, usualSlug, plainWords, browseLink, firstLook, shopList, releaseOf, releaseList, newestSets, setFacts} from './docs/data.js';
+import {homeFacts} from './docs/home.js';
+import {toOpen} from './docs/packs.js';
 import {measured} from './photo-sizes.mjs';
 import {weekly} from './price-report.mjs';
 
@@ -57,7 +61,7 @@ export function split({data, past = {}, days = {}, before = [], old = {}, sites 
   const health = Object.fromEntries(Object.entries(data.stores).map(([name, {asks, pages, ...s}]) => [name, {...s, site: sites[s.id]}])), shops = shopList(health, groups); // the site has no use for what a shop's robots.txt says
   const stores = Object.keys(data.stores), status = Object.keys(STOCK), types = Object.keys(TYPES), sets = data.sets || [], setNames = [...new Set([...groups.values()].map(g => g.set || ''))].sort();
   for (const g of groups.values()) { g.slug = names[g.key]; if (!g.dark) g.image = measured(g.image, sizes); }
-  const buttons = {faces: faces(groups)}; // the same on every page with a shelf
+  const same = {faces: faces(groups), choices: choices(data, groups)}; // on every page with a shelf and filters
   const dated = r => r ? {release: {name: r.name, date: r.date}} : {}, more = alike(groups); // more products like one, for the foot of its page
 
   const was = {}; // old keys, by the product they lead to now
@@ -77,22 +81,33 @@ export function split({data, past = {}, days = {}, before = [], old = {}, sites 
     like: more(g).map(brief)});
 
   const deal = coverDeal(groups); // for the top of Home. The index has no links to shops, so this one goes with it
-  const index = {checked: data.checked, ...(deal ? {deal: {key: deal.g.key, under: deal.under, url: deal.g.items[0].url}} : {}), sets, releases: data.releases, stores: health, types, setNames, moved: Object.fromEntries(Object.entries(was).flatMap(([to, keys]) => keys.map(k => [k, to]))),
-    products: [...groups.values()].map(g => [g.slug === usualSlug(g) ? 0 : g.slug, g.key === [g.lang, g.type, g.set].join('|') ? 0 : g.key, g.name, types.indexOf(g.type), setNames.indexOf(g.set || ''), LANGS.indexOf(g.lang), g.image || '', extras(g),
-      g.items.flatMap(i => [stores.indexOf(i.store), status.indexOf(i.status), i.price < Infinity ? i.price : null, i.changed]), ...(g.dark ? [1] : [])])};
-  files.set('search.json.gz', gzipSync(JSON.stringify(index), {level: 9}));
+  const index = (list, words) => JSON.stringify({checked: data.checked, ...(deal ? {deal: {key: deal.g.key, under: deal.under, url: deal.g.items[0].url}} : {}), sets, releases: data.releases, stores: health, types, setNames, moved: Object.fromEntries(Object.entries(was).flatMap(([to, keys]) => keys.map(k => [k, to]))),
+    products: list.map(g => [g.slug === usualSlug(g) ? 0 : g.slug, g.key === [g.lang, g.type, g.set].join('|') ? 0 : g.key, g.name, types.indexOf(g.type), setNames.indexOf(g.set || ''), LANGS.indexOf(g.lang), g.image || '', words ? extras(g) : [],
+      g.items.flatMap(i => [stores.indexOf(i.store), status.indexOf(i.status), i.price < Infinity ? i.price : null, i.changed]), ...(g.dark ? [1] : [])])});
+  files.set('search.json.gz', gzipSync(index([...groups.values()], true), {level: 9}));
+  files.set('open.json', index([...groups.values()].filter(g => g.items[0].status !== 'sold' && toOpen(g))));
+  add('home.json', homeFacts({...data, ...(deal ? {deal: {key: deal.g.key, under: deal.under, url: deal.g.items[0].url}} : {})}, groups, past));
 
   const newest = newestSets(data, groups, 4).map(({face: {name, type, set, image, dark}, release, ...n}) => ({...n, face: {name, type, set, image, dark}, ...(release ? {release: {date: release.date}} : {})})); // the way on from each set to three more
-  const list = (path, f, name) => {
-    const {found, pre} = firstLook(groups, f, sets), shop = f.store && shops.find(s => s.name === f.store);
-    if (found.length) add(path + '.json', {name, checked: data.checked, count: found.length, ...(pre ? {pre} : {}), ...(shop ? {shop} : {}), ...(f.set ? {...dated((data.releases || []).find(r => r.set === f.set)), facts: setFacts(f.set, groups, newest)} : {}), products: found.slice(0, FIRST).map(({g, best}) => ({key: g.key, slug: g.slug, name: g.name, type: g.type, set: g.set, lang: g.lang, image: g.image, dark: g.dark, total: g.total,
-      best: {store: best.store, status: best.status, price: best.price < Infinity ? best.price : null}})), ...buttons});
+  // the day a product's stock or lowest price last changed, and the newest of those for a list. Pages without prices of their own have no day
+  const upTo = Math.floor(data.checked / 86400), changedOn = g => Math.min(upTo, Math.max(0, ...g.items.map(i => Math.floor((i.since || 0) / 86400)), dayOf(past[g.key]?.at(-1)?.[0] || '1970-01-01')));
+  const latest = list => list.reduce((newest, g) => Math.max(newest, changedOn(g)), 0), date = n => n ? new Date(n * 864e5).toISOString().slice(0, 10) : '';
+  // the first products of a list. `any` means nothing in it can be bought or pre-ordered, so it's everything
+  const start = f => {
+    const {found, pre, f: {stock}} = firstLook(groups, f, sets);
+    return {found: found.map(x => x.g), d: {checked: data.checked, count: found.length, ...(pre ? {pre} : {}), ...(stock.length ? {} : {any: true}), ...same, products: found.slice(0, FIRST).map(({g, best}) => ({key: g.key, slug: g.slug, name: g.name, type: g.type, set: g.set, lang: g.lang, image: g.image, dark: g.dark, total: g.total,
+      best: {store: best.store, status: best.status, price: best.price < Infinity ? best.price : null}}))}};
+  };
+  const changed = new Map(), list = (path, f, name) => {
+    const {found, d} = start(f), shop = f.store && shops.find(s => s.name === f.store);
+    if (found.length) add(path + '.json', {name, ...d, ...(shop ? {shop} : {}), ...(f.set ? {...dated((data.releases || []).find(r => r.set === f.set)), facts: setFacts(f.set, groups, newest)} : {})});
+    changed.set('/' + path, latest(found));
     return found.length;
   };
   const page = (f, name) => { const link = browseLink({...newFilters(), ...f}, data), n = list(link.slice(1), {...newFilters(), ...f}, name); return n && [name, link, n]; };
   const pages = {sets: sets.map(set => page({set}, set)).filter(Boolean), types: types.map(type => page({type}, PLURAL[type])).filter(Boolean)};
   for (const store of stores) if (data.stores[store].id) page({store}, store);
-  add('browse.json', {checked: data.checked, ...pages, ...buttons});
+  add('browse.json', {...pages, ...start(newFilters()).d});
   add('shops.json', {checked: data.checked, shops});
   add('releases.json', {checked: data.checked, releases: releaseList(data, groups)});
 
@@ -101,8 +116,10 @@ export function split({data, past = {}, days = {}, before = [], old = {}, sites 
   for (const [path, what] of report.files) add(path, what);
   add('price-reports.json', report.record);
 
-  const links = ['/', '/browse', '/releases', '/shops', '/open', '/about', ...(report.dates.length ? ['/price-report'] : []), ...report.dates.map(d => '/price-report/' + d), ...[...pages.types, ...pages.sets].map(p => p[1]), ...[...groups.values()].filter(g => g.total >= MANY).map(g => '/product/' + g.slug).sort()];
-  files.set('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${links.map(l => `<url><loc>${SITE}${l}</loc></url>`).join('\n')}\n</urlset>\n`);
+  const all = latest([...groups.values()].filter(g => g.kind === 'sealed')), day = path => date(changed.get(path)), [newestReport] = report.dates;
+  const links = [['/', date(all)], ['/browse', date(all)], ['/releases'], ['/shops'], ['/open'], ['/about'], ...(newestReport ? [['/price-report', newestReport]] : []), ...report.dates.map(d => ['/price-report/' + d, d]), ...[...pages.types, ...pages.sets].map(([, path]) => [path, day(path)]),
+    ...[...groups.values()].filter(g => g.total >= MANY).map(g => ['/product/' + g.slug, date(changedOn(g))]).sort(([a], [b]) => a < b ? -1 : 1)];
+  files.set('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${links.map(([path, on]) => `<url><loc>${SITE}${path}</loc>${on ? `<lastmod>${on}</lastmod>` : ''}</url>`).join('\n')}\n</urlset>\n`);
   add('names.json', {names, moved});
   return files;
 }

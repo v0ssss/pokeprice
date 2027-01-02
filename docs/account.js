@@ -1,5 +1,5 @@
 // Logging in, and the watchlist saved to someone's account. No page code in here.
-import {API, KEY, PUSH_KEY} from './config.js';
+import {API, KEY, PUSH_KEY, FILES} from './config.js';
 
 export const on = Boolean(API && KEY); // are accounts switched on?
 export const MIN_PASSWORD = 12;
@@ -33,7 +33,7 @@ let client;
 function connect() {
   return client ??= new Promise((done, fail) => {
     const s = document.createElement('script');
-    s.src = new URL('vendor/supabase.js', import.meta.url);
+    s.src = new URL(FILES['vendor/supabase.js'] || 'vendor/supabase.js', import.meta.url);
     s.onload = done;
     s.onerror = () => { s.remove(); client = null; fail(Object.assign(new Error('The login code didn’t load'), {name: 'offline'})); };
     document.head.append(s);

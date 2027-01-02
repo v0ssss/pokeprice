@@ -36,7 +36,7 @@ What each page has, and how it behaves. The look is the owner's second design, b
 
 All of them are at the top of `docs/style.css`.
 
-- **Font:** Archivo, with its width axis. Headings are 72% wide and weight 900, prices 66% and 900, and product names 750 at 17 px or more. Body text is 16 px, and nothing is under 13 px. If headings look wide, the width axis isn't loading.
+- **Font:** Archivo, with its width axis. Headings are 72% wide and weight 900, prices 66% and 900, and product names 750 at 17 px or more. Body text is 16 px, and nothing is under 13 px. If headings look wide, the width axis isn't loading. It comes from our own address.
 - Price down is green with ▼, price up is orange with ▲. Never rely on colour alone.
 - Controls are at least 44 px tall.
 - **Dates** in lists have the month in three letters, such as 6 Nov 2026. Headings and sentences have it in full.
